@@ -173,6 +173,8 @@ pub struct Snapshot {
     pub state: RunState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_error: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_unknown_pricing: bool,
     pub requirement: String,
     pub config: EffectiveRunConfig,
     pub config_hash: String,
@@ -192,6 +194,24 @@ pub struct Snapshot {
     pub delivery: Option<delivery::Delivery>,
 }
 impl Snapshot {
+    fn blocks_unknown_pricing(&self) -> bool {
+        self.config.block_unknown_cost
+            && (!self.allow_unknown_pricing || self.config.budget_usd.is_some())
+    }
+
+    fn can_authorize_unknown_pricing(&self, reason: Option<&str>) -> bool {
+        self.state == RunState::Blocked
+            && self.config.trust_workspace
+            && self.config.budget_usd.is_none()
+            && self.config.block_unknown_cost
+            && !self.allow_unknown_pricing
+            && reason.is_some_and(execution::is_unknown_pricing_error)
+            && self.turns.values().all(|t| t.ended && t.cleanup_confirmed)
+            && self.work.as_ref().is_none_or(|work| {
+                work.attempts.values().all(|a| a.gates.iter().all(|g| g.cleanup_confirmed))
+            })
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.schema_version != SCHEMA_VERSION {
             return Err(Error::Schema);
@@ -227,6 +247,7 @@ pub enum Command {
         config: EffectiveRunConfig,
     },
     GeneratePlan,
+    ContinueWithoutPricing,
     UpdateConfig {
         config: EffectiveRunConfig,
     },
@@ -411,6 +432,7 @@ pub fn transition(current: Option<&Snapshot>, request: &Request) -> Result<(Snap
                     revision: 0,
                     state: RunState::Draft,
                     run_error: None,
+                    allow_unknown_pricing: false,
                     requirement: requirement.clone(),
                     config: config.clone(),
                     config_hash: digest(config)?,
@@ -426,13 +448,22 @@ pub fn transition(current: Option<&Snapshot>, request: &Request) -> Result<(Snap
             )
         }
         (Command::CreateRun { .. }, Some(_)) => return Err(Error::Transition),
-        (Command::GeneratePlan, Some(s)) if planning::editable_snapshot(s) => {
+        (Command::GeneratePlan | Command::ContinueWithoutPricing, Some(s))
+            if planning::editable_snapshot(s)
+                && (matches!(request.command, Command::GeneratePlan)
+                    || s.can_authorize_unknown_pricing(
+                        s.planning_attempt.as_ref().and_then(|a| a.error.as_deref()),
+                    )) =>
+        {
             if !s.config.trust_workspace {
                 return Err(Error::Invalid(
                     "planning requires explicit workspace trust".into(),
                 ));
             }
             let mut next = s.clone();
+            if matches!(request.command, Command::ContinueWithoutPricing) {
+                next.allow_unknown_pricing = true;
+            }
             next.plan = None;
             next.approved_digest = None;
             next.planning_attempt = Some(planning::PlanningAttempt {
@@ -663,13 +694,42 @@ pub fn transition(current: Option<&Snapshot>, request: &Request) -> Result<(Snap
             next.state = RunState::Executing;
             (next, EventKind::ExecutionRequested)
         }
-        (Command::ReviewDelivery, Some(s))
-            if matches!(s.state, RunState::AwaitingReview | RunState::Blocked) =>
+        (Command::ReviewDelivery | Command::ContinueWithoutPricing, Some(s))
+            if (matches!(request.command, Command::ReviewDelivery)
+                && matches!(s.state, RunState::AwaitingReview | RunState::Blocked))
+                || s.delivery.as_ref().is_some_and(|d| {
+                    !d.claimed && s.can_authorize_unknown_pricing(d.error.as_deref())
+                }) =>
         {
             let mut next = s.clone();
+            if matches!(request.command, Command::ContinueWithoutPricing) {
+                next.allow_unknown_pricing = true;
+            }
             next.delivery = Some(delivery::new(s, &request.command_id)?);
             next.state = RunState::Reviewing;
             (next, EventKind::ExecutionProgress)
+        }
+        (Command::ContinueWithoutPricing, Some(s))
+            if s.can_authorize_unknown_pricing(s.run_error.as_deref()) =>
+        {
+            let p = s.plan.as_ref().ok_or(Error::Transition)?;
+            if s.approved_digest.as_ref() != Some(&p.confirmation_digest) || s.delivery.is_some() {
+                return Err(Error::Transition);
+            }
+            let mut next = s.clone();
+            let execution = next.execution.as_mut().ok_or(Error::Transition)?;
+            if execution.tasks.values().any(|t| t.reservation_active) {
+                return Err(Error::Transition);
+            }
+            for task in execution.tasks.values_mut() {
+                if task.error == s.run_error {
+                    task.error = None;
+                }
+            }
+            execution.claimed = false;
+            next.allow_unknown_pricing = true;
+            next.state = RunState::Executing;
+            (next, EventKind::ExecutionRequested)
         }
         (
             Command::MergeDelivery {

@@ -5,6 +5,7 @@ pub mod learning;
 pub mod merge;
 pub mod pack;
 pub mod probability;
+pub mod pricing;
 
 pub use assignment::{
     allocate_plan_models, allocate_plan_models_with_melted, assign_direct_task,

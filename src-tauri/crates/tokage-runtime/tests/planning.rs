@@ -194,6 +194,81 @@ async fn settled<P: Planner + 'static>(service: &Runtime<P>) -> Snapshot {
     .await
     .unwrap()
 }
+
+#[tokio::test]
+async fn unpriced_planning_requires_explicit_run_scoped_authorization() {
+    for budget in [None, Some(10.0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = SqliteRepository::open(dir.path(), "run").unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let service = Runtime::new(repo, "run", OfflinePlanner { calls: calls.clone(), fail: false }).unwrap();
+        let mut request = create();
+        if let Command::CreateRun { config, .. } = &mut request.command {
+            config.budget_usd = budget;
+            config.models.get_mut("executor").unwrap().requested_model = "unpriced-model".into();
+        }
+        service.submit(&request).await.unwrap();
+        let draft = service.snapshot().await.unwrap().unwrap();
+        assert!(!draft.allow_unknown_pricing);
+        assert!(service.submit(&command(&draft, "premature", Command::ContinueWithoutPricing)).await.is_err());
+        service.submit(&command(&draft, "plan", Command::GeneratePlan)).await.unwrap();
+        let blocked = settled(&service).await;
+        assert_eq!(blocked.state, RunState::Blocked);
+        assert!(blocked.turns.is_empty());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        let confirm = command(&blocked, "continue-once", Command::ContinueWithoutPricing);
+        let receipt = service.submit(&confirm).await;
+        if budget.is_some() {
+            assert!(receipt.is_err());
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            continue;
+        }
+        let finished = settled(&service).await;
+        assert_eq!(finished.state, RunState::AwaitingApproval);
+        assert_eq!(finished.config_hash, blocked.config_hash);
+        assert!(finished.config.block_unknown_cost);
+        assert!(finished.allow_unknown_pricing);
+        let turn = finished.turns.values().next().unwrap();
+        assert!(turn.reserved_usd.is_none());
+        assert!(turn.cost_usd.is_none());
+        assert_eq!(service.submit(&confirm).await.unwrap(), receipt.unwrap());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn reference_price_unblocks_a_model_missing_from_the_builtin_pack() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = SqliteRepository::open(dir.path(), "run").unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = Runtime::new(repo, "run", OfflinePlanner { calls: calls.clone(), fail: false }).unwrap();
+    let mut request = create();
+    if let Command::CreateRun { config, .. } = &mut request.command {
+        let model = config.models.get_mut("executor").unwrap();
+        model.requested_model = "gpt-6.2-astra".into();
+        let reference = tokage_matching::pricing::ReferencePrice {
+            context_window: 1_000_000,
+            rates: tokage_matching::pricing::Rates { input: 8.0, output: 40.0, cache_read: None, cache_write: None },
+            context_tiers: Default::default(),
+        };
+        config.planning_policy = Some(planning::PlanningPolicy {
+            reference_prices: [(model.provider.clone(), [(model.requested_model.clone(), reference)].into())].into(),
+            ..Default::default()
+        });
+    }
+    service.submit(&request).await.unwrap();
+    let draft = service.snapshot().await.unwrap().unwrap();
+    service.submit(&command(&draft, "plan", Command::GeneratePlan)).await.unwrap();
+    let finished = settled(&service).await;
+    assert_eq!(finished.state, RunState::AwaitingApproval);
+    assert!(!finished.allow_unknown_pricing);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let turn = finished.turns.values().next().unwrap();
+    assert_eq!(turn.price_basis.as_ref().unwrap().pack_version, "models.dev");
+    assert!(turn.cost_usd.is_none());
+}
+
 #[tokio::test]
 async fn planning_intent_and_claim_survive_replay_failure_and_restart() {
     for fail in [false, true] {

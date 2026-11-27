@@ -35,8 +35,6 @@ rusqlite = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 minisign-verify = "0.3.0"
 sha2 = "0.10"
-
-[dev-dependencies]
 tempfile = { workspace = true }
 
 [workspace]

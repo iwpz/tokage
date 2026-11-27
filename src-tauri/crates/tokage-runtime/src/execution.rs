@@ -122,6 +122,7 @@ fn reserve_inner(s: &mut Snapshot, now: u64) -> Result<Vec<Reservation>> {
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
     let resources = s.turns.iter().map(|(id,t)|(id.clone(),crate::window_identity::resources(s,t))).collect::<BTreeMap<_,_>>();
+    let blocks_unknown_pricing = s.blocks_unknown_pricing();
     let ex = s.execution.as_mut().ok_or(Error::Transition)?;
     for task in ex.tasks.values_mut() {
         if task.state == TaskState::PausedQuota
@@ -193,7 +194,7 @@ fn reserve_inner(s: &mut Snapshot, now: u64) -> Result<Vec<Reservation>> {
         &deviations,
     );
     let unknown = s.turns.values().any(|t| t.ended && t.cost_usd.is_none());
-    if unknown && s.config.block_unknown_cost {
+    if unknown && blocks_unknown_pricing {
         return Err(Error::Invalid(
             "unknown actual turn cost blocks dispatch".into(),
         ));
@@ -236,7 +237,7 @@ fn reserve_inner(s: &mut Snapshot, now: u64) -> Result<Vec<Reservation>> {
         } else {
             estimate(&p.plan, &id, &t.assignment, &s.config)?
         };
-        if estimate.is_none() && s.config.block_unknown_cost {
+        if estimate.is_none() && blocks_unknown_pricing {
             return Err(Error::Invalid(
                 "unknown estimated cost blocks dispatch".into(),
             ));
@@ -318,7 +319,11 @@ pub fn estimate(
     let pack = planning::effective_pack(config)?;
     let known = pack.candidates.iter().any(|c| {
         c.provider == m.provider
-            && tokage_matching::assignment::id_matches(&m.requested_model, &c.cli_model_arg)
+            && if c.reference_price.is_some() {
+                m.requested_model == c.cli_model_arg
+            } else {
+                tokage_matching::assignment::id_matches(&m.requested_model, &c.cli_model_arg)
+            }
     });
     if !known {
         return Ok(None);
@@ -616,7 +621,7 @@ pub(crate) fn role_budget(
     role: &str,
     selected: &ModelAssignment,
 ) -> Result<Option<f64>> {
-    if s.config.block_unknown_cost && s.turns.values().any(|t| t.ended && t.cost_usd.is_none()) {
+    if s.blocks_unknown_pricing() && s.turns.values().any(|t| t.ended && t.cost_usd.is_none()) {
         return Err(Error::Invalid(
             "unknown actual cost blocks next role".into(),
         ));
@@ -640,12 +645,23 @@ pub(crate) fn role_budget(
         .filter(|t| !t.ended || !t.cleanup_confirmed)
         .filter_map(|t| t.reserved_usd)
         .sum::<f64>();
-    if estimate.is_none() && s.config.block_unknown_cost
-        || s.config
-            .budget_usd
-            .is_some_and(|b| spent + reserved + estimate.unwrap_or(0.0) > b)
+    if estimate.is_none() && s.blocks_unknown_pricing() {
+        return Err(Error::Invalid("unknown estimated role cost blocks dispatch".into()));
+    }
+    if s.config.budget_usd.is_some_and(|b| spent + reserved + estimate.unwrap_or(0.0) > b)
     {
         return Err(Error::Invalid("role budget unavailable".into()));
     }
     Ok(estimate)
+}
+
+pub(crate) fn is_unknown_pricing_error(reason: &str) -> bool {
+    matches!(
+        reason.strip_prefix("invalid input: ").unwrap_or(reason),
+        "unknown estimated role cost blocks dispatch"
+            | "unknown estimated cost blocks dispatch"
+            | "unknown actual turn cost blocks dispatch"
+            | "unknown actual cost blocks next role"
+            | "role budget unavailable" // Legacy runs with no explicit budget.
+    )
 }

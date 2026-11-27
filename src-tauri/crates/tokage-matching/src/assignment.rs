@@ -625,8 +625,12 @@ pub fn restrict_pack(
                 .iter()
                 .filter(|a| a.provider.eq_ignore_ascii_case(&c.provider))
                 .filter(|a| {
-                    id_matches(&a.cli_model_arg, &c.cli_model_arg)
-                        || id_matches(&a.cli_model_arg, &c.model_id)
+                    if c.reference_price.is_some() {
+                        a.cli_model_arg == c.cli_model_arg
+                    } else {
+                        id_matches(&a.cli_model_arg, &c.cli_model_arg)
+                            || id_matches(&a.cli_model_arg, &c.model_id)
+                    }
                 })
                 .collect();
             let pick = live
@@ -710,6 +714,9 @@ fn create_manual_assignment(
         .iter()
         .filter(|c| target_provider.map_or(true, |tp| c.provider.eq_ignore_ascii_case(tp)))
         .filter_map(|c| {
+            if c.reference_price.is_some() {
+                return (c.cli_model_arg == target_model).then_some((usize::MAX, c));
+            }
             let exact = c.model_id.eq_ignore_ascii_case(target_model)
                 || c.cli_model_arg.eq_ignore_ascii_case(target_model);
             let score = if exact {

@@ -3,9 +3,13 @@ use common::*;
 use tokage_orchestration::{RepairStep, TaskState};
 use tokage_runtime::*;
 fn executing(concurrency: u32) -> Snapshot {
+    executing_with_budget(concurrency, Some(10.0))
+}
+fn executing_with_budget(concurrency: u32, budget: Option<f64>) -> Snapshot {
     let mut req = create();
     if let Command::CreateRun { config, .. } = &mut req.command {
         config.concurrency = concurrency;
+        config.budget_usd = budget;
         config.target_reference = Some("refs/heads/main".into());
     }
     let (s, _) = transition(None, &req).unwrap();
@@ -106,6 +110,26 @@ fn unknown_estimate_and_actual_cost_block_without_partial_reservations() {
     s.config.block_unknown_cost = false;
     assert_eq!(execution::reserve_ready(&mut s, 100).unwrap().len(), 2);
 }
+#[test]
+fn unknown_cost_authorization_resumes_the_approved_execution() {
+    let mut s = executing_with_budget(2, None);
+    let model = s.config.models["executor"].clone();
+    let mut turn = turn::TurnRecord::prepared("previous".into(), "planner", None, model);
+    turn.ended = true;
+    turn.cleanup_confirmed = true;
+    s.turns.insert("previous".into(), turn);
+    let error = execution::reserve_ready(&mut s, 100).unwrap_err().to_string();
+    s.state = RunState::Blocked;
+    s.run_error = Some(error);
+    let request = command(&s, "continue-once", Command::ContinueWithoutPricing);
+    let mut resumed = transition(Some(&s), &request).unwrap().0;
+    assert_eq!(resumed.state, RunState::Executing);
+    assert!(resumed.allow_unknown_pricing);
+    assert_eq!(resumed.approved_digest, s.approved_digest);
+    assert!(resumed.turns["previous"].cost_usd.is_none());
+    assert_eq!(execution::reserve_ready(&mut resumed, 100).unwrap().len(), 2);
+}
+
 #[test]
 fn budget_and_provider_half_open_reserve_before_dispatch() {
     let mut s = executing(2);

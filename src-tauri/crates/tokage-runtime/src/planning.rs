@@ -10,6 +10,8 @@ use tokage_planning::{
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlanningPolicy {
+    #[serde(default, skip_serializing_if = "tokage_matching::pricing::PriceTable::is_empty")]
+    pub reference_prices: tokage_matching::pricing::PriceTable,
     #[serde(default,skip_serializing_if="Vec::is_empty")]
     pub calibration: Vec<crate::calibration::LocalFactor>,
     pub official: Option<pack::KnowledgePack>,
@@ -51,6 +53,7 @@ pub fn effective_pack(config: &EffectiveRunConfig) -> Result<merge::EffectiveKno
     .map_err(|e| Error::Invalid(e.to_string()))?;
     let minimum=config.context_options.as_ref().and_then(|o|o.tuning.as_ref()).cloned().unwrap_or_default().calibration_min_samples;
     crate::calibration::apply(&mut pack,&policy.calibration,minimum)?;
+    tokage_matching::pricing::apply(&mut pack, &policy.reference_prices);
     Ok(pack)
 }
 pub fn editable(state: RunState) -> bool {

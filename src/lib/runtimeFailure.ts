@@ -18,8 +18,15 @@ ${failedGate.result?.outputTail??""}`:undefined);
  const unconfirmed=Object.values(s.turns??{}).filter(turn=>turn.cleanupConfirmed===false || turn.ended===false);
  const gateCleanup=Object.values(s.work?.attempts??{}).flatMap(a=>a.gates).filter(g=>g.cleanupConfirmed!==true).map(g=>g.command??g.id??"gate");
  const cleanupUnknown=s.state==="Blocked" && (unconfirmed.length>0||gateCleanup.length>0);
- const costFailure=!message || ["unknown actual turn cost blocks dispatch","unknown actual cost blocks next role"].some(reason=>message===reason || message===`invalid input: ${reason}`);
- const unknownCost=!cleanupUnknown && costFailure && s.state==="Blocked" && s.config.blockUnknownCost && missing.length>0;
+ const pricingBlocked = s.state === "Blocked" && [
+  "unknown estimated role cost blocks dispatch",
+  "unknown estimated cost blocks dispatch",
+  "unknown actual turn cost blocks dispatch",
+  "unknown actual cost blocks next role",
+  ...(s.config.budgetUsd == null ? ["role budget unavailable"] : []),
+ ].includes(message?.replace(/^invalid input: /, "") ?? "");
+ const unknownCost=!cleanupUnknown && s.state==="Blocked" && (pricingBlocked || (!message && s.config.blockUnknownCost && missing.length>0));
+ const canContinueWithoutPricing = pricingBlocked && !cleanupUnknown && s.config.budgetUsd == null && s.config.trustWorkspace && s.config.blockUnknownCost && !s.allowUnknownPricing;
  const describe=(turn:(typeof missing)[number])=>`${turn.taskId??turn.role} · ${formatModel({ provider: turn.observedProvider ?? turn.requested.provider, requestedModel: turn.observedModel ?? turn.requested.requestedModel })}`;
- return { message, cleanupUnknown, cleanupModels:[...unconfirmed.map(describe),...gateCleanup].join(", "), unknownCost, models:missing.map(describe).join(", ") };
+ return { message, cleanupUnknown, cleanupModels:[...unconfirmed.map(describe),...gateCleanup].join(", "), unknownCost, models:missing.map(describe).join(", "), canContinueWithoutPricing };
 }

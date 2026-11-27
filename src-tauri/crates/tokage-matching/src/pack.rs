@@ -145,7 +145,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ModelDef {
     pub display_name: String,
     #[serde(default)]
@@ -183,7 +183,7 @@ pub struct ModelDef {
     pub deprecated: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct PricePerMtok {
     pub input: f64,
     pub output: f64,

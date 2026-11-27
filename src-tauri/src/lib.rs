@@ -4,6 +4,7 @@ mod accounting;
 mod debug_provider;
 mod health_sub;
 mod knowledge;
+mod pricing;
 mod open_in;
 mod policy;
 mod retention_sub;
@@ -31,20 +32,30 @@ const CHAT_EVENT: &str = "chat-event";
 const CHAT_ENDED: &str = "chat-ended";
 
 /// F12.b: `equiv_cost_usd = (input·p_in + cache_read·p_in·r + cache_write·p_in·w + output·p_out) / 1e6`.
-/// Returns `(cost, is_subscription)` when a matching candidate exists.
+/// Returns the amount and whether it belongs in the token-equivalent column.
 fn compute_token_cost_usd(
     pack: &tokage_matching::EffectiveKnowledgePack,
     provider: &str,
     model: &str,
-    input: i64,
-    cache_read: i64,
-    cache_write: i64,
-    output: i64,
+    usage: &tokage_core::TurnUsage,
 ) -> Option<(f64, bool)> {
-    let cand = pack.candidates.iter().find(|c| {
+    if usage.input_tokens == 0 && usage.output_tokens == 0
+        && usage.cache_read_tokens == 0 && usage.cache_write_tokens == 0
+    {
+        return None;
+    }
+    let cand = pack.candidates.iter().filter(|c| {
         c.provider.eq_ignore_ascii_case(provider)
             && (c.model_id == model || c.cli_model_arg == model)
-    })?;
+    }).min_by_key(|c| c.cli_model_arg != model)?;
+    if let Some(price) = &cand.reference_price {
+        if cand.cli_model_arg != model {
+            return None;
+        }
+        return price.rates_for_turn(usage.api_calls, usage.context_tokens)?
+            .cost(usage.input_tokens, usage.output_tokens, usage.cache_read_tokens, usage.cache_write_tokens)
+            .map(|cost| (cost, true));
+    }
     let p_in = cand.price_per_mtok.input;
     let p_out = cand.price_per_mtok.output;
     let (r, w) = pack
@@ -53,10 +64,10 @@ fn compute_token_cost_usd(
         .and_then(|m| m.cache_rates.as_ref())
         .map(|cr| (cr.read_multiplier, cr.write_multiplier))
         .unwrap_or((1.0, 1.0));
-    let cost = (input as f64 * p_in
-        + cache_read as f64 * p_in * r
-        + cache_write as f64 * p_in * w
-        + output as f64 * p_out)
+    let cost = (usage.input_tokens as f64 * p_in
+        + usage.cache_read_tokens as f64 * p_in * r
+        + usage.cache_write_tokens as f64 * p_in * w
+        + usage.output_tokens as f64 * p_out)
         / 1_000_000.0;
     let is_sub = cand.billing.eq_ignore_ascii_case("SUBSCRIPTION");
     Some((cost, is_sub))
@@ -2183,10 +2194,21 @@ async fn start_chat_turn(
     // Usage listener: independent of the turn task so cancel can later target the CLI owner.
     let mut rx = bus.subscribe();
     let req = request.clone();
+    let reference_prices = if req.fast || req.tier.is_some() {
+        Default::default()
+    } else {
+        app.state::<pricing::PricingState>()
+            .for_models(std::iter::once((req.provider.as_str(), req.model.as_str())))
+            .await
+    };
     let usage_listener = tokio::spawn(async move {
+        let mut observed_model = None;
         while let Some(bus_ev) = rx.recv().await {
             match bus_ev {
                 DomainEvent::ChatOutput { turn_id, event } if turn_id == req.turn_id => {
+                    if let chat::EventKind::Model { name } = &event {
+                        observed_model = Some(name.clone());
+                    }
                     if let Some(usage) = event.usage() {
                         let attempt_id = req.effective_attempt_id();
                         let role = req.effective_role().as_str();
@@ -2230,19 +2252,19 @@ async fn start_chat_turn(
                                     );
                                 }
                             }
-                            if usage.credits.is_none() {
+                            let price_matches = reference_prices.is_empty()
+                                || observed_model.as_deref().is_none_or(|name| name == req.model);
+                            if usage.credits.is_none() && price_matches {
                                 if let Ok(conn) = storage.read_conn() {
-                                    let pack = dashboard::get_effective_pack(&conn);
-                                    if let Some((computed, is_sub)) = compute_token_cost_usd(
+                                    let mut pack = dashboard::get_effective_pack(&conn);
+                                    tokage_matching::pricing::apply(&mut pack, &reference_prices);
+                                    if let Some((computed, equivalent)) = compute_token_cost_usd(
                                         &pack,
                                         req.provider.as_str(),
                                         &req.model,
-                                        usage.input_tokens as i64,
-                                        usage.cache_read_tokens as i64,
-                                        usage.cache_write_tokens as i64,
-                                        usage.output_tokens as i64,
+                                        &usage,
                                     ) {
-                                        if is_sub {
+                                        if equivalent {
                                             equiv_cost_usd = Some(computed);
                                         } else if cost_usd.is_none() {
                                             cost_usd = Some(computed);
@@ -3155,6 +3177,8 @@ pub fn run() {
                 tracing::error!("database: {e}");
             }
             app.manage(storage::StorageState(db));
+            app.manage(pricing::PricingState::open(&app_data));
+            pricing::start(app.handle().clone());
             runtime::monitor(app.handle().clone());
             // F15: health subscriber + recovery loop (needs StorageState managed first).
             health_sub::spawn_health_subscriber(app.handle().clone(), &app.state::<Bus>());
@@ -3165,6 +3189,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             runtime::runtime_route_task_message, runtime::runtime_task_context, runtime::runtime_inspect_task, runtime::runtime_render_plan, runtime::runtime_worker_error, runtime::runtime_config, runtime::runtime_calibration_status, runtime::runtime_submit, runtime::runtime_snapshot, runtime::runtime_list, runtime::runtime_events, runtime::runtime_transcript,
+            pricing::get_models_dev_pricing, pricing::refresh_models_dev_pricing,
             get_online_usage_permission,
             set_online_usage_permission,
             refresh_providers,

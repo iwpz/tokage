@@ -165,3 +165,19 @@ Settings → Model capabilities; built-in and custom definition packs use the sa
 - Learning data side by side: local first-pass rate and sample count per domain vs prior scores.
 - Rule tables (domains, triage rules, command policy, sandbox profiles, proxy detection) as read-only tables.
 - From any layer “copy as override” or “export as custom pack” as edit starting point; viewing does not modify any layer.
+
+## 8. Models.dev reference prices
+
+Open Settings → Knowledge pack → **Models.dev prices** to refresh manually and
+see the last successful update. Tokage checks the public catalog about once a
+day while the desktop app is open. A failed refresh keeps the last successful
+local cache, including across app restarts. [Models.dev API and license](https://github.com/anomalyco/models.dev)
+
+Tokage uses USD per million tokens for models with an exact provider and model
+match. The rates inform forecasts and token-equivalent estimates. Subscription
+charges and CLI-reported costs have separate sources. Custom model prices retain
+priority. Each new run stores the reference prices it used.
+
+When unknown costs block a run with no explicit spending limit, select
+**Continue this run only** to authorize continuation. The choice applies to that
+run. Unknown amounts still show as **Unknown**.

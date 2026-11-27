@@ -1,6 +1,7 @@
 import { formatModelName } from "../../lib/modelDisplay";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { ModelsDevPricing } from "./ModelsDevPricing";
 import {
   AlertTriangle,
   ChevronDown,
@@ -226,6 +227,7 @@ export function KnowledgeSettings() {
 
   return (
     <div className="space-y-6">
+      <ModelsDevPricing />
       <Card>
         <SettingRow title={t("settings.knowledge.version")}>
           <span className="flex items-center gap-2">

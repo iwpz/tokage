@@ -16,7 +16,7 @@ export interface RuntimeTurn { usageSnapshot?:import("./ipc").NativeUsageSnapsho
 export interface RuntimeGate { id?:string; command?:string; cleanupConfirmed?:boolean; result?:{passed:boolean;command?:string;exitCode?:number|null;outputTail:string;errorMessage?:string|null}|null }
 export interface RuntimeAttempt {error?:string|null;commit?:string|null;integratedHead?:string|null;commitIntent?:boolean;workspace?:{root:string;cwd:string;branch:string}|null;gates:RuntimeGate[];manualReceipt?:{commandId:string};report?:unknown;integrationBefore?:unknown}
 export interface RuntimeSnapshot {
-  schemaVersion:1;runId:string;revision:number;state:string;runError?:string|null;requirement:string;config:RuntimeConfig;configHash:string;
+  schemaVersion:1;runId:string;revision:number;state:string;runError?:string|null;allowUnknownPricing?:boolean;requirement:string;config:RuntimeConfig;configHash:string;
   plan?:{plan:Plan;assignments:Record<string,RuntimeModel>;confirmationDigest:string;issues:unknown[]};approvedDigest?:string;
   turns?:Record<string,RuntimeTurn>;execution?:{sequence:number;tasks:Record<string,{state:string;assignment:RuntimeModel;attempts:string[];error:string|null;deviation:boolean;repairStep:string;reservationActive?:boolean;contextActions?:RuntimeContextPreparation[];pendingFollowup?:{sourceTurn:string;message:string}|null}>};
   work?:{integration?:{root:string;cwd:string;branch:string};integrationHead?:string;attempts:Record<string,RuntimeAttempt>};

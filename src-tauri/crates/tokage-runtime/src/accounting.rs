@@ -68,6 +68,8 @@ pub struct PriceBasis {
     pub cache_read: Option<f64>,
     pub cache_write: Option<f64>,
     pub long_context: Option<tokage_matching::pack::LongContextPricingDef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_price: Option<tokage_matching::pricing::ReferencePrice>,
 }
 pub(crate) fn phase(
     turn: &turn::TurnRecord,
@@ -97,12 +99,32 @@ pub fn price_basis(
 ) -> Result<Option<PriceBasis>> {
     if selected.model_params.as_ref().is_some_and(|p|p.fast||p.tier.is_some()) {return Ok(None);}
     let pack = planning::effective_pack(config)?;
-    let Some(c) = pack.candidates.iter().find(|c| {
+    let Some(c) = pack.candidates.iter().filter(|c| {
         c.provider == selected.provider
-            && tokage_matching::assignment::id_matches(&selected.requested_model, &c.cli_model_arg)
-    }) else {
+            && if c.reference_price.is_some() {
+                selected.requested_model == c.cli_model_arg
+            } else {
+                tokage_matching::assignment::id_matches(&selected.requested_model, &c.cli_model_arg)
+            }
+    }).min_by_key(|c| c.cli_model_arg != selected.requested_model) else {
         return Ok(None);
     };
+    if let Some(price) = &c.reference_price {
+        return Ok(Some(PriceBasis {
+            pack_version: "models.dev".into(),
+            config_hash: digest(config)?,
+            provider: selected.provider.clone(),
+            model: selected.requested_model.clone(),
+            calibration_key: None,
+            calibration_factor: None,
+            input: price.rates.input,
+            output: price.rates.output,
+            cache_read: None,
+            cache_write: None,
+            long_context: None,
+            reference_price: Some(price.clone()),
+        }));
+    }
     let definition = pack.models.get(&c.model_id);
     if definition.is_some_and(|d| d.price_schedule.is_some()) {
         return Ok(None);
@@ -128,6 +150,7 @@ pub fn price_basis(
             .map(|r| r.write_multiplier)
             .or_else(|| cache.and_then(|c| c.write_multiplier)),
         long_context: definition.and_then(|d| d.long_context_pricing.clone()),
+        reference_price: None,
     }))
 }
 pub(crate) fn estimate(
@@ -151,6 +174,22 @@ pub(crate) fn estimate(
     };
     if price.provider != provider || !tokage_matching::assignment::id_matches(model, &price.model) {
         return Ok((None, "OBSERVED_PRICE_IDENTITY_CHANGED".into()));
+    }
+    if let Some(reference) = &price.reference_price {
+        if model != price.model {
+            return Ok((None, "OBSERVED_PRICE_IDENTITY_CHANGED".into()));
+        }
+        let Some(rates) = reference.rates_for_turn(usage.api_calls, usage.context_tokens) else {
+            return Ok((None, "MULTI_CALL_OR_CONTEXT_PRICE_TIER_UNKNOWN".into()));
+        };
+        let cost = rates.cost(
+            usage.input_tokens,
+            usage.output_tokens,
+            usage.cache_read_tokens,
+            usage.cache_write_tokens,
+        );
+        let basis = if cost.is_some() { "MODELS_DEV_TOKEN_EQUIVALENT_NOT_BILLING" } else { "CACHE_PRICE_UNKNOWN" };
+        return Ok((cost, basis.into()));
     }
     let (mut pin, mut pout) = (price.input, price.output);
     let mut basis = "FROZEN_PACK_TOKEN_EQUIVALENT_NOT_BILLING";
@@ -316,6 +355,7 @@ mod tests {
             cache_read: Some(0.1),
             cache_write: None,
             long_context: None,
+            reference_price: None,
         };
         let mut u = TurnUsage {
             input_tokens: 1_000_000,

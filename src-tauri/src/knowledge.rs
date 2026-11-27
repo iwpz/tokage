@@ -17,8 +17,21 @@ pub async fn fetch(
     url: &str,
     proxy_config: Option<&tokage_core::proxy::GlobalProxyConfig>,
 ) -> Result<String, String> {
+    fetch_bounded(env, url, proxy_config, MAX_BYTES, false).await
+}
+
+pub(crate) async fn fetch_bounded(
+    env: &ShellEnv,
+    url: &str,
+    proxy_config: Option<&tokage_core::proxy::GlobalProxyConfig>,
+    max_bytes: u64,
+    ignore_curl_config: bool,
+) -> Result<String, String> {
     validate_url(url)?;
     let mut cmd = tokio::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    if ignore_curl_config {
+        cmd.arg("--disable");
+    }
     cmd.args([
         "--fail",
         "--silent",
@@ -33,7 +46,7 @@ pub async fn fetch(
         "--max-time",
         "25",
         "--max-filesize",
-        &MAX_BYTES.to_string(),
+        &max_bytes.to_string(),
     ]);
 
     if let Some(cfg) = proxy_config {
@@ -85,8 +98,8 @@ pub async fn fetch(
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(if err.is_empty() { format!("Download failed ({})", out.status) } else { err });
     }
-    if out.stdout.len() as u64 > MAX_BYTES {
-        return Err("Pack is larger than 5 MB".into());
+    if out.stdout.len() as u64 > max_bytes {
+        return Err(format!("Download is larger than {} MiB", max_bytes / 1024 / 1024));
     }
     String::from_utf8(out.stdout).map_err(|_| "Pack is not UTF-8 text".into())
 }

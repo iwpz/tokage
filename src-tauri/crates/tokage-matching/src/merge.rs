@@ -80,6 +80,8 @@ pub struct EffectiveCandidate {
     pub speed: Option<f64>,
     pub tags: Vec<String>,
     pub origin_layer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference_price: Option<crate::pricing::ReferencePrice>,
 }
 
 /// Effective merged knowledge pack view consumed by the matching engine.
@@ -297,6 +299,7 @@ pub fn merge_layers(input: &LayeredPacks) -> Result<EffectiveKnowledgePack, Merg
                     speed: base_model.speed,
                     tags: base_model.tags.clone(),
                     origin_layer: origin,
+                    reference_price: None,
                 });
             }
         }

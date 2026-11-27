@@ -148,6 +148,9 @@ pub async fn runtime_config(
         .canonicalize()
         .map_err(|e| e.to_string())?;
     let target = tokage_native::git::checkout_identity(&native.env().await, &cwd).await?;
+    let reference_prices = app.state::<crate::pricing::PricingState>().for_models(
+        options.models.values().map(|m| (m.provider.as_str(), m.requested_model.as_str())),
+    ).await;
     let policy = {
         let conn = db.get()?.read_conn()?;
         let overrides = tokage_storage::knowledge::list_overrides(&conn)
@@ -207,6 +210,7 @@ pub async fn runtime_config(
             row.samples = row.samples.max(r.samples);
         }
         PlanningPolicy {
+            reference_prices,
             calibration:tokage_runtime::calibration::read(&directory(&app)?,options.context_options.as_ref().and_then(|o|o.tuning.as_ref()).cloned().unwrap_or_default().calibration_min_samples).map_err(|e|e.to_string())?.overrides,
             official: None,
             customs,

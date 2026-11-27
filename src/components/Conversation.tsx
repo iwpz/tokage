@@ -461,7 +461,7 @@ function Footer({ m, hasBodyStreaming }: { m: ChatMessage; hasBodyStreaming?: bo
     u && (u.input > 0 || u.output > 0)
       ? t("workspace.chat.usage", { input: u.input.toLocaleString(), output: u.output.toLocaleString() })
       : null,
-    u?.costUsd ? `$${u.costUsd.toFixed(4)}` : null,
+    u?.costUsd != null ? `$${u.costUsd.toFixed(4)}` : m.status === "done" && m.provider ? t("pricing.unknownCost") : null,
     u?.credits != null ? t("workspace.chat.credits", { value: u.credits.toFixed(6) }) : null,
     u?.premiumRequests ? t("workspace.chat.premium", { count: u.premiumRequests }) : null,
     m.plan ? t("workspace.tokageDir.saved", { path: m.plan.path, version: m.plan.version }) : null,

@@ -8,6 +8,7 @@ import { useSettings, type RequestMode } from "../stores/settings";
 import { recordLastDirectTurn } from "./appendTriage";
 import { isFixedMode } from "./fixedModel";
 import { getReadySmartHandoffMessage } from "./modelHandoff";
+import type { ModelRef } from "./models";
 import { planTurn, planTurnAsync, settleDirectSavings, type TurnPlan } from "./turn";
 import {restoreDirectSession} from "./directRecovery";
 
@@ -33,19 +34,20 @@ export async function dispatchAsync(
   text: string,
   mode: RequestMode,
   prefer?: Parameters<typeof planTurn>[2],
+  delegationModel?: ModelRef,
 ): Promise<DispatchResult> {
   if (submissions.has(sessionId) || streamingMessage(useChat.getState().conversations[sessionId])) return "busy";
   const submission = { turnCompleted: false };
   submissions.set(sessionId, submission);
   try {
-    return await dispatchTurnAsync(sessionId, text, mode, prefer);
+    return await dispatchTurnAsync(sessionId, text, mode, prefer, delegationModel);
   } finally {
     submissions.delete(sessionId);
     if (submission.turnCompleted) queueMicrotask(() => drain(sessionId));
   }
 }
 
-async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,prefer?:Parameters<typeof planTurn>[2]):Promise<DispatchResult> {
+async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,prefer?:Parameters<typeof planTurn>[2],delegationModel?:ModelRef):Promise<DispatchResult> {
   const project = useProjects.getState().projects.find((p) => p.sessions.some((x) => x.id === sessionId));
   if (!project) return "noSession";
   if (project.trusted !== true) return "untrusted";
@@ -61,6 +63,8 @@ async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,p
     ? planTurn(text, mode, prefer, "direct", sessionId)
     : await planTurnAsync(text, mode, cwd, prefer, sessionId);
   if (!plan) return "noModel";
+  if (delegationModel && (plan.mode !== "direct" || plan.ref.provider !== delegationModel.provider ||
+    plan.variant.id !== delegationModel.model || useSettings.getState().debugProvider.output !== "off")) return "noModel";
   useProjects.getState().touchSession(sessionId);
   applySessionModelLock(sessionId, mode, plan.ref);
   if (plan.directSavings) pendingDirectSavings.set(sessionId, plan.directSavings);
@@ -70,7 +74,9 @@ async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,p
     await createRuntimePlan(sessionId,cwd,text,plan,isFixedMode(mode));
     return "sent";
   }
-  await useChat.getState().send({ sessionId, cwd, text, ...plan });
+  await useChat.getState().send({ sessionId, cwd, text, ...plan,
+    ...(delegationModel ? { delegatedEvidence: true, skipContextAction: true } : {}),
+  });
   return "sent";
 }
 

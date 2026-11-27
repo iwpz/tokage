@@ -289,6 +289,9 @@ pub struct ChatRequest {
     /// Set by the desktop host for a user-authored message in Direct work.
     #[serde(skip)]
     pub desktop_user_turn: bool,
+    /// Desktop delegation uses a workspace write fence even for adapters with native tool rules.
+    #[serde(skip)]
+    pub delegation_read_only: bool,
     /// Resolved by the native adapter from the CLI configuration at dispatch.
     #[serde(skip)]
     antigravity_auth: Option<antigravity_acp::Auth>,
@@ -545,7 +548,11 @@ fn framed_prompt(role: Role, prompt: &str, first_turn: bool) -> String {
 }
 
 fn full_prompt(req: &ChatRequest) -> String {
-    let mut prompt = framed_prompt(req.effective_role(), &req.prompt, req.resume.is_none());
+    let mut prompt = if req.delegation_read_only {
+        req.prompt.clone()
+    } else {
+        framed_prompt(req.effective_role(), &req.prompt, req.resume.is_none())
+    };
     if !req.write_scope.is_empty() && req.effective_role().allows_writes() {
         prompt = format!("(Allowed write scope: {})\n\n{prompt}", req.write_scope.join(", "));
     }
@@ -974,7 +981,10 @@ async fn run_cli(
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
         crate::sandbox::create_antigravity_read_only_command(exe, &args, &req.cwd,
             env.vars.get("HOME").map(String::as_str), app_data.as_deref(), forced_port)?
-    } else if matches!(req.provider, ProviderId::Aider | ProviderId::Opencode | ProviderId::KiroCli) && req.effective_role().is_read_only() {
+    } else if (matches!(req.provider, ProviderId::Aider | ProviderId::Opencode | ProviderId::KiroCli)
+        || (req.delegation_read_only && req.provider != ProviderId::CodexCli))
+        && req.effective_role().is_read_only()
+    {
         if !use_os_sandbox { return Err("Read-only roles require an OS sandbox".into()); }
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
         crate::sandbox::create_read_only_command(req.provider, exe, &args, &req.cwd,
@@ -1643,6 +1653,7 @@ pub mod testing {
             process_registry_dir: None,
             direct_execution: false,
             desktop_user_turn: false,
+            delegation_read_only: false,
             antigravity_auth: None,
             output_schema: None,
         }

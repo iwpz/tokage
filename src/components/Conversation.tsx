@@ -1,4 +1,5 @@
 import { CompactFailureRecovery } from "./workspace/CompactFailureRecovery";
+import { DirectDelegationCard, useDirectDelegationFeed } from "./workspace/DirectDelegation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -47,6 +48,7 @@ import { formatToolOutput } from "../lib/formatToolOutput";
 export function Conversation({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation();
   const messages = useChat((s) => messagesOf(s.conversations[sessionId]));
+  const { batches, error: delegationError } = useDirectDelegationFeed(sessionId);
   const pipeline = useExecution((s) => s.pipelines[sessionId]);
   const hasPipeline = !!(pipeline?.tasks && pipeline.tasks.length > 0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function Conversation({ sessionId }: { sessionId: string }) {
   // Follow the stream while a reply grows or pipeline starts, unless the user scrolled up to read.
   useEffect(() => {
     if (stick.current) endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, lastSize, hasPipeline]);
+  }, [messages.length, lastSize, hasPipeline, batches.length]);
 
   // m2c: Cold start / session switch detection: check if there is an active/persisted pipeline on disk
   const project = useProjects((s) => s.projects.find((p) => p.sessions.some((x) => x.id === sessionId)));
@@ -70,6 +72,29 @@ export function Conversation({ sessionId }: { sessionId: string }) {
       loadPipelineFromDisk(cwd, sessionId);
     }
   }, [sessionId, cwd, pipeline, loadPipelineFromDisk]);
+
+  const timeline = [];
+  let nextBatch = 0;
+  const appendBatch = () => {
+    const batch = batches[nextBatch++];
+    timeline.push(<li key={`delegation-${batch.id}`}><DirectDelegationCard sessionId={sessionId} batch={batch} /></li>);
+  };
+  for (const [index, message] of messages.entries()) {
+    const timestamp = message.startedAt ?? messages[index + 1]?.startedAt;
+    while (timestamp !== undefined && batches[nextBatch]?.createdAt <= timestamp) appendBatch();
+    timeline.push(
+      <li key={message.id}>
+        {message.modelSwitch ? (
+          <ModelSwitchItem m={message} sessionId={sessionId} />
+        ) : message.role === "user" ? (
+          <UserBubble m={message} />
+        ) : (
+          <AssistantReply m={message} sessionId={sessionId} />
+        )}
+      </li>,
+    );
+  }
+  while (nextBatch < batches.length) appendBatch();
 
   return (
     <div
@@ -84,28 +109,18 @@ export function Conversation({ sessionId }: { sessionId: string }) {
       className="min-h-0 flex-1 overflow-y-auto"
     >
       <FullAutoBanner sessionId={sessionId} />
-      {messages.length === 0 && !hasPipeline ? (
+      {timeline.length === 0 && !hasPipeline && (
         <div className="flex flex-1 items-center justify-center p-8 text-[13px] text-subtle">{t("workspace.chat.empty")}</div>
-      ) : (
+      )}
         <ol aria-label={t("workspace.tabs.chat")} className="mx-auto flex max-w-3xl flex-col gap-6 px-3 py-6 sm:px-6">
-          {messages.map((m) => (
-            <li key={m.id}>
-              {m.modelSwitch ? (
-                <ModelSwitchItem m={m} sessionId={sessionId} />
-              ) : m.role === "user" ? (
-                <UserBubble m={m} />
-              ) : (
-                <AssistantReply m={m} sessionId={sessionId} />
-              )}
-            </li>
-          ))}
+          {timeline}
           {hasPipeline && (
             <li key="plan-subagents-pipeline">
               <PlanSubagentsBanner sessionId={sessionId} />
             </li>
           )}
+          {delegationError && <li role="alert" className="text-sm text-danger">{delegationError}</li>}
         </ol>
-      )}
       <div ref={endRef} />
     </div>
   );

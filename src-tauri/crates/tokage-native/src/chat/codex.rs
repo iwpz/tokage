@@ -70,6 +70,9 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         // Reasoning summaries arrive as `reasoning` items; without this they are omitted.
         "model_reasoning_summary=\"auto\"".to_string(),
     ];
+    if req.delegation_read_only {
+        config.extend(["features.multi_agent=false".into(), "features.multi_agent_v2=false".into()]);
+    }
     if let Some(e) = &req.effort {
         config.push(format!("model_reasoning_effort=\"{e}\""));
     }

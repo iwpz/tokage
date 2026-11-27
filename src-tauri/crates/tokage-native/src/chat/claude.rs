@@ -52,6 +52,9 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         args.extend(READONLY_SHELL.iter().map(|c| format!("Bash({c}:*)")));
         args.push("--disallowedTools".into());
         args.extend(PLAN_DENIED.iter().map(|t| t.to_string()));
+        if req.delegation_read_only {
+            args.extend(["Agent".into(), "Task".into()]);
+        }
     } else {
         args.extend(["--permission-mode".into(), "acceptEdits".into()]);
         args.push("--allowedTools".into());

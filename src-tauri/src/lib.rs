@@ -9,6 +9,7 @@ mod policy;
 mod retention_sub;
 mod runtime;
 mod legacy_guard;
+mod direct_delegation;
 
 use std::{collections::HashMap, path::PathBuf};
 
@@ -3206,6 +3207,11 @@ pub fn run() {
             get_debug_provider_catalog,
             prepare_debug_workspace,
             start_chat_turn,
+            direct_delegation::propose_delegation,
+            direct_delegation::list_delegations,
+            direct_delegation::start_delegation,
+            direct_delegation::stop_delegation,
+            direct_delegation::reconcile_delegation,
             direct_history,
             direct_reconcile,
             direct_events,

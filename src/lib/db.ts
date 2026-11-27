@@ -353,7 +353,7 @@ let last: Persisted | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let subscribed = false;
 
-async function flush() {
+export async function flush() {
   if (timer) clearTimeout(timer);
   timer = null;
   const next = capture();

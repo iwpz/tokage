@@ -56,6 +56,10 @@ impl TurnRegistry {
         !pending.is_empty() || !running.is_empty()
     }
 
+    pub fn is_active(&self, id: &str) -> bool {
+        self.turns.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id)
+    }
+
     /// Covers asynchronous detection/routing, including cancellation before registration.
     pub fn reserve(&self, id: &str) -> Result<PendingTurn, String> {
         let cancelled_ids = self.cancelled.lock().unwrap_or_else(|e| e.into_inner());

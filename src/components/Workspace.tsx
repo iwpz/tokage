@@ -2,6 +2,7 @@ import { RuntimeComposer } from "./planning/RuntimeComposer";
 import { ContextActionHistory } from "./workspace/ContextActionHistory";
 import { DirectHistory } from "./workspace/DirectHistory";
 import { DirectRecoveryMenu } from "./workspace/DirectRecoveryMenu";
+import { batchIsRunning, canProposeDelegation, proposeDelegation, useDelegations } from "../lib/directDelegation";
 import { selectDirectResource } from "../lib/directRouting";
 import { buildHandoffBrief, handoffSource } from "../lib/handoff";
 import { upgradeDirectSession } from "../lib/planUpgrade";
@@ -461,6 +462,8 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   const renameSession = useProjects((s) => s.renameSession);
   const setSessionWorktree = useProjects((s) => s.setSessionWorktree);
   const { picks, setPick, cancel, enqueue, modelOptions, setModelOptions } = useChat();
+  const delegationRunning = useDelegations(activeSessionId ?? "").some(batchIsRunning);
+  const debugOutput = useSettings((s) => s.debugProvider.output);
   const conversation = useChat((s) => (activeSessionId ? s.conversations[activeSessionId] : undefined));
   const handoffGenerating = isSmartHandoffGenerating(conversation);
   const readyHandoff = getReadySmartHandoffMessage(conversation);
@@ -667,10 +670,13 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     }catch(e){setError(String(e));}finally{setImportBusy(false);}
   };
   const canSendHandoffOnly = !execActive && mode === "fixed" && !!readyHandoff && !busy;
+  const showDelegation = inTauri && mode === "direct" && !isDemoProject && !pipeline
+    && canProposeDelegation(directSelection.ref?.provider) && debugOutput === "off";
   const submitLock = useRef(false);
-  const submitRequest = async () => {
+  const submitRequest = async (proposal: boolean) => {
     const prompt = text.trim() || (canSendHandoffOnly ? t("workspace.handoff.sendOnlyPrompt") : "");
     if (!prompt || !project || starting || execBusy) return;
+    if (proposal && (!showDelegation || busy || delegationRunning)) return;
     if (project.trusted !== true) {
       setError(t("settings.cli.trust.blocked"));
       openTrustPrompt();
@@ -732,10 +738,13 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
       }
     }
 
-    if (!planTurn(prompt, mode, null, chosenRoute, isDemoProject ? activeSessionId ?? "tokage-demo-success-en-preview" : undefined)) {
+    const selected = planTurn(prompt, mode, null, chosenRoute,
+      proposal ? activeSessionId ?? undefined : isDemoProject ? activeSessionId ?? "tokage-demo-success-en-preview" : undefined);
+    if (!selected) {
       setError(t("workspace.composer.noModels"));
       return;
     }
+    if (proposal && !canProposeDelegation(selected.ref.provider)) return;
     setError(null);
     let sessionId = activeSessionId;
     if (!sessionId) {
@@ -782,16 +791,20 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     }
     setWorkspaceTab("chat");
     setText("");
+    if (proposal) {
+      await proposeDelegation(sessionId, prompt, { provider: selected.ref.provider, model: selected.variant.id });
+      return;
+    }
     const result = await dispatchAsync(sessionId, prompt, mode);
     if (result === "noModel") setError(t("workspace.composer.noModels"));
     if (result !== "sent") setText(prompt);
   };
 
-  const submit=async()=>{
+  const submit=async(proposal = false)=>{
     if(submitLock.current)return;
     submitLock.current=true;
     const original=text;
-    try {await submitRequest();}
+    try {await submitRequest(proposal);}
     catch(error){setError(String(error));setText(current=>current||original);}
     finally {submitLock.current=false;}
   };
@@ -1061,6 +1074,12 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
                 if(activeSessionId&&sameRef(conversation?.recoveredStartup?.ref??null,ref))useChat.setState(s=>({conversations:{...s.conversations,[activeSessionId]:{...s.conversations[activeSessionId],recoveredStartup:undefined}}}));
               }}
             />
+            )}
+            {showDelegation && (
+              <Button type="button" size="sm" variant="secondary"
+                disabled={!text.trim() || busy || delegationRunning || starting}
+                title={t("delegation.proposeHint")}
+                onClick={() => void submit(true)}>{t("delegation.propose")}</Button>
             )}
             {busy && (
               <button

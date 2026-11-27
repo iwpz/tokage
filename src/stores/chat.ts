@@ -224,6 +224,7 @@ export interface SendArgs {
   skipContextAction?: boolean;
   contextReport?: ChatMessage["contextReport"];
   skipGenerateReport?: boolean;
+  delegatedEvidence?: boolean;
 }
 
 /** Composer slots that can hold a manual model pick (includes single-model mode). */
@@ -1067,10 +1068,14 @@ export const useChat = create<ChatState>()(
         skipContextAction: skipRequestedContextAction,
         contextReport,
         skipGenerateReport,
+        delegatedEvidence,
       }) => {
         const googleAccount = antigravityGoogleAccount(useProviders.getState().providers.find(p => p.id === ref.provider));
         const skipContextAction = skipRequestedContextAction || googleAccount;
-        if((contextReporting.has(sessionId) || isSmartHandoffGenerating(get().conversations[sessionId])) && !contextReport) {get().enqueue(sessionId,text,mode);return;}
+        if((contextReporting.has(sessionId) || isSmartHandoffGenerating(get().conversations[sessionId])) && !contextReport) {
+          if (delegatedEvidence) throw new Error(i18n.t("delegation.forwardFailed"));
+          get().enqueue(sessionId,text,mode);return;
+        }
         const readyHandoffBefore = !isolated && !skipContextAction && !contextReport
           ? getReadySmartHandoffMessage(get().conversations[sessionId])
           : null;
@@ -1357,7 +1362,7 @@ export const useChat = create<ChatState>()(
             debug: executionSource,
             mode,
             contextCompact:compactDraft?.nativeCommand ?? undefined,
-            phase:contextReport?"CONTEXT":undefined,
+            phase:contextReport?"CONTEXT":delegatedEvidence?"DIRECT":undefined,
             authMode: resolved.mode,
             provider: ref.provider,
             model: variant.id,
@@ -1397,6 +1402,7 @@ export const useChat = create<ChatState>()(
           }
           patch(sessionId, assistant.id, (m) => ({ ...m, status: "error", compactAction:m.compactAction?{...m.compactAction,state:"failed"}:undefined, error: String(err), endedAt: Date.now() }));
           if(turn?.compactActionId != null) {markCompactFailed(sessionId,assistant.id,turn.compactActionId,false);noteCompact(sessionId,assistant.id,"workspace.context.turnFailed");}
+          if (delegatedEvidence) throw err;
         }
       },
 

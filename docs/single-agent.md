@@ -86,6 +86,14 @@ No automatic commit, merge, rollback, vendor failover or request replay is added
 
 ## Remaining acceptance and deliberate limits
 
+### Parallel delegation in Direct work
+
+- In desktop Direct work, select Claude Code or Codex, enter the task in the composer, and choose **Propose subtasks**. Tokage asks that model for up to two structured, read-only tasks using the currently eligible model catalog. This is a separate model request based on the text in the composer.
+- Each proposed card shows an editable title, scope, deliverable, and model. Only **Start selected tasks** dispatches workers. Tokage rechecks workspace trust, provider settings, the installed catalog, and authentication eligibility before starting each approved batch. Antigravity workers require Gemini API key mode. The desktop phase supports macOS and Linux.
+- Each worker owns a separate native turn and process journal. A task can be stopped independently, or the batch can be stopped together. Failed or stopped tasks can be retried explicitly, with the earlier attempt retained. After an interruption, check the execution outcome before starting another batch. Returning to a chat reads these records without replaying requests.
+- Completed workers return a conclusion, evidence, and unconfirmed items. Select the findings to send and choose **Send to main agent** to continue the conversation with the model that proposed the batch. The worker's turn only receives the approved task brief. A worker's output stays available in the chat alongside its model and reported usage when available.
+- Validation covers native proposal records and the component flow with offline fixtures. A real paid model and external desktop acceptance have yet to be exercised for this feature.
+
 ### Session recovery follow-up
 
 - SR1: native closed-session snapshot, ordered durable turn links, partial-tail

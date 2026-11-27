@@ -133,6 +133,7 @@ fn lookup<'a>(catalog: &'a PriceTable, provider: &str, model: &str) -> Option<&'
     let (source, id) = match provider {
         "CODEX_CLI" => ("openai", model),
         "CLAUDE_CODE" => ("anthropic", model),
+        "COPILOT_CLI" => ("github-copilot", model),
         "ANTIGRAVITY_CLI" => ("google", model),
         "GROK_CLI" => ("xai", model),
         "MUSE_CODE" => ("meta", model),
@@ -289,7 +290,8 @@ mod tests {
             "no-price":{"limit":{"context":1000000}},
             "invalid":{"cost":{"input":-1,"output":0},"limit":{"context":1000000}}
         }},
-        "anthropic":{"models":{"claude-model":{"cost":{"input":5,"output":25},"limit":{"context":200000}}}}
+        "anthropic":{"models":{"claude-model":{"cost":{"input":5,"output":25},"limit":{"context":200000}}}},
+        "github-copilot":{"models":{"copilot-model":{"cost":{"input":2,"output":10},"limit":{"context":200000}}}}
     }"#;
 
     #[test]
@@ -313,6 +315,13 @@ mod tests {
         assert!(lookup(&catalog, "CODEX_CLI", "no-price").is_none());
         assert!(lookup(&catalog, "CODEX_CLI", "invalid").is_none());
         assert!(lookup(&catalog, "COPILOT_CLI", "gpt-6.2-astra").is_none());
+        assert_eq!(
+            lookup(&catalog, "COPILOT_CLI", "copilot-model")
+                .unwrap()
+                .rates
+                .input,
+            2.0
+        );
         assert!(lookup(&catalog, "OPENCODE", "openai/gpt-6.2-astra").is_some());
         let claude = lookup(&catalog, "CLAUDE_CODE", "claude-model").unwrap();
         assert!(claude.rates.cost(100, 100, 1, 0).is_none());

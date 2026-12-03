@@ -536,6 +536,8 @@ pub fn parse_provider_id_fuzzy(s: &str) -> Option<ProviderId> {
         Some(ProviderId::Aider)
     } else if lower.contains("reasonix") {
         Some(ProviderId::Reasonix)
+    } else if lower.contains("kiro") {
+        Some(ProviderId::KiroCli)
     } else {
         None
     }

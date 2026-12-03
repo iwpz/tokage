@@ -1,0 +1,281 @@
+{
+  "date": "2026-12-03",
+  "platform": "macOS 27.0 arm64",
+  "protocol": "external-ui-v1 and public Tokage CLI",
+  "sources": {
+    "officialConversationRelease": "2659f936515d0ac44af77d351f348e047acb7ae4",
+    "fixedRelease": "179c1129a4928cdd27ba9a484d4959e08fa8a7b9",
+    "officialCliSha256": "ae306146385d3b35419c719e580042b08ed6dab6ebb156338722f5a012fa71e9",
+    "tokageInitialCliSha256": "08b70b4a6c72e92721ef66264e8d5f6454228a70f334ee4165fd1f4d0ec67139",
+    "tokageFixedCliSha256": "077773d17742986fc99d1d8328f91a6bea5819ce9425c7c7c0bbb0cf29ba27d4",
+    "signedDesktopSha256": "9a715bcb66030ceff718358b471db7a374951835cec1e3007eb9699feee0a822",
+    "presentationRelease": "067dbcc6b960f83a2aebde58241ae35cd41e043a",
+    "presentationDesktopSha256": "9bd652715aae76aa86ed5c09e198913ca04221e4d996a25b2ad8852df9c77a74"
+  },
+  "isolation": {
+    "source": "committed detached external checkout",
+    "app": "dedicated bundle identifier, ordinary Settings and accessibility interaction",
+    "home": "separate CLI HOME and GROK_HOME, user performed official device login",
+    "model": "grok-4.7",
+    "route": "Mac TUN, direct, no added proxy",
+    "debugProvider": "off",
+    "modelBudget": 2,
+    "quotaBudget": 1,
+    "evidenceDirectory": "~/Documents/tokage-validation/v03-cursor-adapter-UJB6jm62"
+  },
+  "discovery": {
+    "legacy-only": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "legacy",
+        "version": "2026.11.22-e9042b2",
+        "selected": "cursor-agent"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "only-grok": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "grok"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "only-agent": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "agent"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "all-unified-aliases": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "grok"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "coexist-official-install": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "grok"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "new-agent-and-old-cursor": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "agent"
+      },
+      "standalone": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      }
+    },
+    "stock-only": {
+      "cursor": {
+        "status": "NOT_INSTALLED",
+        "cursorFamily": null,
+        "version": null,
+        "selected": null
+      },
+      "standalone": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": null,
+        "version": "1.0.100",
+        "selected": "grok"
+      }
+    },
+    "stock-and-unified": {
+      "cursor": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": "unified",
+        "version": "2.0.9",
+        "selected": "agent"
+      },
+      "standalone": {
+        "status": "NEEDS_LOGIN",
+        "cursorFamily": null,
+        "version": "1.0.100",
+        "selected": "grok"
+      }
+    }
+  },
+  "loopback": {
+    "cli": "official unified 2.0.9 with a local test model",
+    "externalModelTurns": 0,
+    "directRead": {
+      "status": "completed",
+      "events": [
+        "THREAD",
+        "MODEL",
+        "TOOLSTART",
+        "TOOLEND",
+        "TEXT",
+        "TEXT",
+        "DONE"
+      ],
+      "textChunks": 2,
+      "tokens": {
+        "input": 19,
+        "output": 4
+      }
+    },
+    "deniedShell": {
+      "status": "awaiting_approval",
+      "approvalRequested": true,
+      "fileAbsent": true
+    },
+    "persistedNativeMetadata": true,
+    "resume": {
+      "status": "completed",
+      "sameNativeId": true
+    },
+    "fork": {
+      "status": "completed",
+      "differentNativeId": true
+    }
+  },
+  "officialSubscription": {
+    "login": "authenticated via the official CLI",
+    "tierWhenReported": "Pro+",
+    "defaultModel": "grok-4.7",
+    "officialTurnsAttempted": 2,
+    "billableBackendRequests": null,
+    "costUsd": null,
+    "first": {
+      "status": "completed",
+      "exactReply": "MAPLE",
+      "textChunks": 2,
+      "nativeMetadata": true,
+      "usage": {
+        "inputTokens": 8192,
+        "outputTokens": 457,
+        "cacheReadTokens": 3840,
+        "cacheWriteTokens": 0,
+        "source": "STRUCTURED"
+      }
+    },
+    "second": {
+      "sameNativeId": true,
+      "cliResumeOutcome": "succeeded",
+      "eventKinds": [
+        "thread",
+        "model"
+      ],
+      "textChunks": 0,
+      "terminalModelEvent": false,
+      "externalDeadlineSeconds": 180,
+      "reconciledStatus": "unknown",
+      "isolatedChildStopped": true,
+      "networkObservation": "vendor CLI also logged a TLS handshake EOF for its terms check. No model completion or charge was reported."
+    },
+    "signedDesktopQuota": {
+      "release": "179c1129a4928cdd27ba9a484d4959e08fa8a7b9",
+      "bundleSha256": "9a715bcb66030ceff718358b471db7a374951835cec1e3007eb9699feee0a822",
+      "modelTurnsInDesktopBeforeAndAfter": 15,
+      "loginPresent": true,
+      "officialPlan": "Pro+",
+      "gateway": "Grok Build",
+      "detectedCli": "2.0.9",
+      "ordinarySettingsPermissionObservedOn": true,
+      "explicitRefresh": true,
+      "vendorUsageCommands": 1,
+      "protectedAgainstDuplicate": true,
+      "cliExit": 0,
+      "queryStatus": "LATEST",
+      "backend": "grok-build",
+      "period": "monthly",
+      "remainingDisplayedMatchesCliToOneDecimal": true,
+      "persistedResetMatchesCli": true,
+      "reportedOnDemand": "disabled",
+      "partialFailure": null,
+      "permissionAtExit": "off",
+      "testAppQuit": true
+    }
+  },
+  "validation": {
+    "nativeTestsPassed": 452,
+    "nativeTestsIgnored": 32,
+    "componentAndFrontendTestsPassed": 730,
+    "cliIntegrationTestsPassedAtInitialRelease": 27,
+    "desktopCargoCheck": true,
+    "frontendProductionBuild": true,
+    "i18nKeys": 2370,
+    "testIsolationCheck": true,
+    "priorFailures": [
+      "The additional standalone-first PATH case exposed a hidden unified CLI. The final binary detects both families.",
+      "The first external result reader expected an extra data wrapper. The first receipt was read from disk before issuing the second turn.",
+      "The signed initial app could show Ready while the service withheld userInfo and tier during the transport interruption. When connectivity returned it displayed Pro+.",
+      "An earlier full native run with three test threads failed the pre-existing PTY timing assertion. The serial full run passed.",
+      "The initial signed app could invalidate the quota identity on a settings rescan with GROK_HOME configured. The fixed release produced a LATEST result with the same official source before and after the query."
+    ],
+    "cliIntegrationTestsPassedAtFixedRelease": 27,
+    "historicalIncludedSnapshotProtectionTestPassed": true
+  },
+  "dailyShell": {
+    "agent": "2026.11.22-e9042b2",
+    "cursor-agent": "2026.11.22-e9042b2",
+    "grokOnPath": false
+  },
+  "offlineRecordedResponse": {
+    "source": "byte-for-byte official Pro+ quota reply from the single authorized query; fresh credential-free HOME and an external fixture CLI, signed production app and normal Settings",
+    "periodLabel": "Monthly",
+    "onDemandLabel": "Disabled",
+    "remainingMatchesOfficial": true,
+    "queryStatus": "LATEST",
+    "officialModelTurns": 0,
+    "officialQuotaCommands": 0,
+    "permissionAtExit": "off",
+    "appRequestsBeforeAndAfter": 15
+  },
+  "offlineNoSubscriptionReport": {
+    "externalNetworkDenied": true,
+    "release": "2.0.9",
+    "exit": 0,
+    "payload": {
+      "status": "modelEndpoint"
+    }
+  },
+  "references": {
+    "cli": "https://docs.grok.com/build/cli/headless-scripting",
+    "permissions": "https://docs.grok.com/build/features/permissions",
+    "subscriptions": "https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits"
+  }
+}

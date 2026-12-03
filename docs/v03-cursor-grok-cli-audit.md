@@ -1,8 +1,10 @@
 # V03 · Cursor Agent 与 Grok Build CLI
 
-2026-12-03，macOS 27.0 arm64。Grok Build 统一版保留了 `agent`。在空目录全新安装官方 `2.0.9` 时，`grok`、`agent`、`cursor-agent` 指向同一份二进制。在已经装有旧 Cursor 的目录安装统一版时，`agent` 和 `grok` 启动新版，原有 `cursor-agent` 仍启动旧版。Tokage 在这个实际并存的环境中选了旧版。[官方迁移说明](https://docs.grok.com/build/whats-new)、[本机脱敏证据](reliability-evidence/cli-gaps/v03-cursor-grok-macos-20261203.json)
+2026-12-03，macOS 27.0 arm64。Tokage 现已适配 Cursor Agent 旧版和 Grok Build 统一版。订阅登录、首轮对话和月度额度已完成官方服务实测。详见下文「官方订阅实测」。
 
-## 命令名与安装方式
+修复前的核查发现，Grok Build 统一版保留了 `agent`。在空目录全新安装官方 `2.0.9` 时，`grok`、`agent`、`cursor-agent` 指向同一份二进制。在已经装有旧 Cursor 的目录安装统一版时，`agent` 和 `grok` 启动新版，原有 `cursor-agent` 仍启动旧版。Tokage 在这个实际并存的环境中选了旧版。[官方迁移说明](https://docs.grok.com/build/whats-new)、[本机脱敏证据](reliability-evidence/cli-gaps/v03-cursor-grok-macos-20261203.json)
+
+## 命令名与安装方式（修复前基线）
 
 | 环境 | `agent --version` | `cursor-agent --version` | `grok --version` | Tokage 自动选择 |
 | --- | --- | --- | --- | --- |
@@ -15,7 +17,7 @@ Tokage 按命令名先搜索全部 PATH 中的 `cursor-agent`，然后搜索 `ag
 
 官方给现有 Cursor 用户的就地迁移命令是 `cursor-agent update --channel grok`。在两个未登录的测试 HOME 中，11 月 22 日版和 12 月 2 日版均识别了该命令，并要求先登录。上表的并存测试走的是公开安装器。当天统一版安装器提供 `2.0.9`，通用 Grok 安装器在另一空 HOME 中提供 `1.0.100`。检查 `--version` 可以区分这两个渠道。日常账号的命令和 shell 配置在核查前后比对一致。[官方统一版安装器](https://x.ai/cli/unified/install.sh)、[通用安装器](https://x.ai/cli/install.sh)
 
-## Tokage 对接情况
+## 修复前的 Tokage 对接情况
 
 | 项目 | 观察与边界 |
 | --- | --- |
@@ -45,3 +47,17 @@ Tokage 读取真实版本横幅识别统一版。在 `grok`、`agent`、`cursor-
 补测了两个发行版都提供 `grok` 和 `agent` 的情况。自动发现会继续检查 PATH 后面的同名文件，手动指定的路径仍只检查该文件。设置页刷新登录与额度查询使用同一个 Grok 环境。切到 API key 或自定义网关时，之前的订阅额度不会覆盖当前认证信息。旧 Cursor 和统一版各自保存额度的来源。
 
 统一版的个人额度回执包含套餐内用量和独立的按量付费状态。设置页显示 CLI 报告的周期、剩余比例和重置时间，并在 CLI 提供时显示按量支出及其上限。一个套餐池用尽时，其他模型或按量付费仍可能可用，调度不会据此暂停整个 CLI。[官方套餐与用量说明](https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits)
+
+## 官方订阅实测
+
+通过这台 Mac 的 TUN 直连，用户在独立 HOME 完成 Grok 官方设备登录。CLI 报告套餐为 Pro+，默认模型为 `grok-4.7`。签名测试 App 的正常设置页能显示登录、网关和套餐。订阅服务短暂无法提供账号详情时，设置页仍显示已登录，套餐显示未知。服务恢复后重新读到了 Pro+。
+
+| 验证 | 结果 |
+| --- | --- |
+| 官方首轮对话 | Tokage 的公开 `direct send` 收到两段文本，合起来为 `MAPLE`。CLI 报告了 token 用量，原生会话已落盘。 |
+| 官方跨进程续聊 | Tokage 和 Grok 均记录了相同会话 ID，Grok 报告恢复成功。第二轮在 180 秒内只有会话和模型事件，期间 CLI 也记录了一次 TLS 握手失败。停止隔离子进程后，Tokage 将本轮核对为未知。回环服务的续聊和独立分支均已收到完整回复。 |
+| 官方额度 | 在正常设置页开启查询并刷新后，`grok usage --json` 返回了月度套餐内用量、重置时间和按量付费关闭状态。桌面显示的剩余百分比与原值四舍五入到一位小数一致，持久化的重置时间与官方时间一致。测试结束时已关闭在线查询。 |
+| 额度显示复测 | 将同一份官方 JSON 原样送入离线测试 CLI，用最终提交构建的签名 App 打开设置页，看到月度、剩余比例和按量付费关闭状态。此次回放新增 0 次官方查询。 |
+| 命令发现 | 用真实的两个发行版验证了 8 种 PATH 组合，包括仅有 `grok`、仅有 `agent`、旧 Cursor 与统一版共存，以及独立 Grok 排在统一版前面。每个适配器均选中与自己匹配的可执行文件。 |
+
+本轮官方对话请求共 2 次，官方只读额度命令 1 次。后端计费请求数和美元费用均未返回。测试 App 的原生对话记录在额度操作前后都是 15 条。回环和回执回放的模型请求没有发送给官方服务。[脱敏验收记录](reliability-evidence/cli-gaps/v03-cursor-grok-adapter-macos-20261203.json)

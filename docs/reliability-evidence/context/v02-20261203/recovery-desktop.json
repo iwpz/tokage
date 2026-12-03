@@ -1,0 +1,319 @@
+{
+  "protocol": "external-ui-v1",
+  "date": "2026-12-03",
+  "result": "passed",
+  "scope": "Normal Stop after the first thread event of a bound Direct COMPACT action using the Codex fresh fallback. Two separate sessions, one recovery choice in each, then a normal restart.",
+  "environment": {
+    "platform": "macOS 27.0 arm64",
+    "productSource": "1d534c951772572eff1d5ba44da5109e4813052f",
+    "acceptanceSource": "1d53acba5a4893ac55cfeee77e45793da79d6b58",
+    "bundleIdentifier": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8",
+    "signature": "ad hoc release build, verified",
+    "isolationConfigSha256": "baffa085f90fe8de522a284bf33b5c52a3ab47976426cc73c1445a3b0b301dc9",
+    "binarySha256": "e76cc1816eec28c9850c679605380dbe871138e3724c73be085c1e49edda8fa2",
+    "isolationEvidence": "desktop.json",
+    "nativeData": "profile-b/app-data",
+    "controlProfileNativeTurns": 0,
+    "workspaceCommit": "04e0d7b48f831c44bf7e2692aeb3ae8b580c8290",
+    "workspaceCleanAfterRun": true,
+    "provider": "CODEX_CLI",
+    "cliVersion": "0.172.0",
+    "model": "gpt-6-luna",
+    "effort": "medium",
+    "requestMode": "direct",
+    "authMode": "ask_sensitive",
+    "contextMode": "suggest",
+    "extraReport": false,
+    "debugOutput": "off",
+    "demo": false
+  },
+  "budget": {
+    "basis": "Tokage native turn starts",
+    "existing": 9,
+    "additionalAuthorized": 6,
+    "additionalUsed": 6,
+    "authorizedPerSession": 3,
+    "total": 15,
+    "recoveryAndRestartAdditional": 0,
+    "billing": "existing Codex subscription",
+    "actualUsd": null
+  },
+  "branches": [
+    {
+      "recovery": "requeue",
+      "sessionId": "4a1eea46-a66d-4873-afe1-8b6a85af943e",
+      "actionId": 3,
+      "action": "COMPACT",
+      "transport": "fresh",
+      "sourceMessageId": "877e92dd-7c41-4dce-9980-b0ee9ac2d13b",
+      "carrierMessageId": "0304a047-9ef8-4683-9711-42310ca8d8e9",
+      "originalMessageId": "6fc8ede7-3a01-4aae-8b23-38aced9f3c68",
+      "original": {
+        "utf8Bytes": 218,
+        "sha256": "423957741e7c9d151fa92e7b83f8040e0981066df04b04fcc02a51fd386ed876"
+      },
+      "nativeTurns": [
+        {
+          "ordinal": 10,
+          "role": "setup",
+          "turnId": "f108860f-28ea-4a75-994a-952078c5404d",
+          "status": "completed",
+          "nativeThread": "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+          "events": [
+            "thread",
+            "text",
+            "usageAccounting",
+            "done"
+          ],
+          "userInputSha256": "01f8809c72127da9a0f24413d8bfefafa7c40e176418c5281181950792eb609e",
+          "nativeRecordSha256": "7c8c798c77e85bf39a42b382d111c1804bc17f0785d5e750c5dc7e82c56a4fd0",
+          "nativeJournalSha256": "1b99c1433b1c8a021d24dacb80fb1f226b07ab780fa61daab3d0d063287aa9f1"
+        },
+        {
+          "ordinal": 11,
+          "role": "setup",
+          "turnId": "d29e2a38-7b02-4dfc-a806-a7a5b70ebf55",
+          "status": "completed",
+          "nativeThread": "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+          "events": [
+            "thread",
+            "text",
+            "usageAccounting",
+            "done"
+          ],
+          "userInputSha256": "eb4c5f5882315490f63a79ec6aeeb8a7a33bb824c1342a63d1a5c8723bad07ba",
+          "nativeRecordSha256": "442a62574619cca944c18b46281606c4326e7d888cbb12d65f7e857602020084",
+          "nativeJournalSha256": "c355b2087c448a6603a52107cf28c4e9757caac1ce971cc6b75dd08639cb3dd9"
+        },
+        {
+          "ordinal": 12,
+          "role": "bound carrier",
+          "turnId": "a7e70a40-34f3-4f0c-bde4-ee1a6c775943",
+          "status": "stopped",
+          "nativeThread": "01a239e9-889b-77c3-81e5-76d66680722d",
+          "events": [
+            "thread"
+          ],
+          "userInputSha256": "423957741e7c9d151fa92e7b83f8040e0981066df04b04fcc02a51fd386ed876",
+          "nativeRecordSha256": "e9201abfb7d57195698ce15ba063c9d95f481fcfdee737a5c7c5314784f73b73",
+          "nativeJournalSha256": "6bc75e23e212639e9dacd4736a4aa2b838d82ae6f57f16c5d0bae8dc619ed38b"
+        }
+      ],
+      "stop": {
+        "control": "Stop (AXPress)",
+        "journalBeforePress": [
+          "thread"
+        ],
+        "observedAt": "2026-12-03T12:18:57.074244+09:00",
+        "stopCompletedAt": "2026-12-03T12:18:57.186242+09:00"
+      },
+      "savedFailure": {
+        "actionStatus": "FAILED",
+        "carrierState": "cancelled",
+        "failureReceipt": "saved",
+        "notice": "Failure/cancellation status saved.",
+        "recoveryControlsAvailable": [
+          "Requeue original message",
+          "Dismiss failure"
+        ]
+      },
+      "choice": {
+        "control": "Requeue original message",
+        "stored": "queued",
+        "noticeBeforeAndAfterRestart": "Original message requeued; the failed action is preserved.",
+        "queueBefore": [],
+        "queueAfterChoiceAndRestart": [
+          {
+            "position": 0,
+            "id": "c4290400-a71c-4cdd-9edd-711673618404",
+            "mode": "direct",
+            "utf8Bytes": 218,
+            "sha256": "423957741e7c9d151fa92e7b83f8040e0981066df04b04fcc02a51fd386ed876"
+          }
+        ],
+        "nativeTurnsBeforeChoice": 12,
+        "nativeTurnsAfterChoiceAndHistoryRefresh": 12
+      },
+      "refreshedHistoryBeforeAndAfterRestart": "#3 FAILED COMPACT · USER · fresh 877e92dd-7c41-4dce-9980-b0ee9ac2d13b → 0304a047-9ef8-4683-9711-42310ca8d8e9 2026-12-03T03:18:18.030Z",
+      "evidenceSha256": {
+        "requeue-suggested.json": "c913d7496ac6e656acfc169db5b7cdcdea1719a48fb0509eedecca1adb03d6b3",
+        "requeue-stop.json": "b7eb227deed9510dac3e7b5958d379f552514412e02eeb1fc90cf89c6dff5e3a",
+        "requeue-carrier-end.json": "5a8dab2582fda2a95675436793d3ae675384e1c976c90c33ac4ba938f7b4a6fc",
+        "requeue-saved-ui.json": "365c54af1dfa9668478ad91e9654593b8d1beda8e2cb60e4576936fb86548e02",
+        "requeue-choice.json": "cc112c5c20a7c2b60625a9336ab2e64356cecdb3c06f64939669ab44846f0849",
+        "requeue-choice-ui.json": "cf8dc4c36a5551bd959814ec72c7fdfcb50909cb0becf81bf4ea16be27ca3da9",
+        "requeue-history.json": "8b464a280c5bf0aa254bfb5e9a8800df6e68eb693bcd6a1bbef0406e61249912",
+        "requeue-history-ui.json": "0942c3413d7dc695228345e2810067b14c6fc92206b22fd10a8657aa2947cb74",
+        "reopened-requeue-ui.json": "9ffb5563e4d7acf5b89dbf11876a2d04daa233e391b72aadaae89471e6abd31a",
+        "reopened-requeue-history.json": "3587e8a8ae3d0a4537eba9e725fc0a35936ed7fb7788978818f047f1b405f058",
+        "reopened-requeue-history-ui.json": "401ef653a6fe29c3afcd9f617b3fa234bc17d8829300a3497379b8caca0ca763",
+        "requeue-editor.json": "e7a539fe547af49672db1c639b93c48f44619d66b7159fe4027da20f91e94888",
+        "reopened-requeue-editor.json": "394f4c3e3d26ce557d0f55cf9f822b911a5701543b9af1a03415f86f798281ac"
+      }
+    },
+    {
+      "recovery": "ignore",
+      "sessionId": "610dd779-9a6c-4b92-8d12-343d09c8a23b",
+      "actionId": 4,
+      "action": "COMPACT",
+      "transport": "fresh",
+      "sourceMessageId": "121d619a-1d64-47fb-9806-7db31201cccc",
+      "carrierMessageId": "0e42cfba-7d6e-447e-bec4-b44f042b0e5c",
+      "originalMessageId": "b2c2af09-04df-4b70-99ef-be31acb6248d",
+      "original": {
+        "utf8Bytes": 206,
+        "sha256": "106b468f63e7c30c973880f9b95e63f3ac428839429ba225ccf141c3993d0b0d"
+      },
+      "nativeTurns": [
+        {
+          "ordinal": 13,
+          "role": "setup",
+          "turnId": "203341fe-4abb-4398-979a-d2548bf69754",
+          "status": "completed",
+          "nativeThread": "01a239ea-347d-7e43-8ff4-4dde07161164",
+          "events": [
+            "thread",
+            "text",
+            "usageAccounting",
+            "done"
+          ],
+          "userInputSha256": "629ff8e14049865467ef1290de6934ec5dddd2243e0b809ff368c3f405539b62",
+          "nativeRecordSha256": "7f18184a59a6132a42a98a7b593376ab1c04038096906ad5c5e6d5390194845b",
+          "nativeJournalSha256": "73b809e8db1591295212046f06060f0e7cc052fd271c452bcc950a8009d9c53d"
+        },
+        {
+          "ordinal": 14,
+          "role": "setup",
+          "turnId": "2c7c3e04-0a76-4871-bd44-5bdd098c4c36",
+          "status": "completed",
+          "nativeThread": "01a239ea-347d-7e43-8ff4-4dde07161164",
+          "events": [
+            "thread",
+            "text",
+            "usageAccounting",
+            "done"
+          ],
+          "userInputSha256": "eb4c5f5882315490f63a79ec6aeeb8a7a33bb824c1342a63d1a5c8723bad07ba",
+          "nativeRecordSha256": "f13d8417219083b0038aeeef409bc331df9ffc54e481f804b4f78bfc78420583",
+          "nativeJournalSha256": "a5cb944dce52c10264c224b9a975101837e037b41907b6f3d9c649836f6d5572"
+        },
+        {
+          "ordinal": 15,
+          "role": "bound carrier",
+          "turnId": "dbb994ef-27ef-4a82-98f4-a8f309d2ae84",
+          "status": "stopped",
+          "nativeThread": "01a239ec-2e4e-7193-b8ac-c62e157a589e",
+          "events": [
+            "thread"
+          ],
+          "userInputSha256": "106b468f63e7c30c973880f9b95e63f3ac428839429ba225ccf141c3993d0b0d",
+          "nativeRecordSha256": "d18e7441c78c576cda86f416bbf598186d1a2e98fe7fefc7b1c18e6e11b7ca9a",
+          "nativeJournalSha256": "1647bbb834eec4b0d65a72d2ce3ddc1962bb90229be1c0798cf86dadc234a9d3"
+        }
+      ],
+      "stop": {
+        "control": "Stop (AXPress)",
+        "journalBeforePress": [
+          "thread"
+        ],
+        "observedAt": "2026-12-03T12:21:51.143210+09:00",
+        "stopCompletedAt": "2026-12-03T12:21:51.288043+09:00"
+      },
+      "savedFailure": {
+        "actionStatus": "FAILED",
+        "carrierState": "cancelled",
+        "failureReceipt": "saved",
+        "notice": "Failure/cancellation status saved.",
+        "recoveryControlsAvailable": [
+          "Requeue original message",
+          "Dismiss failure"
+        ]
+      },
+      "choice": {
+        "control": "Dismiss failure",
+        "stored": "ignored",
+        "noticeBeforeAndAfterRestart": "Failure notice dismissed; the failed action is preserved.",
+        "queueBefore": [],
+        "queueAfterChoiceAndRestart": [],
+        "nativeTurnsBeforeChoice": 15,
+        "nativeTurnsAfterChoiceAndHistoryRefresh": 15
+      },
+      "refreshedHistoryBeforeAndAfterRestart": "#4 FAILED COMPACT · USER · fresh 121d619a-1d64-47fb-9806-7db31201cccc → 0e42cfba-7d6e-447e-bec4-b44f042b0e5c 2026-12-03T03:21:03.851Z",
+      "evidenceSha256": {
+        "ignore-suggested.json": "c60c11a0fb67b987b43c230bad5152101f909ae9ad0be3242c48e2b41db02ee6",
+        "ignore-stop.json": "80ab9e3e42e442cbb40a651a1d0830cf8eaeeafe315ee658d1c30e4f7397e9c2",
+        "ignore-carrier-end.json": "4f24ece762795f7d97d1486e0958088300a3bbeccee2a1ce9afeb537465cb204",
+        "ignore-saved-ui.json": "3cc373f5c95465a122f27fd884e2139a6de10cc3aecda8bc7dd45b6113710ed0",
+        "ignore-choice.json": "ecb276eff97278d9636f0911ec089a22a28b8fe31192566385f92b870e9931d7",
+        "ignore-choice-ui.json": "8a35a4f09512d5225f00222af391dc80afecd9cf2f0b81ced9d64260feba08c3",
+        "ignore-history.json": "585dd441662fdae611cbd80099a682e2e3b731a86adf3fcff628dbee22930dd7",
+        "ignore-history-ui.json": "79f8ccfce14c06d76a0cb7d46c5215d4fa66609abf1eac59b15f859928eccc51",
+        "reopened-ignore-ui.json": "f841ca541c6504ba8d69553d2c44d1f46bb2ae16fb4662ad53a13d470ac67c94",
+        "reopened-ignore-history.json": "395c444c27ee911ba30e41538f64bce3ebb18d24e6d39c53f7dca92df647faf6",
+        "reopened-ignore-history-ui.json": "ad6db2342243566c00608560f4b167951807073cb91841ba4c3f0ef150bacbbb"
+      }
+    }
+  ],
+  "normalRestart": {
+    "elapsedSeconds": 31.48,
+    "beforePid": 99269,
+    "afterPid": 15760,
+    "nativeTurnsBefore": 15,
+    "nativeTurnsAfter": 15,
+    "identicalSnapshots": true,
+    "verified": [
+      "both saved choices and FAILED receipts",
+      "queue IDs, full original texts, modes and order",
+      "session and native thread ownership",
+      "native request and journal hashes for all 15 turns",
+      "Suggest setting and disabled Debug output",
+      "usage and context savings rows"
+    ],
+    "previousQueue": {
+      "position": 0,
+      "id": "c0720534-54bb-42fd-be85-4830ab484cc3",
+      "mode": "direct",
+      "utf8Bytes": 132,
+      "sha256": "8febea2e49929c54837111d9fb7cc8c439c9d7e602aa517b80fddb43a291836b"
+    },
+    "finalNativeTurns": 15,
+    "finalActiveNativeTurns": 0,
+    "finalTestAppQuitNormally": true
+  },
+  "offlineRegression": {
+    "source": "1d53acba5a4893ac55cfeee77e45793da79d6b58",
+    "frontendTests": 70,
+    "storageTests": 49,
+    "testIsolation": "passed",
+    "offlineOnly": [
+      "write failure, rollback and retry",
+      "duplicate recovery clicks"
+    ]
+  },
+  "observationNotes": [
+    "Normal UI operations used macOS Accessibility in the signed test App. SQLite and native journals were read only.",
+    "The workspace dialog showed Tokage and Codex CLI already allowed. The normal Done control retained these selections.",
+    "The external observer retried control discovery while staging a long input and after restart. Six unique native Send intents and six new turn IDs were recorded.",
+    "The clean-checkout frontend test initially failed to start with the shell-default Node. It passed using the installed Node 24.12.0. The desktop app and model settings were unchanged."
+  ],
+  "rawEvidenceDirectory": "/Users/iwpz/Documents/tokage-validation/v02-recovery-desktop-ktLglU6m",
+  "nativeEvidenceDirectory": "/Users/iwpz/Documents/tokage-validation/v02-20261203-zwn9i92j/profile-b/app-data/direct-v1",
+  "sha256": {
+    "request.json": "416771e89d1b6a026bf775af955ab0418737ffdadfa3117e44fdd3b851a98ec7",
+    "desktop.py": "537069c3404ed2d2b3ffbaef6a7d2219c98b8d0f639e6b4ca6536894186842c9",
+    "recovery.py": "51f57aad51f7030cd78f7a4c1c2d080e325ef33b284a0c3fa7c444fd1c0b3904",
+    "restart.py": "a57bef443ab5e6d956dc26d614858b4d548e7282ee279a82a976236364d90cec",
+    "reopen_ui.py": "faeeaa008eda1a7bad292759c62610c430a61e2264ca858161f3a4675450dd58",
+    "verify_evidence.py": "b209cc901dd00378a0e1ba567b36b9e4f848b09f325358daf5c6547a4521c007",
+    "isolation.json": "6a83f461f56a61927ea56c8f22a19ea75da03644cbb0ba0aad1d15892ff45024",
+    "restart-before.json": "7b42df0e0bf1813ca93ef56f61299c2ba344f636606c8e505fddd58fec032132",
+    "restart-after.json": "7b42df0e0bf1813ca93ef56f61299c2ba344f636606c8e505fddd58fec032132",
+    "restart-result.json": "436a36305a2e3a5e0f19d346e9ef53b41b2a5e401ebff3dd0df0fa06c44b4615",
+    "final-count.json": "f7153bb609ca2ab489307476be51959e7ef6972488e557177096c9ddeea49129",
+    "frontend-clean-startup.log": "000ea4c96d0fa756ca4a621222fdc306c9008b2742ba850e3da41a918c48ab67",
+    "frontend-clean.log": "a290c6f04a0c6cb1bc57ea7d51de52cd55411a704d3c266305abb038769e8bd4",
+    "storage-clean.log": "de77576392010f3e51aaf7a62a7003129d6d2d35d43db0f518ef46018c492d41",
+    "isolation-clean.log": "3c0a2d6057d23948507fdaf156b821bd0f17c5af18cecbf33e184c80833f2793"
+  },
+  "stopObserverSha256": "f69221050469af95e3bdff47155bd06838f2ecd45f8ad5a20a929c3b21a26a8f"
+}

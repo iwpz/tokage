@@ -28,14 +28,14 @@ import { cn } from "../../lib/cn";
 
 import {
   inTauri,
-  allocatePlanModels,
   prepareDebugWorkspace,
   deriveSessionTitleFromSpec,
   persistPlan,
   recordPlanApproved,
 } from "../../lib/ipc";
-import { fixedModelChoice, fixedModelOverrides } from "../../lib/fixedModel";
+import { fixedModelChoice } from "../../lib/fixedModel";
 import { currentAvailableModels } from "../../lib/models";
+import { plannerAllocation } from "../../lib/plannerAssignment";
 import { useChat } from "../../stores/chat";
 import { useExecution } from "../../stores/execution";
 import { useProjects } from "../../stores/projects";
@@ -149,34 +149,30 @@ export function PlanReview({
     try {
       // Use the validated/repaired plan from save(), not the possibly-stale closure `plan` (F1.e).
       const saved = await save();
-      setApproveSuccess(true);
       if (saved?.tasks && saved.tasks.length > 0 && cwd) {
-        // Re-allocate at confirm time; manual picks already on task.assigned_model are honored as overrides (F1.f).
-        // Single-model mode wins over per-task picks so the whole plan stays on one model.
+        // The planning model names each task. A locked model replaces that choice; scoring does not.
         const locked = useChat.getState().conversations[sessionId]?.lockedModel;
-        let overrides: Record<string, string>;
-        const lockedParams = locked ? fixedModelChoice(locked).params : null;
-        if (locked) {
-          overrides = fixedModelOverrides(saved, locked);
-        } else {
-          overrides = {};
-          for (const t of saved.tasks) {
-            if (t.assigned_model) overrides[t.id] = t.assigned_model;
-          }
+        const lockedChoice = locked ? fixedModelChoice(locked) : null;
+        const tasksWithModels = lockedChoice
+          ? saved.tasks.map((t) => ({
+              ...t,
+              assigned_model: lockedChoice.spec,
+              model_params: lockedChoice.params,
+            }))
+          : saved.tasks;
+        const alloc = plannerAllocation(
+          { ...saved, tasks: tasksWithModels },
+          currentAvailableModels(sessionId),
+        );
+        if (!alloc.allMeetThreshold) {
+          const missing = alloc.assignments
+            .filter((a) => !a.meetsThreshold)
+            .map((a) => `${a.taskId} (${a.provider && a.cliModelArg ? `${a.provider}:${a.cliModelArg}` : "unset"})`)
+            .join(", ");
+          setAutoApproveHint(t("plan.errors.modelNotInstalled", { tasks: missing }));
+          return;
         }
-        const alloc = await allocatePlanModels(saved, overrides, undefined, currentAvailableModels(sessionId));
-        const tasksWithModels = saved.tasks.map((t) => {
-          const a = alloc.assignments.find((x) => x.taskId === t.id);
-          if (!a) return t;
-          // Flags stay only with the model they were picked for: a manual pick (or the locked
-          // model) keeps its effort/fast/tier, an automatic pick starts clean.
-          const picked = t.id in overrides;
-          return {
-            ...t,
-            assigned_model: `${a.provider}:${a.cliModelArg}`,
-            model_params: picked ? (locked ? lockedParams : (t.model_params ?? null)) : null,
-          };
-        });
+        setApproveSuccess(true);
         const planToRun = { ...saved, tasks: tasksWithModels };
         await persistPlan(cwd, sessionId, planToRun);
         setPlan(planToRun);

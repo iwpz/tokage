@@ -4,7 +4,7 @@ vi.mock("@tauri-apps/api/core",()=>({invoke:mocks.invoke}));
 vi.mock("../stores/projects",()=>({useProjects:{getState:()=>({projects:[{trusted:mocks.trusted,sessions:[{id:"session"}]}]})}}));
 vi.mock("../stores/settings",()=>({useSettings:{getState:()=>mocks.settings}}));
 vi.mock("../stores/providers",()=>({useProviders:{getState:()=>({providers:[{id:"CODEX_CLI",adapter:{caps:["STRUCTURED_OUTPUT","READ_ONLY_MODE"]}}]})}}));
-vi.mock("./models",()=>({currentAvailableModels:()=>[{provider:"CODEX_CLI",cliModelArg:"available"}]}));
+vi.mock("./models",()=>({structuredModelCatalog:()=>["CODEX_CLI:available"]}));
 vi.mock("./runtime",()=>({runtimeSnapshot:mocks.snapshot,runtimeSubmit:mocks.submit,runtimeRequest:(s:unknown,c:unknown)=>({snapshot:s,command:c})}));
 vi.mock("../stores/runtime",()=>({useRuntime:{getState:()=>({refresh:mocks.refresh})}}));
 import {createRuntimePlan} from "./runtimeDispatch";

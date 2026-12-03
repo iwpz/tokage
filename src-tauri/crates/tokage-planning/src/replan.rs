@@ -506,6 +506,7 @@ pub fn assemble_replan_prompt(args: ReplanInputArgs<'_>) -> String {
     out.push_str("2. If a contract change affects completed tasks, schedule targeted adaptation tasks.\n");
     out.push_str("3. Re-emit a complete, self-consistent Spec, Contracts, and Tasks.\n");
     out.push_str("4. domain must be chosen exactly from available domains; database/migrations→data-model, CI/deploy→infra, auth/security→backend-api; do not use legacy tags database/devops/security.\n");
+    out.push_str("5. Every added or modified task must set assigned_model to one of the assigned_model values listed in the current task status. Do not invent a provider or model id. depends_on stays the only ordering control.\n");
     out.push_str("Match the language of the change description for Spec / Contracts / Tasks / Notes prose (and your reasoning). Keep YAML keys, domain ids, and top-level headings in English.\n");
     out.push_str(&format!("Available domains: {}\n\n", domains_str));
 
@@ -537,7 +538,8 @@ pub fn assemble_replan_prompt(args: ReplanInputArgs<'_>) -> String {
             Some(ReplanTaskStatus::Repairing) => "REPAIRING",
             _ => "PENDING",
         };
-        out.push_str(&format!("- [{}] {} ({}): domain={}\n", status_str, t.id, t.title, t.domain));
+        let model = t.assigned_model.as_deref().filter(|s| !s.is_empty()).unwrap_or("(unset)");
+        out.push_str(&format!("- [{}] {} ({}): domain={} assigned_model={model}\n", status_str, t.id, t.title, t.domain));
     }
     out.push('\n');
 

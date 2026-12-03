@@ -32,7 +32,7 @@ import {
 } from "../lib/ipc";
 import i18n from "../i18n";
 import { resolvePlanningDomains } from "../lib/planningDomains";
-import { findModel, refKey, resolveVariant, selectableGroups, type ModelOptions, type ModelRef } from "../lib/models";
+import { findModel, refKey, resolveVariant, selectableGroups, structuredModelCatalog, type ModelOptions, type ModelRef } from "../lib/models";
 import {
   buildHandoffCarrierPrefix,
   buildLocalHandoffDocument,
@@ -1330,6 +1330,7 @@ export const useChat = create<ChatState>()(
               userRequest: compactDraft ? text : prompt,
               repoDigest: digest.markdown,
               domains: resolvePlanningDomains(),
+              models: structuredModelCatalog(sessionId),
             });
             if(compactDraft) prompt=`${compactDraft.contextPrefix}\n\n---\n\n${prompt}`;
           } catch (err) {

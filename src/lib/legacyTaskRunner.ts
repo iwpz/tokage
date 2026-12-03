@@ -7,7 +7,6 @@ import type {
   DispatchIneligibleReason,
   FailureEvidence,
   PipelineGateResult,
-  Plan,
   PlanContract,
   ProviderId,
   ProviderInfo,
@@ -51,8 +50,6 @@ import {
   planCostSummary,
   prepareIntegrationWorktree,
   pruneProjectWorktrees,
-  reassignTask,
-  reassignUnstartedTasks,
   recordGateRun,
   recordTaskOutcome,
   recordTaskReport,
@@ -75,7 +72,7 @@ import {
 } from "./ipc";
 import { checkTaskScope, prepareScopeBaseline, releaseScopeOwner, resetScopeOwners, pinScopeOwner, ScopeViolation, type ScopeEvidence } from "./scopeGuard";
 import type { TaskState } from "./ipc";
-import { currentAvailableModels, optionAxes, runnable, selectableGroups } from "./models";
+import { optionAxes, runnable, selectableGroups } from "./models";
 import { locateSpec, parseSpec } from "./modelSpec";
 import { demoIdentity } from "./demoIdentity";
 import { builtinDebugCatalog } from "./debugProvider";
@@ -540,17 +537,6 @@ async function maybeCheckPlanBudget(sessionId: string, launchTaskId?: string): P
   }
 }
 
-function planFromPipeline(sessionId: string): Plan | null {
-  const pipeline = useExecution.getState().pipelines[sessionId];
-  if (!pipeline) return null;
-  return {
-    tasks: pipeline.tasks,
-    contracts: pipeline.contracts ?? [],
-    spec: { raw: "", goal: "", inScope: [], outOfScope: [], decisions: [] },
-    rawMarkdown: "",
-  };
-}
-
 /** F15.f: provider is hard-melted (QUOTA_HARD / AUTH) — skip in-window repair. */
 async function isProviderHardMelted(provider: string): Promise<{
   melted: boolean;
@@ -574,88 +560,25 @@ async function isProviderHardMelted(provider: string): Promise<{
 }
 
 /**
- * F15.f: reassign unstarted tasks away from a melted provider; update assignments snapshot.
+ * Pause unstarted tasks on a melted provider. The planner's model stays; nothing is rescored.
  */
 export async function onProviderMeltedEvent(e: ProviderMeltedEvent): Promise<void> {
   const pipelines = useExecution.getState().pipelines;
   for (const [sessionId, pipeline] of Object.entries(pipelines)) {
     if (!pipeline || pipeline.status === "DONE" || demoIdentity(sessionId)) continue;
-    const plan = planFromPipeline(sessionId);
-    if (!plan || !pipeline.assignments?.length) continue;
-
-    // Single-model mode: never swap to another model on melt; pause unstarted tasks instead.
+    const executionStore = useExecution.getState();
     const locked = useChat.getState().conversations[sessionId]?.lockedModel;
-    if (locked) {
-      const executionStore = useExecution.getState();
-      for (const t of pipeline.tasks) {
-        const st = pipeline.taskStates[t.id];
-        if (st !== "PENDING" && st !== "READY") continue;
-        const assigned = t.assigned_model ?? "";
-        if (!assigned.startsWith(`${e.provider}:`)) continue;
-        executionStore.updateTaskState(
-          sessionId,
-          t.id,
-          "PAUSED_QUOTA",
-          lm("taskLog.quota.lockedPaused", { provider: locked.provider, model: locked.model, p2: e.provider, reason: e.reason }),
-        );
-      }
-      syncMainSessionState(sessionId);
-      continue;
+    for (const t of pipeline.tasks) {
+      const st = pipeline.taskStates[t.id];
+      if (st !== "PENDING" && st !== "READY") continue;
+      const assigned = t.assigned_model ?? "";
+      if (!assigned.startsWith(`${e.provider}:`)) continue;
+      const message = locked
+        ? lm("taskLog.quota.lockedPaused", { provider: locked.provider, model: locked.model, p2: e.provider, reason: e.reason })
+        : lm("taskLog.quota.plannerPaused", { provider: e.provider, reason: e.reason, model: assigned });
+      executionStore.updateTaskState(sessionId, t.id, "PAUSED_QUOTA", message);
     }
-
-    const completedOrRunning = pipeline.tasks
-      .filter((t) => {
-        const st = pipeline.taskStates[t.id];
-        return (
-          st === "RUNNING" ||
-          st === "VERIFYING" ||
-          st === "REPAIRING" ||
-          st === "DONE" ||
-          st === "SKIPPED" ||
-          st === "CANCELLED" ||
-          st === "BLOCKED" ||
-          st === "INTERRUPTED"
-        );
-      })
-      .map((t) => t.id);
-
-    try {
-      const result = await reassignUnstartedTasks(
-        plan,
-        pipeline.assignments,
-        completedOrRunning,
-        [e.provider],
-        currentAvailableModels(sessionId),
-      );
-      const executionStore = useExecution.getState();
-      for (const a of result.assignments) {
-        const prev = pipeline.assignments.find((x) => x.taskId === a.taskId);
-        if (prev && prev.provider === e.provider && a.provider !== e.provider) {
-          const modelSpec = `${a.provider}:${a.cliModelArg}`;
-          executionStore.updateTaskAssignedModel(sessionId, a.taskId, modelSpec);
-          executionStore.appendTaskLog(
-            sessionId,
-            a.taskId,
-            lm("taskLog.reassign.providerTripped", { provider: e.provider, reason: e.reason, modelSpec }),
-          );
-        }
-      }
-      // Refresh assignments snapshot if the store supports replacing the array.
-      if (result.assignments.length > 0) {
-        useExecution.setState((s) => {
-          const p = s.pipelines[sessionId];
-          if (!p) return s;
-          return {
-            pipelines: {
-              ...s.pipelines,
-              [sessionId]: { ...p, assignments: result.assignments },
-            },
-          };
-        });
-      }
-    } catch (err) {
-      console.warn("[TaskRunner] reassign unstarted after melt failed:", err);
-    }
+    syncMainSessionState(sessionId);
   }
 }
 
@@ -918,114 +841,32 @@ export async function applyRepairLadder(
   }
 
   if ("tryReassign" in effective) {
-    const { excludeModels, evidence: evidenceMd } = effective.tryReassign;
-
-    // Single-model mode: do not switch models; escalate to BLOCKED for user takeover.
-    const locked = useChat.getState().conversations[sessionId]?.lockedModel;
-    if (locked) {
-      unregisterRunningSubAgent(ctx.turnId);
-      void recordAttemptEnd(ctx.turnId, "FAILED");
-      executionStore.setRepairStep(sessionId, taskId, "BLOCKED");
+    const { evidence: evidenceMd } = effective.tryReassign;
+    unregisterRunningSubAgent(ctx.turnId);
+    void recordAttemptEnd(ctx.turnId, "FAILED");
+    if (meltInfo.melted) {
+      const until = meltInfo.until ? lmRef("taskLog.quota.resumeAt", { until: meltInfo.until }) : "";
       executionStore.updateTaskState(
         sessionId,
         taskId,
-        "BLOCKED",
-        lm("taskLog.blocked.lockedSkipReassign", { provider: locked.provider, model: locked.model, evidenceMd }),
+        "PAUSED_QUOTA",
+        lm("taskLog.quota.noAlternate", { provider, reason: meltInfo.reason ?? "unknown", until, err: evidenceMd }),
       );
       syncMainSessionState(sessionId);
-      return "blocked";
+      return "paused_quota";
     }
-
-    unregisterRunningSubAgent(ctx.turnId);
-    void recordAttemptEnd(ctx.turnId, "FAILED");
-    // F14.g: record REASSIGNED against the previous model before switching
-    void recordOutcomeForTask(sessionId, task, "REASSIGNED", ctx.turnId, null);
-
+    const locked = useChat.getState().conversations[sessionId]?.lockedModel;
+    executionStore.setRepairStep(sessionId, taskId, "BLOCKED");
     executionStore.updateTaskState(
       sessionId,
       taskId,
-      "REPAIRING",
-      lm("taskLog.reassign.excluding", { p0: excludeModels.join(", ") || lmRef("taskLog.none") }),
+      "BLOCKED",
+      locked
+        ? lm("taskLog.blocked.lockedSkipReassign", { provider: locked.provider, model: locked.model, evidenceMd })
+        : lm("taskLog.blocked.plannerAssigned", { evidenceMd }),
     );
-
-    const plan = planFromPipeline(sessionId);
-    if (!plan) {
-      executionStore.updateTaskState(sessionId, taskId, "BLOCKED", lm("taskLog.blocked.reassignNoPlan"));
-      syncMainSessionState(sessionId);
-      return "blocked";
-    }
-
-    let assignment;
-    try {
-      assignment = await reassignTask(plan, taskId, excludeModels, currentAvailableModels(sessionId));
-    } catch (err) {
-      // F15.f: no alternate provider → PAUSED_QUOTA (await recover) instead of BLOCKED.
-      if (meltInfo.melted) {
-        const until = meltInfo.until ? lmRef("taskLog.quota.resumeAt", { until: meltInfo.until }) : "";
-        executionStore.updateTaskState(
-          sessionId,
-          taskId,
-          "PAUSED_QUOTA",
-          lm("taskLog.quota.noAlternate", { provider, reason: meltInfo.reason ?? "unknown", until, err }),
-        );
-        syncMainSessionState(sessionId);
-        return "paused_quota";
-      }
-      executionStore.updateTaskState(
-        sessionId,
-        taskId,
-        "BLOCKED",
-        lm("taskLog.blocked.candidatesExhausted", { err }),
-      );
-      syncMainSessionState(sessionId);
-      return "blocked";
-    }
-
-    const modelSpec = `${assignment.provider}:${assignment.cliModelArg}`;
-    executionStore.updateTaskAssignedModel(sessionId, taskId, modelSpec);
-    // New window: startChatTurn uses resume: null (dispatchSubAgentTask); stale threadId is ok.
-
-    const pipe2 = useExecution.getState().pipelines[sessionId];
-    // A new model starts clean: the old model's effort/fast/tier flags don't carry over.
-    const freshTask = {
-      ...task,
-      assigned_model: modelSpec,
-      model_params: null,
-    };
-    const contracts = pipe2?.contracts ?? [];
-    const upstream = Object.values(pipe2?.upstreamArtifacts ?? {});
-
-    executionStore.appendTaskLog(
-      sessionId,
-      taskId,
-      lm("taskLog.reassign.newModel", { modelSpec, p1: assignment.pSuccess.toFixed(2) }),
-    );
-
-    try {
-      await dispatchSubAgentTask({
-        sessionId,
-        task: freshTask,
-        contracts,
-        upstreamArtifacts: upstream,
-        failureEvidence: evidenceMd,
-        baseCwd: ctx.worktreeCwd,
-        useWorktree: false, // reuse existing cwd / worktree
-      });
-    } catch (err) {
-      const st = pipelineTaskState(sessionId, taskId);
-      if (st === "REPAIRING") {
-        executionStore.updateTaskState(
-          sessionId,
-          taskId,
-          "BLOCKED",
-          lm("taskLog.blocked.startAfterReassignFailed", { err }),
-        );
-      }
-      syncMainSessionState(sessionId);
-      return "blocked";
-    }
     syncMainSessionState(sessionId);
-    return "repairing";
+    return "blocked";
   }
 
   if ("markBlocked" in effective) {

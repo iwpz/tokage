@@ -4,7 +4,7 @@ import { useProjects } from "../stores/projects";
 import { invoke } from "@tauri-apps/api/core";
 import { useSettings } from "../stores/settings";
 import { useProviders } from "../stores/providers";
-import { currentAvailableModels } from "./models";
+import { structuredModelCatalog } from "./models";
 import { paramsOf } from "./modelSpec";
 import { runtimeSnapshot,runtimeSubmit,runtimeRequest,type RuntimeConfig,type RuntimeModel } from "./runtime";
 import { useRuntime } from "../stores/runtime";
@@ -19,10 +19,13 @@ export async function createRuntimePlan(sessionId:string,workspace:string,requir
   if(["luna","deepseek"].includes(settings.debugProvider.output))throw new Error(i18n.t("runtimeErr.paidSurrogateUnsupported"));
   if(settings.isolation!=="worktree")throw new Error(i18n.t("runtimeErr.worktreeRequired"));
   const models:Record<string,RuntimeModel>={};
-  for(const available of currentAvailableModels(sessionId)??[]){
-    const provider=useProviders.getState().providers.find(p=>p.id===available.provider);
-    if(!provider?.adapter?.caps.includes("STRUCTURED_OUTPUT"))continue;
-    models[`${available.provider}:${available.cliModelArg}`]={provider:available.provider,requestedModel:available.cliModelArg,providerPath:settings.providerPaths[provider.id]??null,capabilities:provider.adapter.caps,userLocked:false};
+  for(const spec of structuredModelCatalog(sessionId)){
+    const sep=spec.indexOf(":");
+    const providerId=spec.slice(0,sep);
+    const cliModelArg=spec.slice(sep+1);
+    const provider=useProviders.getState().providers.find(p=>p.id===providerId);
+    if(!provider?.adapter)continue;
+    models[spec]={provider:providerId,requestedModel:cliModelArg,providerPath:settings.providerPaths[provider.id]??null,capabilities:provider.adapter.caps,userLocked:false};
   }
   const provider=useProviders.getState().providers.find(p=>p.id===plan.ref.provider);
   const selected:RuntimeModel={provider:plan.ref.provider,requestedModel:plan.variant.id,providerPath:settings.providerPaths[plan.ref.provider]??null,capabilities:provider?.adapter?.caps??[],userLocked:locked,modelParams:paramsOf(plan.variant)};

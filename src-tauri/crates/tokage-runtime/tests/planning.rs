@@ -30,7 +30,7 @@ async fn import_edit_and_config_changes_invalidate_authorization_durably() {
     let s = repo.snapshot("run").unwrap().unwrap();
     let p = s.plan.as_ref().unwrap();
     assert_eq!(p.assignments["T1"].requested_model, "gpt-5.6-sol");
-    assert!(p.plan.tasks[0].assigned_model.is_none());
+    assert_eq!(p.plan.tasks[0].assigned_model.as_deref(), Some("CODEX_CLI:gpt-5.6-sol"));
     let digest = p.confirmation_digest.clone();
     assert!(repo
         .submit(&command(
@@ -108,10 +108,24 @@ fn deterministic_normalization_preserves_locks_and_rejects_invalid_plans() {
     }
     let mut unlocked = s.config.clone();
     unlocked.models.get_mut("executor").unwrap().user_locked = false;
-    let auto = planning::normalize(PLAN, &unlocked).unwrap();
-    for _ in 0..20 {
-        assert_eq!(planning::normalize(PLAN, &unlocked).unwrap(), auto);
-    }
+    let rejected = planning::normalize(PLAN, &unlocked).unwrap_err();
+    assert!(
+        rejected.to_string().contains("must be PROVIDER:model"),
+        "{rejected}"
+    );
+    let unknown = PLAN.replace(
+        "assigned_model: bad-model",
+        "assigned_model: CODEX_CLI:missing",
+    );
+    let missing = planning::normalize(&unknown, &unlocked).unwrap_err();
+    assert!(
+        missing.to_string().contains("not in the installed catalog"),
+        "{missing}"
+    );
+    let named = PLAN.replace("assigned_model: bad-model", "assigned_model: CODEX_CLI:gpt-5.6-sol");
+    let kept = planning::normalize(&named, &unlocked).unwrap();
+    assert_eq!(kept.assignments["T1"].requested_model, "gpt-5.6-sol");
+    assert!(!kept.assignments["T1"].user_locked);
     assert!(
         planning::normalize(&PLAN.replace("src/feature/**", "../escape/**"), &s.config).is_err()
     );
@@ -462,15 +476,19 @@ async fn native_read_only_planner_uses_vendor_protocol_and_run_specific_process_
     assert_eq!(std::fs::read_to_string(dir.path().join("calls.jsonl")).unwrap().lines().count(),2);
 }
 #[test]
-fn frozen_learning_changes_automatic_choice_but_never_overrides_user_lock(){
+fn planner_assignment_ignores_learned_scores_and_user_lock_wins(){
     let (s,_)=transition(None,&create()).unwrap();let mut config=s.config.clone();
     let mut alternative=config.models["executor"].clone();alternative.provider="CLAUDE_CODE".into();alternative.requested_model="sonnet".into();alternative.user_locked=false;config.models.insert("alternative".into(),alternative);
     let pack=planning::effective_pack(&config).unwrap();let base=pack.candidates.iter().find(|m|m.provider=="CODEX_CLI" && m.cli_model_arg=="gpt-5.6-sol").unwrap();let other=pack.candidates.iter().find(|m|m.provider=="CLAUDE_CODE" && m.cli_model_arg=="sonnet").unwrap();
     let row=|provider:&str,model:&str,alpha,beta|planning::LearnedObservation{provider:provider.into(),model:model.into(),domain:"backend-api".into(),bucket:"d2".into(),alpha,beta,samples:10000,fix_rate:Some(0.1)};
-    config.planning_policy=Some(planning::PlanningPolicy{learned:vec![row(&base.provider,&base.model_id,0.0,10000.0),row(&other.provider,&other.model_id,10000.0,0.0)],..Default::default()});
-    let locked=planning::normalize(PLAN,&config).unwrap();assert_eq!(locked.assignments["T1"].requested_model,"gpt-5.6-sol");
+    // Learned rows still have to be valid, but they no longer choose the executor.
+    config.planning_policy=Some(planning::PlanningPolicy{learned:vec![row(&base.provider,&base.model_id,10000.0,0.0),row(&other.provider,&other.model_id,0.0,10000.0)],..Default::default()});
+    let named=PLAN.replace("assigned_model: bad-model","assigned_model: CLAUDE_CODE:sonnet");
+    let locked=planning::normalize(&named,&config).unwrap();assert_eq!(locked.assignments["T1"].requested_model,"gpt-5.6-sol");
     config.models.get_mut("executor").unwrap().user_locked=false;
-    let automatic=planning::normalize(PLAN,&config).unwrap();assert_eq!(automatic.assignments["T1"].provider,"CLAUDE_CODE");assert_eq!(automatic.assignments["T1"].requested_model,"sonnet");assert_ne!(locked.confirmation_digest,automatic.confirmation_digest);
+    let chosen=planning::normalize(&named,&config).unwrap();assert_eq!(chosen.assignments["T1"].provider,"CLAUDE_CODE");assert_eq!(chosen.assignments["T1"].requested_model,"sonnet");assert_ne!(locked.confirmation_digest,chosen.confirmation_digest);
+    let unknown=PLAN.replace("assigned_model: bad-model","assigned_model: CODEX_CLI:missing");
+    assert!(planning::normalize(&unknown,&config).unwrap_err().to_string().contains("not in the installed catalog"));
     config.planning_policy.as_mut().unwrap().learned[0].alpha=-1.0;assert!(config.validate().is_err());
 }
 

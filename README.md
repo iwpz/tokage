@@ -44,7 +44,7 @@ New sessions start in **Chat mode**. One agent follows your conversation as you 
 
 In **Orchestration mode**, review a plan before executing its tasks. Open the mode menu to assign models per task or use one fixed model.
 
-- **Assign per task** — A strong planner produces the specification, shared contracts, and task DAG; Tokage's Bayesian matching engine assigns each task to the model with the lowest expected total cost that clears the first-pass confidence threshold.
+- **Planner assigns each task** — A strong planner produces the specification, shared contracts, and task DAG, and names the model on each task. Tokage checks that the name is in the installed catalog.
 - **Single model** — Keep the full structured workflow (Specification, Shared Contracts, isolated Git worktrees, and zero-token local acceptance gates) while pinning a single model across all tasks.
 - **Markdown Plan Import** — Import an existing `# Spec` / `# Contracts` / `# Tasks` Markdown document directly into the visual review and execution pipeline.
 
@@ -64,8 +64,8 @@ You describe a goal
 └───────────────┬───────────────┘
                 ▼
 ┌───────────────────────────────┐
-│  2. Model Knowledge & Scoring │  Domain skills (1–5), pricing, cache traits,
-│                               │  prior pass probabilities + local Bayesian learning
+│  2. Installed model catalog   │  The planner names each task's model from
+│                               │  installed, enabled models; Tokage checks it
 └───────────────┬───────────────┘
                 ▼
 ┌───────────────────────────────┐
@@ -107,9 +107,9 @@ During or after execution, you can also trigger **Incremental Replanning** (comp
 
 ## Core Design Pillars
 
-### Model Knowledge Base & Bayesian Matching
+### Model definition pack
 
-Tokage ships with a signed **Model Definition Pack** (updatable online or customizable with local overrides) that serves as the prior knowledge base for routing:
+Tokage ships with a signed **Model Definition Pack** (updatable online or customizable with local overrides). The planning model names each task's executor, and that name must be installed. Skill scores no longer replace that choice. The pack still supplies command policy, prices, and the model facts below:
 
 | Dimension | Purpose |
 |-----------|---------|
@@ -118,10 +118,7 @@ Tokage ships with a signed **Model Definition Pack** (updatable online or custom
 | **Context & cache mechanics** | Effective context window limits, cache type (`ephemeral` TTL vs. `prefix`), and native compaction support |
 | **Role capabilities** | Eligibility and strength for `planner`, `executor`, and `reviewer` roles |
 
-**Selection Objective:** Among all healthy, authorized models whose predicted first-pass success probability clears the confidence threshold ($P(\text{pass}) \ge \tau$), Tokage selects the model that minimizes **expected total cost** (initial execution cost plus weighted repair cost):
-
-1. **Prior** — Logistic probability derived from the model's domain skill score relative to the task's difficulty (`1–5`) and size (`S / M / L`).
-2. **Posterior** — Local Beta-Binomial updates recorded in SQLite from your actual task outcomes (`FIRST_PASS`, `FIXED_IN_WINDOW`, `REASSIGNED`, `USER_TAKEOVER`, `FAILED`).
+The planner writes `assigned_model: PROVIDER:model` on every task. `depends_on` is still the only parallel/serial control. Tokage rejects a name outside the installed catalog, and a user-locked model overrides the planner. A failure does not switch to a scored substitute.
 
 ### Isolated Execution, Verification Gates & Repair Ladder
 
@@ -173,7 +170,7 @@ Tokage is a **local orchestrator**, not a cloud proxy or man-in-the-middle for v
 | [01 — Native Environment Engine](docs/01-native-environment-engine/README.md) | CLI discovery, capability probing, process trees, and OS sandboxing |
 | [02 — Planning Engine](docs/02-planning-engine/README.md) | Repo digest generation, structured Spec/Contracts/Tasks parsing, and DAG validation |
 | [03 — Orchestration Engine](docs/03-orchestration-engine/README.md) | Worktree scheduling, zero-token acceptance gates, repair ladder, and incremental replanning |
-| [04 — Model Matching Engine](docs/04-model-matching-engine/README.md) | Model definition pack schema, Bayesian prior/posterior scoring, and expected cost routing |
+| [04 — Model definition pack](docs/04-model-matching-engine/README.md) | Command policy, prices, and model facts. The planner names each orchestration model |
 | [05 — Context Lifecycle Engine](docs/05-context-lifecycle-engine/README.md) | Cache-aware occupancy tracking, `COMPACT` / `FRESH` / `REUSE` decision policies |
 | [06 — Usage & Melting Engine](docs/06-usage-melting-engine/README.md) | Token accounting, quota tracking, and provider circuit-breaker state machine |
 | [07 — Session Aggregation Engine](docs/07-session-aggregation-engine/README.md) | Cross-CLI stream normalization, event logs, and session recovery |

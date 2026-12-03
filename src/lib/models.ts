@@ -548,3 +548,19 @@ export function currentAvailableModels(sessionId?: string | null): AvailableMode
   }
   return out;
 }
+
+/** Installed models the shared runtime can execute. The planning prompt and the run catalog use this list. */
+export function structuredModelCatalog(sessionId?: string | null): string[] {
+  const specs: string[] = [];
+  const seen = new Set<string>();
+  for (const available of currentAvailableModels(sessionId) ?? []) {
+    const provider = useProviders.getState().providers.find((p) => p.id === available.provider);
+    if (!provider?.adapter?.caps.includes("STRUCTURED_OUTPUT")) continue;
+    const spec = `${available.provider}:${available.cliModelArg}`;
+    if (seen.has(spec)) continue;
+    seen.add(spec);
+    specs.push(spec);
+  }
+  specs.sort();
+  return specs;
+}

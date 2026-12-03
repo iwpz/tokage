@@ -49,9 +49,11 @@ export async function renderPlanningPrompt(args: {
   domains?: string[];
   outputMaxTokens?: number;
   customFormatSpec?: string;
+  models?: string[];
 }): Promise<string> {
+  const models = (args.models ?? []).join("\n") || "(none)";
   if (!inTauri) {
-    return `You are a technical planner...\n# Project digest\n${args.repoDigest}\n# Request\n${args.userRequest}\n# Spec`;
+    return `You are a technical planner...\nAvailable models:\n${models}\n# Project digest\n${args.repoDigest}\n# Request\n${args.userRequest}\n# Spec`;
   }
   return invoke<string>("render_planning_prompt", {
     userRequest: args.userRequest,
@@ -59,6 +61,7 @@ export async function renderPlanningPrompt(args: {
     domains: args.domains ?? null,
     outputMaxTokens: args.outputMaxTokens ?? null,
     customFormatSpec: args.customFormatSpec ?? null,
+    models: args.models ?? null,
   });
 }
 

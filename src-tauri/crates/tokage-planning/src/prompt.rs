@@ -44,6 +44,8 @@ type User = { id: string; email: string };
     criteria: ["All unit tests pass with no compile warnings"]
   size: M
   difficulty: 2
+  # Copy assigned_model from Available models. The example value is not a catalog entry.
+  assigned_model: CODEX_CLI:example-model
 - id: P0.M1b
   domain: frontend-ui
   title: Login form and state sync
@@ -57,6 +59,7 @@ type User = { id: string; email: string };
     criteria: ["Form validation and API calls succeed"]
   size: S
   difficulty: 1
+  assigned_model: CODEX_CLI:example-model
 ```
 
 # Notes
@@ -77,11 +80,16 @@ Requirements:
 7. Prefer the project digest; read files only when the digest is insufficient for interfaces.
 8. domain must be chosen exactly from "Available domains": database/migrations/ORM → data-model; CI/Docker/deploy → infra; auth and security logic → backend-api; complex algorithms/performance → algorithm; integration/conflicts → integration; large refactors → refactor. Do not use legacy tags like database, devops, or security. For multi-skill work, pick the domain of the main deliverable, or split into multiple tasks.
 9. Quote YAML title and goal strings when they contain colons or quotes; use valid YAML escaping.
-10. size / difficulty anchors: small single-file edit size=S, difficulty=1; routine multi-file feature size=M, difficulty=2; cross-module architecture or high-risk change size=L, difficulty=3.
+10. size and difficulty describe the task: small single-file edit size=S, difficulty=1; routine multi-file feature size=M, difficulty=2; cross-module architecture or high-risk change size=L, difficulty=3. They do not select a model.
+11. Every task must set assigned_model to exactly one entry from "Available models", copied as PROVIDER:model. That model executes the task. Do not invent a provider or model id. Example ids in the format spec are not catalog entries.
+12. depends_on is the only ordering control. Tasks left out of each other's depends_on may run at the same time, so their write_scope values must not overlap. A task runs only after every id in its depends_on has finished.
 
 Match the language of the user request for ## Title, Spec, Contracts, Tasks, and Notes prose (and your reasoning). If the user request is in Chinese, the ## Title must be in Chinese; if in English, the ## Title must be in English. Keep YAML keys, domain ids, and the four top-level headings in English as specified.
 
 Available domains: {{domains}}
+
+Available models:
+{{models}}
 
 Output format:
 {{format_spec}}
@@ -133,6 +141,8 @@ pub struct PlanningPromptArgs<'a> {
     pub domains: Option<&'a [String]>,
     pub output_max_tokens: Option<usize>,
     pub custom_format_spec: Option<&'a str>,
+    /// Installed `PROVIDER:model` ids. The planner must copy one into each task.
+    pub models: Option<&'a [String]>,
 }
 
 /// Renders the complete planning prompt according to docs/02 plan-format.md.
@@ -145,10 +155,15 @@ pub fn render_planning_prompt(args: PlanningPromptArgs<'_>) -> String {
     } else {
         DEFAULT_DOMAINS.join(", ")
     };
+    let models_str = match args.models {
+        Some(models) if !models.is_empty() => models.join("\n"),
+        _ => "(none)".to_string(),
+    };
 
     PLANNING_SYSTEM_TEMPLATE
         .replace("{{output_max_tokens}}", &output_max_tokens.to_string())
         .replace("{{domains}}", &domains_str)
+        .replace("{{models}}", &models_str)
         .replace("{{format_spec}}", format_spec)
         .replace("{{repo_digest}}", args.repo_digest.trim())
         .replace("{{user_request}}", args.user_request.trim())
@@ -162,7 +177,7 @@ pub fn render_plan_repair_prompt(raw_text: &str) -> String {
          {PLAN_FORMAT_SPEC}\n\n\
          Rules:\n\
          1. Do not describe tasks with Markdown tables; use a yaml fenced block.\n\
-         2. Preserve all task splits, dependencies, goals, and file paths from the original plan.\n\
+         2. Preserve all task splits, dependencies, goals, file paths, and assigned_model values from the original plan.\n\
          3. Do not output headings like \"# P0 milestone\" or \"# P0.M1 module\"; express hierarchy only via task ids.\n\
          4. If Spec/Contracts are missing, invent the minimum usable content from tasks and referenced contract ids.\n\
          5. Output only the converted Markdown; no explanation.\n\n\
@@ -183,6 +198,7 @@ mod tests {
             domains: None,
             output_max_tokens: Some(4000),
             custom_format_spec: None,
+            models: Some(&["CODEX_CLI:gpt-5.6-sol".to_string()]),
         });
 
         assert!(prompt.contains("You are a technical planner"));
@@ -204,6 +220,9 @@ mod tests {
         );
         assert!(prompt.contains("write_scope:"));
         assert!(prompt.contains("# Notes"));
+        assert!(prompt.contains("Available models:\nCODEX_CLI:gpt-5.6-sol"));
+        assert!(prompt.contains("assigned_model"));
+        assert!(prompt.contains("They do not select a model"));
     }
 
     #[test]

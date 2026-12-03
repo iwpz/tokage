@@ -461,7 +461,7 @@ describe("taskRunner", () => {
       chatSpy.mockRestore();
     });
 
-    it("F13.c: gate failure without thread → reassign (not immediate BLOCKED); downstream stays PENDING", async () => {
+    it("F13.c: gate failure without a thread blocks on the assigned model; downstream stays PENDING", async () => {
       const turnId = "subagent-session-test-m4-T1-gate-fail";
       claimRunning("T1", turnId);
       const ctx = {
@@ -499,13 +499,11 @@ describe("taskRunner", () => {
       const t1Logs = renderLogs(pipeline.taskLogs["T1"]);
       expect(t1Logs.some((l) => l.includes("[Gate failed]"))).toBe(true);
       expect(t1Logs.some((l) => l.includes("[Repair ladder]"))).toBe(true);
-      expect(pipeline.taskStates["T1"]).toBe("RUNNING");
-      expect(pipeline.repairSteps?.["T1"]).toBe("REASSIGNED");
+      expect(pipeline.taskStates["T1"]).toBe("BLOCKED");
+      expect(pipeline.repairSteps?.["T1"]).toBe("BLOCKED");
+      expect(pipeline.tasks.find((t) => t.id === "T1")?.assigned_model).toBe("CLAUDE_CODE:sonnet");
       expect(pipeline.taskStates["T2"]).toBe("PENDING");
-      expect(chatSpy).toHaveBeenCalled();
-      const call = chatSpy.mock.calls[0]?.[0] as { resume?: string | null; phase?: string; authMode?: string };
-      expect(call?.resume ?? null).toBeNull();
-      expect(call?.phase).toBe("REPAIR");
+      expect(chatSpy).not.toHaveBeenCalled();
 
       gateSpy.mockRestore();
       chatSpy.mockRestore();
@@ -561,7 +559,7 @@ describe("taskRunner", () => {
       chatSpy.mockRestore();
     });
 
-    it("F13.a: second failure after IN_WINDOW_REPAIR → reassign with new model", async () => {
+    it("F13.a: second failure after IN_WINDOW_REPAIR stays on the assigned model", async () => {
       const turnId = "subagent-session-test-m4-T1-reassign";
       claimRunning("T1", turnId);
       useExecution.getState().setRepairStep(sessionId, "T1", "IN_WINDOW_REPAIR");
@@ -585,7 +583,6 @@ describe("taskRunner", () => {
         durationMs: 40,
         outputTail: "FAIL again",
       });
-      const reassignSpy = vi.spyOn(ipc, "reassignTask");
       const chatSpy = vi.spyOn(ipc, "startChatTurn").mockResolvedValue(undefined);
 
       await handleSubAgentChatEvent({
@@ -598,17 +595,12 @@ describe("taskRunner", () => {
       });
 
       const pipeline = useExecution.getState().pipelines[sessionId];
-      expect(pipeline.repairSteps?.["T1"]).toBe("REASSIGNED");
-      expect(pipeline.taskStates["T1"]).toBe("RUNNING");
-      expect(reassignSpy).toHaveBeenCalled();
-      expect(pipeline.tasks.find((t) => t.id === "T1")?.assigned_model).not.toBe(
-        "CLAUDE_CODE:sonnet",
-      );
-      const call = chatSpy.mock.calls[0]?.[0] as { resume?: string | null };
-      expect(call?.resume ?? null).toBeNull();
+      expect(pipeline.repairSteps?.["T1"]).toBe("BLOCKED");
+      expect(pipeline.taskStates["T1"]).toBe("BLOCKED");
+      expect(pipeline.tasks.find((t) => t.id === "T1")?.assigned_model).toBe("CLAUDE_CODE:sonnet");
+      expect(chatSpy).not.toHaveBeenCalled();
 
       chatSpy.mockRestore();
-      reassignSpy.mockRestore();
     });
 
     it("F13.a: failure after REASSIGNED → BLOCKED with takeover command", async () => {

@@ -2,7 +2,7 @@
 use crate::*;
 use std::collections::{HashMap, HashSet};
 use tokage_core::planning::Plan;
-use tokage_matching::{assignment, learning::LearnedIndex, merge, pack};
+use tokage_matching::{learning::LearnedIndex, merge, pack};
 use tokage_planning::{
     parse_plan, validate_plan, PlanParseOptions, PlanValidationOptions, ValidationIssue,
 };
@@ -86,11 +86,45 @@ fn safe_scope(scope: &str) -> bool {
             .split('/')
             .any(|p| p == ".." || p.eq_ignore_ascii_case(".git"))
 }
+fn named_catalog_model(
+    config: &EffectiveRunConfig,
+    task_id: &str,
+    raw: Option<&str>,
+) -> Result<ModelAssignment> {
+    let raw = raw
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| invalid(format!("task {task_id} has no assigned_model")))?;
+    let Some((provider, requested)) = raw.split_once(':') else {
+        return Err(invalid(format!(
+            "task {task_id} assigned_model must be PROVIDER:model"
+        )));
+    };
+    if provider.is_empty() || requested.is_empty() {
+        return Err(invalid(format!(
+            "task {task_id} assigned_model must be PROVIDER:model"
+        )));
+    }
+    let Some(mut model) = config
+        .models
+        .values()
+        .find(|m| m.provider == provider && m.requested_model == requested)
+        .cloned()
+    else {
+        return Err(invalid(format!(
+            "task {task_id} assigned_model {raw} is not in the installed catalog"
+        )));
+    };
+    model.user_locked = false;
+    model.model_params = None;
+    Ok(model)
+}
 pub fn normalize(text: &str, config: &EffectiveRunConfig) -> Result<PlanRecord> {
     let pack = effective_pack(config)?;
     let mut plan =
         parse_plan(text, &PlanParseOptions::default()).map_err(|e| invalid(e.to_string()))?;
-    // Only config, submitted by a user intent, may confirm commands or lock models.
+    // Config confirms commands and may lock one model. The planner names each task's
+    // model; it must be one of the frozen installed entries.
     for t in &mut plan.tasks {
         t.acceptance.confirmed_commands = t
             .acceptance
@@ -99,7 +133,6 @@ pub fn normalize(text: &str, config: &EffectiveRunConfig) -> Result<PlanRecord> 
             .filter(|c| config.confirmed_commands.contains(c))
             .cloned()
             .collect();
-        t.assigned_model = None;
         t.model_params = None;
         if t.id.trim().is_empty()
             || t.title.trim().is_empty()
@@ -116,8 +149,7 @@ pub fn normalize(text: &str, config: &EffectiveRunConfig) -> Result<PlanRecord> 
             )));
         }
     }
-    // Sort before validation/automatic serialization: HashMap/topological traversal order is
-    // not authority. Matching below receives this stable task ordering and frozen catalog.
+    // Sort before validation/automatic serialization: HashMap traversal order is not authority.
     plan.tasks.sort_by(|a, b| a.id.cmp(&b.id));
     let validated = validate_plan(
         plan,
@@ -136,68 +168,25 @@ pub fn normalize(text: &str, config: &EffectiveRunConfig) -> Result<PlanRecord> 
             serde_json::to_string(&validated.issues).unwrap_or_default(),
         ));
     }
-    let plan = validated.plan;
-    let available: Vec<_> = config
-        .models
-        .values()
-        .map(|m| assignment::AvailableModel {
-            provider: m.provider.clone(),
-            cli_model_arg: m.requested_model.clone(),
-        })
-        .collect();
-    let mut restricted = assignment::restrict_pack(&pack, Some(&available), &HashSet::new());
-    restricted
-        .candidates
-        .sort_by(|a, b| (&a.provider, &a.cli_model_arg).cmp(&(&b.provider, &b.cli_model_arg)));
-    let mut overrides = HashMap::new();
-    for t in &plan.tasks {
-        if let Some(m) = config
-            .models
-            .get(&t.id)
-            .or_else(|| config.models.get("executor"))
-        {
-            if m.user_locked {
-                overrides.insert(
-                    t.id.clone(),
-                    format!("{}:{}", m.provider, m.requested_model),
-                );
-            }
-        }
-    }
-    let allocation = assignment::recompute_plan_allocation_with_overrides(
-        &plan,
-        &restricted,
-        &learned_index(config)?,
-        &overrides,
-        None,
-        None,
-    )
-    .map_err(invalid)?;
+    let mut plan = validated.plan;
     let mut assignments = BTreeMap::new();
-    for task in &plan.tasks {
+    for task in &mut plan.tasks {
         let locked = config
             .models
             .get(&task.id)
             .or_else(|| config.models.get("executor"))
-            .filter(|m| m.user_locked);
-        let m = if let Some(m) = locked {
-            // Matching allows unknown explicit models, but their exact provider/model identity
-            // must survive. Unknown price remains unknown in scheduling, never inferred zero.
-            m.clone()
+            .filter(|m| m.user_locked)
+            .cloned();
+        // A locked entry keeps its identity, including an unpriced model. Unknown price stays
+        // unknown in scheduling and is never inferred as zero.
+        let model = if let Some(model) = locked {
+            model
         } else {
-            let a = allocation
-                .assignments
-                .iter()
-                .find(|a| a.task_id == task.id)
-                .ok_or_else(|| invalid("no runnable model assignment"))?;
-            config
-                .models
-                .values()
-                .find(|m| m.provider == a.provider && m.requested_model == a.cli_model_arg)
-                .ok_or_else(|| invalid("assignment outside frozen catalog"))?
-                .clone()
+            named_catalog_model(config, &task.id, task.assigned_model.as_deref())?
         };
-        assignments.insert(task.id.clone(), m);
+        task.assigned_model = Some(format!("{}:{}", model.provider, model.requested_model));
+        task.model_params = model.model_params.clone();
+        assignments.insert(task.id.clone(), model);
     }
     let confirmation_digest = digest(&(SCHEMA_VERSION, &plan, &assignments, digest(config)?))?;
     Ok(PlanRecord {

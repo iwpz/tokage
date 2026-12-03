@@ -93,12 +93,21 @@ impl NativePlanner {
             .map_err(invalid)?;
         let digest = tokage_planning::RepoDigestBuilder::new(&cwd).build().await;
         let pack = planning::effective_pack(&snapshot.config)?;
+        let mut models: Vec<String> = snapshot
+            .config
+            .models
+            .values()
+            .map(|m| format!("{}:{}", m.provider, m.requested_model))
+            .collect();
+        models.sort();
+        models.dedup();
         let mut prompt = tokage_planning::render_planning_prompt(tokage_planning::PlanningPromptArgs {
             user_request: &snapshot.requirement,
             repo_digest: &digest.markdown,
             domains: Some(&pack.domains),
             output_max_tokens: None,
             custom_format_spec: None,
+            models: Some(&models),
         });
         // Explicit retries retain the original failure as bounded diagnostic data. This
         // does not retry automatically or authorize any of the rejected commands.

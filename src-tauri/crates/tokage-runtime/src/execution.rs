@@ -426,62 +426,8 @@ pub fn fail_task(s: &mut Snapshot, task_id: &str, error: String, now: u64) -> Re
             }
         }
         tokage_orchestration::RepairDecision::TryReassign { .. } => {
-            if t.assignment.user_locked {
-                t.state = TaskState::Blocked;
-                return Ok(());
-            }
-            let mut pack = planning::effective_pack(&s.config)?;
-            let available = s
-                .config
-                .models
-                .values()
-                .map(|m| tokage_matching::assignment::AvailableModel {
-                    provider: m.provider.clone(),
-                    cli_model_arg: m.requested_model.clone(),
-                })
-                .collect::<Vec<_>>();
-            let melted = ex
-                .health
-                .iter()
-                .filter(|(_, h)| h.melted_until.is_some_and(|until| until > now))
-                .map(|(p, _)| p.clone())
-                .collect::<HashSet<_>>();
-            pack = tokage_matching::assignment::restrict_pack(&pack, Some(&available), &melted);
-            pack.candidates.sort_by(|a, b| {
-                (&a.provider, &a.cli_model_arg).cmp(&(&b.provider, &b.cli_model_arg))
-            });
-            let excluded = t
-                .attempts
-                .iter()
-                .filter_map(|id| s.turns.get(id))
-                .map(|r| format!("{}:{}", r.requested.provider, r.requested.requested_model))
-                .collect::<Vec<_>>();
-            let next = tokage_matching::assignment::reassign_task_excluding(
-                &p.plan,
-                task_id,
-                &excluded,
-                &pack,
-                &planning::learned_index(&s.config)?,
-                None,
-                None,
-            )
-            .ok();
-            if let Some(model) = next
-                .and_then(|a| {
-                    s.config
-                        .models
-                        .values()
-                        .find(|m| m.provider == a.provider && m.requested_model == a.cli_model_arg)
-                })
-                .cloned()
-            {
-                t.assignment = model;
-                t.state = TaskState::Pending;
-                t.session_allowed.clear();
-                t.continuation_of = None;
-            } else {
-                t.state = TaskState::Blocked;
-            }
+            // The planner named this model. A failure does not authorize a scored substitute.
+            t.state = TaskState::Blocked;
         }
         _ => t.state = TaskState::Blocked,
     }

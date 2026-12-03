@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as ipc from "./ipc";
 import type { Plan, TaskItem } from "./ipc";
+import { plannerAllocation } from "./plannerAssignment";
 import { useExecution } from "../stores/execution";
 
 /**
@@ -86,7 +87,7 @@ describe("F1.e validated plan drives execution", () => {
     expect(rawPlan.tasks.find((t) => t.id === "T2")?.depends_on).toEqual([]);
   });
 
-  it("F1.f: allocatePlanModels write-back fills assigned_model as provider:cliModelArg", async () => {
+  it("keeps the planning model's assignment and does not fill a missing one", () => {
     const t1: TaskItem = {
       id: "T1",
       title: "A",
@@ -99,6 +100,7 @@ describe("F1.e validated plan drives execution", () => {
       acceptance: { commands: [], criteria: [] },
       size: "S",
       difficulty: 1,
+      assigned_model: "CLAUDE_CODE:sonnet",
     };
     const plan: Plan = {
       spec: { raw: "", goal: "", inScope: [], outOfScope: [], decisions: [] },
@@ -107,16 +109,13 @@ describe("F1.e validated plan drives execution", () => {
       notes: "",
       rawMarkdown: "",
     };
-
-    const alloc = await ipc.allocatePlanModels(plan, {});
-    const tasksWithModels = plan.tasks.map((t) => {
-      const a = alloc.assignments.find((x) => x.taskId === t.id)!;
-      return { ...t, assigned_model: `${a.provider}:${a.cliModelArg}` };
-    });
+    const installed = [{ provider: "CLAUDE_CODE", cliModelArg: "sonnet" }];
+    const alloc = plannerAllocation(plan, installed);
+    expect(alloc.allMeetThreshold).toBe(true);
 
     useExecution.getState().startPlanExecution(
       "sess-f1f",
-      tasksWithModels,
+      plan.tasks,
       "/repo",
       [],
       alloc.assignments,
@@ -124,5 +123,6 @@ describe("F1.e validated plan drives execution", () => {
     const pipeline = useExecution.getState().pipelines["sess-f1f"];
     expect(pipeline.tasks[0].assigned_model).toBe("CLAUDE_CODE:sonnet");
     expect(pipeline.assignments?.[0].cliModelArg).toBe("sonnet");
+    expect(plannerAllocation({ ...plan, tasks: [{ ...t1, assigned_model: null }] }, installed).allMeetThreshold).toBe(false);
   });
 });

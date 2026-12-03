@@ -410,6 +410,7 @@ async fn render_planning_prompt(
     domains: Option<Vec<String>>,
     output_max_tokens: Option<usize>,
     custom_format_spec: Option<String>,
+    models: Option<Vec<String>>,
 ) -> Result<String, String> {
     let rendered = tokage_planning::render_planning_prompt(tokage_planning::PlanningPromptArgs {
         user_request: &user_request,
@@ -417,6 +418,7 @@ async fn render_planning_prompt(
         domains: domains.as_deref(),
         output_max_tokens,
         custom_format_spec: custom_format_spec.as_deref(),
+        models: models.as_deref(),
     });
     Ok(rendered)
 }

@@ -145,6 +145,7 @@ fn test_acceptance_planning_prompt_render() {
         domains: Some(&["core".to_string(), "native".to_string()]),
         output_max_tokens: Some(5000),
         custom_format_spec: None,
+        models: None,
     });
 
     assert!(prompt.contains("You are a technical planner"));

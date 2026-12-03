@@ -2,7 +2,6 @@ import { demoIdentity } from "../../lib/demoIdentity";
 import { builtinDebugCatalog } from "../../lib/debugProvider";
 import { useCallback, useEffect, useState } from "react";
 import {
-  allocatePlanModels,
   getRepoDigest,
   loadPlan,
   parsePlanningOutput,
@@ -18,7 +17,8 @@ import {
   type TaskItem,
   type ValidationResult,
 } from "../../lib/ipc";
-import { fixedModelOverrides } from "../../lib/fixedModel";
+import { modelSpecFromRef } from "../../lib/fixedModel";
+import { plannerAllocation } from "../../lib/plannerAssignment";
 import { currentAvailableModels, pickCheapest, selectableGroups } from "../../lib/models";
 import { resolveValidDomains } from "../../lib/planningDomains";
 import { messagesOf, useChat } from "../../stores/chat";
@@ -280,34 +280,18 @@ export function usePlanSession(sessionId: string | null) {
 
   // Recalculates model allocation whenever plan tasks change or user manually overrides
   const runAllocation = useCallback(
-    async (manualOverrides?: Record<string, string>) => {
+    (manualOverrides?: Record<string, string>) => {
       if (!plan || plan.tasks.length === 0) {
         setAllocation(null);
         return;
       }
-      try {
-        // Single-model mode: force every task onto the session's locked model.
-        const locked = sessionId
-          ? useChat.getState().conversations[sessionId]?.lockedModel
-          : null;
-        let overrides: Record<string, string>;
-        if (locked) {
-          // Locked model always wins over per-task manual picks.
-          overrides = fixedModelOverrides(plan, locked);
-        } else {
-          overrides = { ...(manualOverrides ?? {}) };
-          // If some tasks already have assigned_model in the plan, honor them unless explicitly cleared in overrides
-          for (const t of plan.tasks) {
-            if (t.assigned_model && !(t.id in overrides)) {
-              overrides[t.id] = t.assigned_model;
-            }
-          }
-        }
-        const res = await allocatePlanModels(plan, overrides, undefined, currentAvailableModels(sessionId));
-        setAllocation(res);
-      } catch (e) {
-        console.warn("Auto-allocation failed:", e);
-      }
+      const locked = sessionId ? useChat.getState().conversations[sessionId]?.lockedModel : null;
+      const lockedSpec = locked ? modelSpecFromRef(locked) : null;
+      const tasks = plan.tasks.map((t) => {
+        const spec = lockedSpec ?? (manualOverrides && t.id in manualOverrides ? manualOverrides[t.id] : t.assigned_model);
+        return { ...t, assigned_model: spec || null };
+      });
+      setAllocation(plannerAllocation({ ...plan, tasks }, currentAvailableModels(sessionId)));
     },
     [plan, sessionId]
   );

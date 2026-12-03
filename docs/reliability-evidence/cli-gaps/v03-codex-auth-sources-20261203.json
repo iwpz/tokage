@@ -1,0 +1,259 @@
+{
+  "date": "2026-12-03",
+  "platform": "macOS 27.0 arm64",
+  "protocol": "external-ui-v1",
+  "cli": {
+    "version": "codex-cli 0.172.0",
+    "path": "~/.local/bin/codex",
+    "sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6"
+  },
+  "tokage": {
+    "auditedSource": "1c9fb43e9755a5ceb32583962d77c85c0e55b464",
+    "signedDesktopSource": "1d534c951772572eff1d5ba44da5109e4813052f",
+    "bundleId": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8",
+    "desktopSha256": "e76cc1816eec28c9850c679605380dbe871138e3724c73be085c1e49edda8fa2",
+    "sameDetectionAccountAndSettingsCode": true
+  },
+  "method": {
+    "view": "Settings > CLI management > Codex CLI",
+    "selection": "Normal custom executable path. Launchers forward arguments to the installed Codex with a per-process provider, credential store, or named profile. Temporary Codex directories contain only synthetic inputs.",
+    "cliOutboundIP": "Denied by macOS sandbox for the scenario launchers, including loopback; the local deny was checked.",
+    "readOnlyRpc": [
+      "config/read",
+      "account/read"
+    ],
+    "accountReadRefreshToken": false,
+    "modelOrQuotaRequests": 0
+  },
+  "control": {
+    "credentialStore": "file",
+    "loginStatus": {
+      "exit": 0,
+      "kind": "chatgpt"
+    },
+    "accountReadWhenIPBlocked": {
+      "errorCode": -32603
+    },
+    "desktop": {
+      "status": "Ready",
+      "login": "chatgpt",
+      "billing": "subscription",
+      "planShown": true,
+      "customEndpointShown": false
+    }
+  },
+  "namedProfile": {
+    "selection": "--profile named",
+    "profileFile": "named.config.toml",
+    "configuredProvider": "synthetic loopback gateway",
+    "effectiveLayer": {
+      "mcpListMarkerBySelection": {
+        "base": false,
+        "named": true
+      },
+      "localPromptInputMarkerBySelection": {
+        "base": false,
+        "named": true
+      }
+    },
+    "loginStatus": {
+      "exit": 1,
+      "kind": "profile-option-rejected"
+    },
+    "appServerAlsoRejectsOption": true,
+    "desktop": {
+      "status": "Needs login",
+      "login": null,
+      "billing": null,
+      "planShown": false,
+      "customEndpointShown": false
+    }
+  },
+  "existingLocalGateways": [
+    {
+      "alias": "gateway-a",
+      "selection": "-c model_provider=<registered id>",
+      "effectiveRoute": "loopback",
+      "configuredRequiresOpenaiAuth": true,
+      "loginStatus": {
+        "exit": 0,
+        "kind": "chatgpt"
+      },
+      "accountReadWhenIPBlocked": {
+        "errorCode": -32603
+      },
+      "desktop": {
+        "status": "Ready",
+        "login": "chatgpt",
+        "billing": "subscription",
+        "planShown": true,
+        "customEndpointShown": false
+      },
+      "actualBilling": "unknown"
+    },
+    {
+      "alias": "gateway-b",
+      "selection": "-c model_provider=<registered id>",
+      "effectiveRoute": "loopback",
+      "configuredRequiresOpenaiAuth": false,
+      "loginStatus": {
+        "exit": 0,
+        "kind": "chatgpt"
+      },
+      "accountReadWhenIPBlocked": {
+        "accountType": null,
+        "requiresOpenaiAuth": false
+      },
+      "desktop": {
+        "status": "Ready",
+        "login": "chatgpt",
+        "billing": "subscription",
+        "planShown": true,
+        "customEndpointShown": false
+      },
+      "actualBilling": "unknown"
+    }
+  ],
+  "macOSCredentialStore": {
+    "keyring": {
+      "effectiveStore": "keyring",
+      "loginStatus": {
+        "exit": 1,
+        "kind": "logged-out"
+      },
+      "accountReadWhenIPBlocked": {
+        "accountType": null,
+        "requiresOpenaiAuth": true
+      },
+      "desktop": {
+        "status": "Needs login",
+        "login": null,
+        "billing": null,
+        "planShown": false,
+        "customEndpointShown": false
+      }
+    },
+    "auto": {
+      "effectiveStore": "auto",
+      "loginStatus": {
+        "exit": 0,
+        "kind": "chatgpt"
+      },
+      "accountReadWhenIPBlocked": {
+        "errorCode": -32603
+      },
+      "desktop": {
+        "status": "Ready",
+        "login": "chatgpt",
+        "billing": "subscription",
+        "planShown": true,
+        "customEndpointShown": false
+      }
+    }
+  },
+  "additionalControls": {
+    "configuredApiKey": {
+      "input": "Inert file credential in a disposable directory, without --profile.",
+      "loginStatus": {
+        "exit": 0,
+        "kind": "api-key-configured"
+      },
+      "accountRead": {
+        "accountType": "apiKey",
+        "requiresOpenaiAuth": true
+      },
+      "desktop": {
+        "status": "Needs login",
+        "login": null,
+        "billing": null,
+        "planShown": false,
+        "customEndpointShown": false
+      },
+      "verifiedByUpstream": false
+    },
+    "gatewayInBaseFileWithoutOpenAILogin": {
+      "input": "Synthetic counterpart of gateway B with a static credential field, selected in base config.toml and without auth.json.",
+      "effectiveRoute": "loopback",
+      "loginStatus": {
+        "exit": 1,
+        "kind": "logged-out"
+      },
+      "requiresOpenaiAuth": false,
+      "accountReadType": null,
+      "nativeSameDirectoryStatus": "NEEDS_LOGIN",
+      "desktop": {
+        "status": "Needs login",
+        "login": null,
+        "billing": null,
+        "planShown": false,
+        "customEndpointShown": false
+      },
+      "gatewayContacted": false
+    }
+  },
+  "offlineOnly": {
+    "keyringWithFixedChatGPTStatus": {
+      "source": "Production native reader given a synthetic successful CLI status and keyring selected in config.toml. Only the sibling auth.json changes.",
+      "byFileState": {
+        "absent": {
+          "reportedBilling": "UNKNOWN",
+          "planShown": false
+        },
+        "old-file-api-key": {
+          "reportedBilling": "PAY_AS_YOU_GO",
+          "planShown": false
+        },
+        "old-file-chatgpt": {
+          "reportedBilling": "SUBSCRIPTION",
+          "planShown": true
+        }
+      }
+    },
+    "topLevelGatewayWithOldPlan": {
+      "source": "Production native reader with synthetic success, a top-level custom provider, and a stale file plan.",
+      "endpointShown": true,
+      "billing": "PAY_AS_YOU_GO",
+      "stalePlanStillPresent": true
+    }
+  },
+  "limits": [
+    "No signed-in Keychain entry was available on this Mac. Keychain login correctness with a real populated entry remains unverified.",
+    "When outbound IP was blocked, account/read returned -32603 for the default, gateway A and auto. No account type was inferred from that error.",
+    "No provider request, API key validation, or upstream billing measurement was performed."
+  ],
+  "completion": {
+    "nativeTests": {
+      "passed": 441,
+      "failed": 0,
+      "ignored": 32
+    },
+    "isolationCheck": "pass",
+    "debugProviderEnabled": false,
+    "onlineQuotaConsent": false,
+    "modelCallsAdded": 0,
+    "quotaReads": 0,
+    "nativeRequestsBeforeAndAfter": [
+      15,
+      15
+    ],
+    "restoredDefaultPathAndAccount": true,
+    "isolatedAppQuit": true
+  },
+  "localEvidence": {
+    "directory": "~/Documents/tokage-validation/v03-codex-sources-niREHxMI",
+    "sha256": {
+      "request.json": "4fbfccfc32b91a4685a945abbf5da21f8c51e772317677e1b0e154e720a90037",
+      "gateway-definitions.json": "a2086427bb8bec10baefc303512f8f77bbe4a1cee0809918893b4c8a7763ac78",
+      "observations.json": "3ba8c5329aefdc1434c38e53042d04b94fad0a7096e2e4685fbe05178986598c",
+      "profile-runtime.json": "f46e29966267b2f02b4dfa247c575aa8fd32c3a982afee93462c444f56a77ed6",
+      "base-gateway.json": "5c2f82599b435b4ac6d1b588a168886f87e3ecb4ff51f0b44e998f6c4136211f",
+      "keyring-fixed-method.json": "9c6b1f831d71ba3fb88dff4f3ca1e3c76744003873a2bfd00f3c03b11808ea42",
+      "offline-counterexamples.json": "7eaa68046bf708bd3223fb980df104cafe12f3aaffa239d9584154f78d946821",
+      "ui.json": "fc312f8042ed844053deb369ffa07825fc818a8b1a84aa8c3a8d3050e6a63af2",
+      "ui-base-gateway.json": "9c3c7067730a60fce8243fee44c0dacc4fd0c1064ff1e488e84bc3e0c4ef49cd",
+      "desktop-finish.json": "f71c91160ebe3d34f5318f38051b6814ad6753eece0706f0eaa0439c31347d7b",
+      "native-regression.log": "4ccd6168b24063f39416cdedea22e37f8980f50607ab65e9f0ded4d543eab688",
+      "isolation.log": "3c0a2d6057d23948507fdaf156b821bd0f17c5af18cecbf33e184c80833f2793"
+    }
+  }
+}

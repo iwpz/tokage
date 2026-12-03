@@ -1,6 +1,6 @@
 # V03 · 本机 Codex CLI 核查
 
-2026-12-03，macOS 27.0 arm64。隔离 Tokage 的「设置 → CLI 管理 → Codex CLI」显示 Ready、`0.172.0`、`~/.local/bin/codex` 和「ChatGPT · 订阅」。四项都与本机结果一致。本轮新增模型调用 0 次，测试 App 正常退出后仍有原来的 15 条调用记录。[本机、桌面与回归证据](reliability-evidence/cli-gaps/v03-codex-macos-20261203.json)
+2026-12-03，macOS 27.0 arm64。本机默认使用 Codex CLI `0.172.0` 和文件中的 ChatGPT 登录，Tokage 显示的版本、路径和订阅与之相符。启动器将具名 profile 传给登录探测时，桌面误报「需要登录」。分别选中本机两个网关时，桌面都沿用了默认订阅和套餐。两轮核查均新增模型调用 0 次。[默认登录与会话证据](reliability-evidence/cli-gaps/v03-codex-macos-20261203.json)、[登录来源对照](reliability-evidence/cli-gaps/v03-codex-auth-sources-20261203.json)
 
 ## 版本和登录来源
 
@@ -10,7 +10,24 @@
 | 登录方式 | `codex login status` 返回 `Logged in using ChatGPT`。用同一可执行文件请求 `account/read`，保持 `refreshToken=false`，返回的账户类型也是 `chatgpt`。 |
 | 凭据来源 | 在合成项目目录读取 CLI 的生效配置，凭据存储为 `file`，使用默认 provider。默认 Codex 目录下的 `auth.json` 标为 `chatgpt`。此次未选择自定义 profile，未发现 API Key 或地址覆盖，生效的 ChatGPT 服务地址属于官方域名。 |
 
-桌面观察使用此前签名的测试 App B（产品提交 `1d534c9`），适配器和回归检查使用独立 checkout `4465153`。两版的 Codex 设置卡片、会话读取器、适配器能力和压缩路由相同。归档仅记录认证类型、存储方式和配置是否覆盖。在线额度查询保持关闭。[Codex 认证文档](https://learn.chatgpt.com/docs/auth)
+首轮桌面观察使用此前签名的测试 App B（产品提交 `1d534c9`），适配器和回归检查使用独立 checkout `4465153`。两版的 Codex 设置卡片、会话读取器、适配器能力和压缩路由相同。归档仅记录认证类型、存储方式和配置是否覆盖。在线额度查询保持关闭。[Codex 认证文档](https://learn.chatgpt.com/docs/auth)
+
+## 自定义 profile、网关和钥匙串
+
+第二轮在隔离 App 的「自定义可执行路径」中切换启动器。每个启动器都运行本机同一份 Codex，仅为子进程设置待核对的选项或测试目录。网关 A 和 B 是日常配置中已有的两个 localhost 网关。用 CLI 的 `config/read` 核对实际选中的网关，再刷新桌面卡片。启动器禁止对外和回环 IP 连接，全程未向网关发请求。
+
+| 场景 | Codex 0.172.0 的结果 | Tokage 设置卡片与判断 |
+| --- | --- | --- |
+| 自定义 `--profile named` | 单独的 `named.config.toml` 选择测试网关。相同基础配置下，仅选择该 profile 时，`debug prompt-input` 才读出指定标记，`mcp list` 才列出指定的已禁用条目。`--profile named login status` 因子命令不接受该选项而退出 1。 | 启动器统一传入 `--profile` 时显示「需要登录」，账号为空。实际失败在读取登录状态这一步，不能据此要求用户重新登录。 |
+| 网关 A，要求 OpenAI 登录 | 通过 `-c model_provider=…` 选中 A。`config/read` 确认路由指向回环地址，`login status` 报 ChatGPT。 | 显示「ChatGPT · 订阅」和默认套餐，缺少网关标识。ChatGPT 与 CLI 报告的登录方式相符，套餐无法归到这个网关。 |
+| 网关 B，无需 OpenAI 登录 | 以同样方式选中 B。`login status` 仍报 ChatGPT，`account/read` 却明确返回 `requiresOpenaiAuth=false`、账户为空。 | 与 A 显示相同。即使网关无需 OpenAI 登录，卡片也会把日常文件里的订阅和套餐带进来。两个网关的实际计费均未知。 |
+| 系统钥匙串 `keyring` 和自动选择 `auto` | 本机强制 `keyring` 返回未登录，`account/read` 的账户也为空。`auto` 和默认 `file` 均报 ChatGPT。 | 强制钥匙串时显示「需要登录」，账号和套餐为空，这与本机结果相符。`auto` 显示「ChatGPT · 订阅」。本机缺少已登录的钥匙串样本。 |
+
+另外两组使用真实 CLI 和隔离目录。文件中仅配置无效的示例 API key 时，`login status` 退出 0 并报告 `API key configured`，`account/read` 返回 `apiKey`，卡片仍显示「需要登录」。这里只核对本地识别，密钥可用性未经远端校验。另一个空目录在顶层配置中选择与网关 B 认证方式相同的测试网关，且没有 `auth.json`。CLI 报本地未登录，所选网关明确无需 OpenAI 认证，卡片同样显示「需要登录」。
+
+Tokage 用 `login status` 的输出判断是否已登录，再从 `auth.json` 和基础配置读取计费方式、套餐和端点。离线对照把模拟的 CLI 登录结果固定为 ChatGPT、存储方式固定为 `keyring`，只替换 `auth.json`。文件缺失、旧 API key 模式、带套餐字段的旧 ChatGPT 文件，分别使生产读取器返回未知计费、按量计费、订阅及套餐。若顶层配置显式选择了自定义网关，读取器能标出该端点，仍可保留旧文件中的套餐。已登录钥匙串的桌面实测仍待独立测试凭据。[登录探测](../src-tauri/crates/tokage-native/src/providers.rs)、[账户与套餐读取](../src-tauri/crates/tokage-native/src/usage.rs)
+
+第二轮原生读取器来自 `1c9fb43`，与签名测试 App 的登录探测、账户读取和设置卡片源码相同。原生回归 441 项通过，32 项跳过。在线额度查询关闭，测试 App 的原生调用记录始终为 15 条。结束时已恢复默认可执行路径，复核卡片并正常退出。[脱敏证据与核对范围](reliability-evidence/cli-gaps/v03-codex-auth-sources-20261203.json)
 
 ## 会话和压缩
 
@@ -27,6 +44,6 @@
 
 ## 验证范围
 
-独立 checkout 的原生适配层 437 项通过，32 项按配置跳过。上下文模块 51 项、相关前端 24 项和测试隔离检查通过。
+首轮独立 checkout 的原生适配层 437 项通过，32 项按配置跳过。上下文模块 51 项、相关前端 24 项和测试隔离检查通过。
 
-V03 下一步核对 Codex 自定义 profile、第三方 provider 和系统钥匙串的身份归属。原生会话读取器当前固定扫描 `~/.codex/sessions` 下的 JSONL，自定义 `CODEX_HOME` 的会话发现仍需单独核对。其他 CLI 继续按 V03 清单逐项核对。[会话读取器](../src-tauri/crates/tokage-native/src/session.rs)
+V03 的 Codex 待办是区分「需要登录」「已配置 API key」和「无法核实来源」，按实际选中的 provider 显示网关，并仅在能关联当前身份时显示套餐。修正后复测上述场景，并补已登录钥匙串的正例。原生会话读取器固定扫描 `~/.codex/sessions` 下的 JSONL，自定义 `CODEX_HOME` 的会话发现仍待核对。其他 CLI 继续按 V03 清单推进。[会话读取器](../src-tauri/crates/tokage-native/src/session.rs)

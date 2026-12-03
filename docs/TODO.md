@@ -128,9 +128,9 @@
   - 本次经用户同意，以不同签名标识的两个测试 App 在同一台 Mac 实测 WebKit 存储隔离。早期临时 WebView 的观察仅用于当时的测试。
   - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](05-context-lifecycle-engine/m2e-acceptance.md)。
 
-- [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的默认 ChatGPT 文件登录、会话能力和压缩路径。Tokage 桌面的版本、订阅、续接和原生会话读取标签与实测一致。其压缩建议使用新线程承接保留摘要。[Codex 首轮核查](v03-codex-cli-audit.md)
+- [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的默认 ChatGPT 文件登录、会话能力和压缩路径。第二轮发现具名 profile 的状态探测和已配置的 API key 均可被误报为「需要登录」，两个本机网关均沿用默认订阅标签。空钥匙串显示正确，已登录钥匙串待实测。[Codex 核查与待修项](v03-codex-cli-audit.md)
   - 九个 Adapter 逐项记录已测版本、认证来源、对话/查询/原生会话/压缩/权限能力；核对升级后的 argv、事件 fixture、AdapterMeta 和 UI 提示，skip 单列。
-  - 优先 Codex 自定义 profile/provider/keyring、Kiro 企业/IDC/namespace/region、OpenCode V1/V2/多账号/项目覆盖；Cursor、Copilot、AGY、Reasonix、Aider 按实际套餐/后端声明，不把全局钱包当任务账单。无环境组合标阻塞，不借用默认账号。
+  - Codex 先修正登录状态和网关套餐归属，再复测并补钥匙串正例。随后核对 Kiro 企业/IDC/namespace/region、OpenCode V1/V2/多账号/项目覆盖。Cursor、Copilot、AGY、Reasonix、Aider 按实际套餐/后端声明，不把全局钱包当任务账单。无环境组合标阻塞，不借用默认账号。
   - 含旧 Reasonix trust/写入/余额不足/异常网络的剩余组合、Aider 角色链与桌面 DAG、Gateway 真实授权等范围核对：后续已有证据的先销账，不能沿用旧“全部未验”。
   - 验收：每个声明可对应当前生产路径和证据，未支持能力有原因；高级能力按实测，不要求九家同时补齐全部功能。见 [支持审计](cli-usage-support-audit.md)。
 

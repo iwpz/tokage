@@ -6,8 +6,7 @@ rust-version.workspace = true
 description = "Tokage native environment: CLI detection, headless adapters, process groups"
 
 [features]
-default = []
-## Scripted FakeAdapter harness for unit/acceptance tests (not linked into release apps).
+# Scripted FakeAdapter for in-crate tests and cross-crate acceptance. Release apps leave this off.
 test-harness = []
 
 [dependencies]

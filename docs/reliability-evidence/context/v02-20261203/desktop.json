@@ -1,0 +1,171 @@
+{
+  "protocol": "external-ui-v1",
+  "date": "2026-12-03",
+  "evidenceRoot": "/Users/iwpz/Documents/tokage-validation/v02-20261203-zwn9i92j",
+  "platform": "macOS 27.0 arm64",
+  "originalSource": "3b84c29782ae272fad81420db230469d76b69121",
+  "fixedSource": "dc112f7e4f9aae437e028730ae864c5cab0a4731",
+  "model": {
+    "provider": "CODEX_CLI",
+    "model": "gpt-6-luna",
+    "cli": "0.172.0",
+    "account": "existing subscription",
+    "actualUsd": null,
+    "projectAccess": "read only"
+  },
+  "isolation": {
+    "route": "Two separately signed application identifiers in the same macOS account, authorized for V02",
+    "bundleIds": {
+      "profile-a": "dev.tokage.externaltest.65b2cd63839c4e4585dd7cc1965475a0",
+      "profile-b": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8"
+    },
+    "windowConfigMatchesProduct": true,
+    "nativeDataDirectoriesSeparate": true,
+    "defaultWebKitCommonLoopbackOrigin": [
+      "localStorage",
+      "IndexedDB",
+      "persistent cookie"
+    ],
+    "profileAIndependentMarker": true,
+    "profileBIndependentMarker": true,
+    "profileAProductContext": "off",
+    "namedDataStoreBuild": "E0308 in tauri-utils 2.10.1; stock release did not build"
+  },
+  "settings": {
+    "beforeQuit": "suggest",
+    "beforeFixAfterQuitUI": "off",
+    "beforeFixOnDisk": "suggest",
+    "beforeFixVersion": null,
+    "upgrade": {
+      "source": "dc112f7e4f9aae437e028730ae864c5cab0a4731",
+      "identifier": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8",
+      "configSha256": "baffa085f90fe8de522a284bf33b5c52a3ab47976426cc73c1445a3b0b301dc9",
+      "binarySha256": "f3d261cc3a04e2e6c4c3678d63842bf2b8b81d762903072b659c1ed1ed5942d3",
+      "oldBinarySha256": "b6b27192b5a3ff7436565ae2071152154f5440a5995223b4d34ea62b98e1ca18",
+      "oldPid": 62673,
+      "newPid": 88671,
+      "calledBefore": 5
+    },
+    "afterUpgradeUI": "suggest",
+    "afterUpgradeStored": {
+      "settings.contextMode": "suggest",
+      "settings.settingsVersion": 8
+    }
+  },
+  "completedCarrierTrials": [
+    {
+      "actionId": 1,
+      "method": "fresh",
+      "finalState": "completed",
+      "nativeTurnId": "64881702-b269-4423-9a3d-71a25b23cdc7",
+      "observation": "app-wide registry missed a per-turn child",
+      "signalSent": false
+    },
+    {
+      "actionId": 2,
+      "method": "fresh",
+      "finalState": "completed",
+      "nativeTurnId": "52929091-7f02-4363-bbf2-4eca2bdf79e6",
+      "observation": "chat row had no thread id before completion; thread event was present in the native journal",
+      "signalSent": false
+    }
+  ],
+  "completedWindowHistory": {
+    "actionId": 2,
+    "status": "APPLIED",
+    "method": "fresh",
+    "limit": "completed carrier only"
+  },
+  "offline": {
+    "frontendFull": 713,
+    "storageFull": 49,
+    "originalFocusedFrontend": 70,
+    "originalScopedStorage": 11,
+    "isolationHarness": 5,
+    "i18nKeys": 2330,
+    "ipcAudit": "same as original checkout: list_native_sessions has no production caller",
+    "nativePassed": 436,
+    "nativeIgnored": 32,
+    "codexReconnectCases": [
+      "completed and exited successfully",
+      "EOF after retry notice",
+      "explicit turn.failed",
+      "nonzero exit following turn.completed"
+    ]
+  },
+  "hashes": {
+    "profile-b/observations/context-before.json": "a4ff13116aa3c6c0545e41f71f43b89a32f2b0f789838cbd4fca86324f2bb780",
+    "profile-a/observations/isolated-control-settings.json": "ff1bba9f82146a6f3822829f6a4eaea26361e970785d4441de4a192b9cd821cc",
+    "profile-b/observations/after-preliminary-settings.json": "ff1bba9f82146a6f3822829f6a4eaea26361e970785d4441de4a192b9cd821cc",
+    "profile-b/observations/fixed-upgrade-settings.json": "af0d9c50b8e40378b41168df0f0e9e7a42d4129e23da7d62488c8b2460141af8",
+    "profile-b/observations/pre-fix.json": "31e48f38d3c99771c0d3e414504459ed6df3f6304dbaffd8f264749d4a753d99",
+    "profile-b/observations/attempt1-completed.json": "a14d9f8e036e46bca9f5f635cea0c046d62133609441e3085640760a307bef08",
+    "profile-b/observations/attempt2-completed.json": "0e5648098c80661ded9438aa35c2d07e3f406157aa899a6ab4b7139b66c2cff3",
+    "profile-b/observations/current-window-completed-actions.json": "5e6e978e7cfab2ef79da2cfb1f4dec71081376ce714d1f39ac8d5f9ef4fa4fbe",
+    "profile-b/observations/upgrade.json": "b0f721df97984e78d6a157b2034cbdaf28046d84e190083c7205182eb4db4ef4",
+    "profile-b/observations/stop-observer-offline.json": "74c720c85e074a1dcc6ade3e2a58fb63f557edecef4251b6a5481b8e7ce8c12e",
+    "profile-a/tauri-isolation.json": "5a364b2fe2e1d2b3099f02bda61b99dc154c249d74e96e945ef71cf4ec8a9d32",
+    "profile-b/tauri-isolation.json": "baffa085f90fe8de522a284bf33b5c52a3ab47976426cc73c1445a3b0b301dc9",
+    "webkit-profile-proof.json": "227373ae0260afe3dc88a833e92bbafea29e5c23a87be4ad6e02695431daaa05",
+    "fix-front-results.json": "0cc20dd4b1edd85238979d2c0c79e032fb53f1142a54735514ef0ee1c8ca0db8",
+    "v02-frontend-results.json": "6af6dfe785660a2e670cd559961356906584f26dc840354274dc9a75af1ef31e",
+    "fix-storage.log": "5a10d1f61e8274b4019c2ace0c23dbc81bdf9d4b18aa79da36d4915c3aa53a63",
+    "v02-storage.log": "7a651922e730e4018e4509d252fdd7ff3748060287794961942605aa80edd633",
+    "verify-settings-evidence.py": "363b8f4e9ed3337624df7b175260c972c603ce6bc467e7307dce599499ce3b72",
+    "post-fix-trials.json": "deb0fc8cad7995865a5b0609c44f3e99f00eb0bb1dee3dffad6122599cb52793",
+    "normal-stop-trial.json": "db3118b39a54c4de8906581115bdbce6cee772ecd7ca5a3d4fd2117e89f9c833",
+    "tokage-desktop-test-apjwt_59/release24.log": "7e7764bcd3bb0437ad694b93b55c27949f543d37fec8559ad2f30d4480a8083b",
+    "profile-b/observations/settings-restart-before.json": "00cc162b1ecdd2263fa739e265b816f6ee6aaef75e32dfe12f6376314640cb04",
+    "profile-b/observations/settings-restart-after.json": "00cc162b1ecdd2263fa739e265b816f6ee6aaef75e32dfe12f6376314640cb04",
+    "profile-b/observations/settings-restart-result.json": "1696a47c4afbb258486ef7289540c33bbf5e8c300c29202557db8e7e39897e94",
+    "profile-b/observations/normal-restart-settings.json": "af0d9c50b8e40378b41168df0f0e9e7a42d4129e23da7d62488c8b2460141af8",
+    "profile-b/observations/normal-restart-history.json": "5c4fd3e95bf17e93890841391acc38717dd956b4d503a667a690bdeff1bdb789",
+    "profile-b/observations/eighth-reconnect-comparison.json": "4ff71b11220ac3926352624c8961bad314020f0b17a3b8986d6fe8c72fe07492",
+    "reconnect-native-tests.log": "fd67ac3832bec0861a13b800f456ae2ab10162321164002516236be374fdda3a"
+  },
+  "normalRestart": {
+    "beforePid": 88671,
+    "afterPid": 1303,
+    "elapsedSinceReopenSeconds": 31.17,
+    "same": true,
+    "nativeTurnCountBefore": 8,
+    "nativeTurnCountAfter": 8,
+    "differingKeys": [],
+    "when": "2026-12-03T10:55:39.990240+09:00",
+    "restoredContextMode": "suggest",
+    "history": {
+      "id": 2,
+      "status": "APPLIED",
+      "type": "COMPACT",
+      "method": "fresh"
+    },
+    "queueItemCount": 0
+  },
+  "lastOrdinaryInput": {
+    "appTurn": "f07f294c-f11d-47f2-af11-bd69ca22b06d",
+    "nativeThread": "01a23995-f8ad-7b61-9347-28a2f95c67f0",
+    "vendorTurn": "01a2399b-4683-7280-9e40-8b9340d1169f",
+    "nativeCompletedAt": "2026-12-03T01:53:43.464Z",
+    "appStatus": "failed",
+    "appError": "Reconnecting... 2/5 (stream disconnected before completion: tls handshake eof)",
+    "appEvents": [
+      "thread",
+      "text",
+      "usageAccounting",
+      "error"
+    ],
+    "identicalFinalReplySha256": "7cd7ba8204d42d4d05972b146103f7260ac3691068d8b826ad82adecb35090a1",
+    "isolatedJournalSha256": "3b8e48da49885e88e8db5f762234f9c8b29be3d96bcd6a96815fb950a4c1daa4",
+    "sourceCommit": "dc112f7e4f9aae437e028730ae864c5cab0a4731",
+    "boundContextAction": false
+  },
+  "recoveryCoverage": {
+    "realBoundCarrierStops": 0,
+    "realSavedFailureReceipts": 0,
+    "realRequeue": false,
+    "realDismiss": false,
+    "nonemptyQueueAcrossRestart": false,
+    "receiptWriteFaultAndRetry": "offline only",
+    "notes": "Two live carriers completed. The eighth ordinary input has a native task_complete and identical final reply, but its Tokage record is failed and has no bound context action."
+  }
+}

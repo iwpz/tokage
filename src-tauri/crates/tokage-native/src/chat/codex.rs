@@ -91,20 +91,23 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         env_remove: vec![],
         parser: Box::new(Codex {
             cwd: req.cwd.clone(),
+            ..Default::default()
         }),
     }
 }
 
+#[derive(Default)]
 pub struct Codex {
     pub cwd: String,
+    pending_reconnect: Option<String>,
 }
 
-impl Default for Codex {
-    fn default() -> Self {
-        Self {
-            cwd: String::new(),
-        }
-    }
+fn is_reconnect_notice(message: &str) -> bool {
+    let Some(counter) = message.strip_prefix("Reconnecting... ").and_then(|s| s.split_whitespace().next()) else {
+        return false;
+    };
+    let Some((attempt, limit)) = counter.split_once('/') else { return false };
+    matches!((attempt.parse::<u32>(), limit.parse::<u32>()), (Ok(n), Ok(max)) if n > 0 && n <= max)
 }
 
 impl Parser for Codex {
@@ -124,6 +127,7 @@ impl Parser for Codex {
                 }
             }
             "turn.completed" => {
+                self.pending_reconnect = None;
                 let u = v.get("usage");
                 let n = |k: &str| u.and_then(|u| u.get(k)).and_then(|x| x.as_u64()).unwrap_or(0);
                 let total = u.and_then(|u| Some(tokage_core::event::NativeTokenTotal {
@@ -151,6 +155,7 @@ impl Parser for Codex {
                 });
             }
             "turn.failed" => {
+                self.pending_reconnect = None;
                 let msg = v.get("error")
                     .and_then(|e| s(e, "message"))
                     .unwrap_or_else(|| "turn failed".into());
@@ -164,9 +169,22 @@ impl Parser for Codex {
                 if let Some(qm) = super::quota::match_quota(Some(tokage_core::ProviderId::CodexCli), &msg) {
                     out.quota(qm.raw, qm.reset_at, qm.retrying);
                 }
-                out.fail(msg);
+                if is_reconnect_notice(&msg) {
+                    // Codex exec emits retries as error frames, even when the same turn later succeeds.
+                    self.pending_reconnect = Some(msg.clone());
+                    out.emit(EventKind::Warning { message: msg });
+                } else {
+                    self.pending_reconnect = None;
+                    out.fail(msg);
+                }
             }
             _ => {}
+        }
+    }
+
+    fn finish(&mut self, out: &mut Out) {
+        if let Some(message) = self.pending_reconnect.take() {
+            out.fail(message);
         }
     }
 }

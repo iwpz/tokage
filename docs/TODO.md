@@ -123,8 +123,8 @@
   - 2026-11-25 通过报告失败实测。原线程收到报告请求后，外部终止隔离应用记录的原生 Codex 报告进程。桌面显示失败，原始多行消息完整留在队列，未自动重发或新开窗口。见 [报告失败验收](v01-report-failure-acceptance.md)。
   - 2026-11-25 通过已知费用结算。Aider / DeepSeek Flash 生成热报告后在新窗口完成原始请求。报告 0.00064 USD 与首轮 0.00045 USD 分开记账，结算一次，合计 0.00109 USD。见 [费用结算验收](v01-known-cost-settlement-acceptance.md)。
 
-- [ ] **V02 · 上下文失败恢复与跨重启持久化**｜实测中，已复现并修复重启后「建议」变回「关闭」。见 [V02 桌面验收记录](v02-context-recovery-acceptance.md)。
-  - 验证失败回执、重试保存、原消息重新排队/忽略、当前窗历史及正常重启后的队列与设置。现有 ephemeral WebView 证据不能证明前端跨重启持久化；选择正常隔离 OS 用户或经过审查的依赖修复，不能改业务代码绕过。
+- [ ] **V02 · 上下文失败恢复与跨重启持久化**｜部分通过。已实测重启后保留「建议」和当前窗口历史，8 条原生调用未增加。仍缺已绑定失败后的两种恢复及非空队列跨重启。见 [V02 桌面验收记录](v02-context-recovery-acceptance.md)。
+  - 本次经用户同意，以不同签名标识的两个测试 App 在同一台 Mac 实测 WebKit 存储隔离。早期临时 WebView 的观察仅用于当时的测试。
   - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](05-context-lifecycle-engine/m2e-acceptance.md)。
 
 - [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜待核查/验收，当前 Mac 优先。

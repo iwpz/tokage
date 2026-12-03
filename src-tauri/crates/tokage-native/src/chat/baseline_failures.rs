@@ -80,6 +80,35 @@ async fn baseline_cancel_and_timeout_never_emit_done() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn codex_reconnect_needs_a_completed_turn_and_a_clean_exit() {
+    let reconnect = r#"{"type":"error","message":"Reconnecting... 2/5 (stream disconnected before completion: tls handshake eof)"}"#;
+    let done = r#"{"type":"turn.completed","usage":{"input_tokens":42,"output_tokens":5}}"#;
+    let failure = r#"{"type":"turn.failed","error":{"message":"connection exhausted"}}"#;
+    for (last, exit_code, expected_error) in [
+        (done, 0, None),
+        ("", 0, Some("Reconnecting... 2/5")),
+        (failure, 0, Some("connection exhausted")),
+        (done, 1, Some("exited with")),
+    ] {
+        let script = format!("cat >/dev/null\nprintf '%s\\n' '{reconnect}' '{last}'\nexit {exit_code}");
+        let (_dir, env, exe, mut req) = fixture(ProviderId::CodexCli, &script);
+        req.role = Some(Role::Reviewer);
+        let events = std::sync::Mutex::new(Vec::new());
+        let emit = |event| events.lock().unwrap().push(event);
+        let result = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await;
+        let events = events.lock().unwrap();
+        assert!(events.iter().any(|e| matches!(e, EventKind::Warning { message } if message.starts_with("Reconnecting..."))));
+        assert_eq!(events.iter().filter(|e| matches!(e, EventKind::Done { .. })).count(), usize::from(expected_error.is_none()));
+        if let Some(message) = expected_error {
+            assert!(result.unwrap_err().contains(message));
+        } else {
+            result.unwrap();
+        }
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn provisional_done_cannot_mask_exit_failure_or_later_error() {
     for id in [ProviderId::ClaudeCode, ProviderId::CodexCli] {
         let done = if id == ProviderId::ClaudeCode { r#"{"type":"result","subtype":"success","is_error":false,"result":"ok","session_id":"test","usage":{"input_tokens":1,"output_tokens":1}}"# } else { r#"{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}"# };

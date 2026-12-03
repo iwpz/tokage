@@ -28,7 +28,7 @@ import { cn } from "../../lib/cn";
 import { Badge, Card, IconButton } from "../ui";
 import { ProviderLogo } from "../ProviderLogo";
 
-export interface TooltipState {
+interface TooltipState {
   rect: DOMRect;
   content: React.ReactNode;
   width?: number;
@@ -44,7 +44,7 @@ const DashboardTooltipContext = createContext<DashboardTooltipContextValue>({
   hideTooltip: () => {},
 });
 
-export function useDashboardTooltip() {
+function useDashboardTooltip() {
   return useContext(DashboardTooltipContext);
 }
 

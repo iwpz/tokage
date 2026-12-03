@@ -44,7 +44,7 @@ import { useSettings } from "../../stores/settings";
 import { dispatchReadyTasks, syncMainSessionState } from "../../lib/taskRunner";
 import { localizeIssue } from "../../lib/planIssue";
 
-export type PlanSubTab = "spec" | "contracts" | "tasks";
+type PlanSubTab = "spec" | "contracts" | "tasks";
 
 export function PlanReview({
   sessionId,

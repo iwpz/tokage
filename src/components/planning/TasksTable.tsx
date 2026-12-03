@@ -71,7 +71,7 @@ const DOMAIN_DOTS: Record<string, string> = {
 };
 
 /** Quiet domain marker: a small muted dot instead of a coloured pill. */
-export function getDomainDot(domain: string) {
+function getDomainDot(domain: string) {
   return DOMAIN_DOTS[domain] || "bg-subtle";
 }
 

@@ -107,13 +107,13 @@ export function poolOf(provider: ProviderId, key: string): Pool | null {
 }
 
 /** High-tier and medium-tier costly keywords for tiered banning */
-export const TIER_MODERATE_KEYWORDS = [
+const TIER_MODERATE_KEYWORDS = [
   "fable",
   "astra",
   "gpt-6-astra",
 ];
 
-export const TIER_STRICT_KEYWORDS = [
+const TIER_STRICT_KEYWORDS = [
   ...TIER_MODERATE_KEYWORDS,
   "opus",
   "claude-opus",
@@ -265,7 +265,7 @@ function withObserved(
  * Ids the user typed in for a CLI (e.g. a full Claude model name its catalog can't list).
  * One single-variant model each; skipped when the catalog already has that id.
  */
-export function customGroups(
+function customGroups(
   p: ProviderInfo,
   custom: Partial<Record<ProviderId, string[]>>,
 ): CatalogModel[] {
@@ -361,7 +361,7 @@ export function resolveVariant(
 }
 
 /** Efforts offered but spelled by no variant id: the CLI takes them as a flag. */
-export function effortIsParameter(m: CatalogModel): boolean {
+function effortIsParameter(m: CatalogModel): boolean {
   return m.efforts.length > 1 && m.variants.every((v) => !v.effort);
 }
 
@@ -389,7 +389,7 @@ export function findModel(groups: ModelGroup[], ref: ModelRef | null): CatalogMo
   return groups.find((g) => g.provider.id === ref.provider)?.models.find((m) => m.key === ref.model) ?? null;
 }
 
-export type PickMode = "plan" | "direct";
+type PickMode = "plan" | "direct";
 
 /** Minimum coding score for direct execution (stand-in for docs/04 §5 p_min). */
 const DIRECT_BAR = 4;

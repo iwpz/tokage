@@ -9,7 +9,7 @@ interface Line {
 }
 
 /** Parses a unified diff into display lines with old/new line numbers. File headers are dropped. */
-export function parseDiff(diff: string): Line[] {
+function parseDiff(diff: string): Line[] {
   const out: Line[] = [];
   let o = 0;
   let n = 0;

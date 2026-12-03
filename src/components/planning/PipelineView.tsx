@@ -73,7 +73,7 @@ function taskApprovalToPart(a: TaskApproval): ApprovalPart {
   };
 }
 
-export function formatPipelineDuration(startedAt?: number, endedAt?: number): string | null {
+function formatPipelineDuration(startedAt?: number, endedAt?: number): string | null {
   if (!startedAt) return null;
   const elapsed = (endedAt || Date.now()) - startedAt;
   if (elapsed < 0) return null;

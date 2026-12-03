@@ -14,7 +14,7 @@ import { isProviderShown } from "./settings/CliSettings";
 import { Button } from "./ui";
 
 /** Installed, enabled CLIs listed in the dialog. */
-export function trustCandidates(
+function trustCandidates(
   providers: ProviderInfo[],
   enabled: Partial<Record<string, boolean>>,
   added: string[],

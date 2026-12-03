@@ -130,7 +130,7 @@ export function Conversation({ sessionId }: { sessionId: string }) {
 const FOLD_CHARS = 600;
 const FOLD_LINES = 10;
 
-export function ModelSwitchItem({ m, sessionId }: { m: ChatMessage; sessionId: string }) {
+function ModelSwitchItem({ m, sessionId }: { m: ChatMessage; sessionId: string }) {
   const { t } = useTranslation();
   const displayModel = useModelDisplay();
   const openPreview = useUi((s) => s.openPreview);

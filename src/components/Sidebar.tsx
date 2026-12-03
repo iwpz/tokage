@@ -425,7 +425,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   about: <Info className="size-4" />,
 };
 
-export const SETTINGS_SECTIONS = Object.keys(SECTION_ICONS) as SettingsSection[];
+const SETTINGS_SECTIONS = Object.keys(SECTION_ICONS) as SettingsSection[];
 
 function SettingsNav() {
   const { t } = useTranslation();

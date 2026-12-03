@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { PREVIEW_WIDTH, SIDEBAR_WIDTH, useUi } from "../stores/ui";
 
 /** Below this window width the sidebar stops docking and becomes an overlay drawer. */
-export const COMPACT_BREAKPOINT = 860;
+const COMPACT_BREAKPOINT = 860;
 /** The conversation never gets squeezed narrower than this by the side panes. */
 const MAIN_MIN = 360;
 
@@ -11,7 +11,7 @@ const subscribe = (cb: () => void) => {
   return () => window.removeEventListener("resize", cb);
 };
 
-export function useWindowWidth() {
+function useWindowWidth() {
   return useSyncExternalStore(subscribe, () => window.innerWidth);
 }
 

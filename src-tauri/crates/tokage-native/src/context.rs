@@ -7,8 +7,8 @@
 //! ```text
 //! .tokage/
 //!   context.md                     constraints and task state, shared by all sessions
-//!   plans/<session-id>/            structured plan (planning::storage); write authority once present
-//!   plans/<session-id>.md          legacy single-file plan; written only while no structured plan exists
+//!   plans/<session-id>/            structured plan (planning::storage); write authority
+//!   plans/<session-id>.md          legacy single-file plan; read-only fallback / historical writes
 //!   plans/history/<session-id>/N.md  earlier single-file versions, N = 1, 2, ...
 //! ```
 //!
@@ -108,9 +108,17 @@ pub fn save_plan(root: &Path, session_id: &str, title: &str, text: &str) -> Resu
     Ok(SavedPlan { path: rel, version })
 }
 
+/// Path later turns should name in prompts: structured plan when present, else legacy `.md`.
+pub fn resolve_plan_pointer(root: &Path, session_id: &str) -> Option<String> {
+    if let Some(saved) = structured_plan_authority(root, session_id) {
+        return Some(saved.path);
+    }
+    let rel = plan_rel(session_id).ok()?;
+    root.join(&rel).is_file().then_some(rel)
+}
+
 /// Current structured document, matching `load_persisted_plan_version`: `user_edited/plan.md`
-/// when present, otherwise `plan.md`. `None` when structured storage has no plan yet, so the
-/// single-file writer can still capture the draft.
+/// when present, otherwise `plan.md`. `None` when structured storage has no plan yet.
 fn structured_plan_authority(root: &Path, session_id: &str) -> Option<SavedPlan> {
     let dir = root.join(DIR).join("plans").join(session_id);
     if !dir.is_dir() {
@@ -283,6 +291,21 @@ mod tests {
         let saved = save_plan(r, "s-1", "Login", "draft").unwrap();
         assert_eq!(saved.path, ".tokage/plans/s-1.md");
         assert!(r.join(".tokage/plans/s-1.md").is_file());
+    }
+
+    #[test]
+    fn resolve_plan_pointer_prefers_structured_then_legacy_file() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        assert_eq!(resolve_plan_pointer(r, "s-1"), None);
+        fs::create_dir_all(r.join(".tokage/plans")).unwrap();
+        fs::write(r.join(".tokage/plans/s-1.md"), "legacy\n").unwrap();
+        assert_eq!(resolve_plan_pointer(r, "s-1").as_deref(), Some(".tokage/plans/s-1.md"));
+        let dir = r.join(".tokage/plans/s-1");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("plan.md"), "# Spec\n").unwrap();
+        fs::write(dir.join("plan.json"), r#"{"version":1}"#).unwrap();
+        assert_eq!(resolve_plan_pointer(r, "s-1").as_deref(), Some(".tokage/plans/s-1/plan.md"));
     }
 
     #[test]

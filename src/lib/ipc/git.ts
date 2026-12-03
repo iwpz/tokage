@@ -385,6 +385,16 @@ export async function saveSessionPlan(cwd: string, sessionId: string, title: str
   return invoke<SavedPlan>("save_session_plan", { cwd, sessionId, title, text });
 }
 
+/** Ensures `.tokage/context.md` (and main-checkout guidance links) without writing a plan file. */
+export async function ensureProjectContext(cwd: string): Promise<void> {
+  if (inTauri) await invoke("ensure_project_context", { cwd });
+}
+
+/** Structured plan path when present, else legacy `.tokage/plans/<id>.md`, else null. */
+export async function resolveSessionPlanFile(cwd: string, sessionId: string): Promise<string | null> {
+  return inTauri ? invoke<string | null>("resolve_session_plan_file", { cwd, sessionId }) : null;
+}
+
 export async function tokageDirExists(cwd: string): Promise<boolean> {
   return inTauri ? invoke<boolean>("tokage_dir_exists", { cwd }) : true;
 }

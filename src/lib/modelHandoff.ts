@@ -187,13 +187,10 @@ export async function collectSessionHandoffSnapshot(args: {
 
   let loadedPlan: Plan | null = null;
   if (cwd && inTauri) {
-    const hasSavedPlan = realMessages.some((m) => m.plan);
-    if (hasSavedPlan) {
-      try {
-        loadedPlan = await loadPlan(cwd, sessionId);
-      } catch {
-        loadedPlan = null;
-      }
+    try {
+      loadedPlan = await loadPlan(cwd, sessionId);
+    } catch {
+      loadedPlan = null;
     }
   }
 

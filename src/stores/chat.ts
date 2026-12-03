@@ -19,7 +19,8 @@ import {
   inTauri,
   renderPlanningPrompt,
   resolveApproval as resolveApprovalIpc,
-  saveSessionPlan,
+  ensureProjectContext,
+  resolveSessionPlanFile,
   tokageDirExists,
   startChatTurn,
   type ChatEvent,
@@ -653,23 +654,27 @@ export const useChat = create<ChatState>()(
       if(message?.status==="waiting_approval")turns.delete(event.turnId);
     });
 
-    /** A finished Plan turn's reply is recorded for later turns (P1.m6b).
-     *  Once `.tokage/plans/<id>/` holds a structured plan, the backend returns that path
-     *  and does not write a second `.tokage/plans/<id>.md` (M7b). */
+    /** After a Plan turn: bootstrap `.tokage` context only (M7b).
+     *  Durable plan writes go through `persist_plan`; do not dual-write `<id>.md`. */
     const savePlan = async (sessionId: string, messageId: string) => {
       const m = get().conversations[sessionId]?.messages.find((x) => x.id === messageId);
       if (!m || m.mode !== "plan" || !m.cwd || !m.text.trim()) return;
       const project = useProjects.getState().projects.find((p) => p.sessions.some((x) => x.id === sessionId));
-      const title = project?.sessions.find((x) => x.id === sessionId)?.title ?? "";
       try {
         const first = !(await tokageDirExists(m.cwd));
-        const plan = await saveSessionPlan(m.cwd, sessionId, title, m.text);
-        patch(sessionId, messageId, (x) => ({ ...x, plan }));
+        await ensureProjectContext(m.cwd);
+        const path = await resolveSessionPlanFile(m.cwd, sessionId);
+        if (path) patch(sessionId, messageId, (x) => ({ ...x, plan: { path, version: x.plan?.version ?? 1 } }));
         if (first && project && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock") await askGitignore(project.id, project.path);
       } catch (err) {
         patch(sessionId, messageId, (x) => ({ ...x, planError: String(err) }));
       }
     };
+
+    const planFileForTurn = async (cwd: string, sessionId: string, conv: Conversation) =>
+      (await resolveSessionPlanFile(cwd, sessionId)) ??
+      [...conv.messages].reverse().find((m) => m.plan && m.cwd === cwd)?.plan?.path ??
+      null;
 
     const setQueue = (sessionId: string, fn: (q: QueuedMessage[]) => QueuedMessage[]) =>
       set((s) => {
@@ -913,7 +918,7 @@ export const useChat = create<ChatState>()(
           .filter((m) => m.origin !== "tokage" && !m.modelSwitch && m.text && m.status !== "streaming")
           .map((m) => ({ role: m.role, text: m.text }));
         const executionSource = demoConfig(sessionId, useSettings.getState().demoChunkDelayMs) ?? debugConfig();
-        const planFile = [...conv.messages].reverse().find((m) => m.plan && m.cwd === cwd)?.plan?.path ?? null;
+        const planFile = await planFileForTurn(cwd, sessionId, conv);
         const providerInfo = useProviders.getState().providers.find((p) => p.id === fromRef.provider);
         const authMode = chatAuthMode(authLayers(project?.id ?? null, sessionId), providerInfo);
 
@@ -1241,8 +1246,8 @@ export const useChat = create<ChatState>()(
         const fork = sameModel && !!conv.thread!.fork;
         const turnId = uid();
         const executionSource = demoConfig(sessionId, useSettings.getState().demoChunkDelayMs) ?? debugConfig();
-        // Later turns, on any CLI, are pointed at the saved plan.
-        const planFile = [...conv.messages].reverse().find((m) => m.plan && m.cwd === cwd)?.plan?.path ?? null;
+        // Later turns, on any CLI, are pointed at the structured plan when present.
+        const planFile = await planFileForTurn(cwd, sessionId, conv);
         const userMessageId=uid();
         const handoffFrom = handoff ? conv.messages.find(m => m.id === handoff.sourceMessageId)?.ref : undefined;
         const assistant: ChatMessage = {

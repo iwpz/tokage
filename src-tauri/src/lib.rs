@@ -2090,6 +2090,7 @@ fn mirror_dir(app: &AppHandle) -> Option<PathBuf> {
 
 /// Saves a Plan turn's reply under `<cwd>/.tokage/plans/` (P1.m6b).
 /// M7b: if structured `plans/<id>/plan.md` already exists, returns that path and does not write `<id>.md`.
+/// Kept registered for older callers / debug; the Plan-turn path uses `ensure_project_context` instead.
 #[tauri::command]
 async fn save_session_plan(
     cwd: String,
@@ -2100,6 +2101,22 @@ async fn save_session_plan(
     tokio::task::spawn_blocking(move || context::save_plan(std::path::Path::new(&cwd), &session_id, &title, &text))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Bootstraps `.tokage/context.md` and managed guidance links without writing a plan file.
+#[tauri::command]
+async fn ensure_project_context(cwd: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        context::ensure_context(std::path::Path::new(&cwd)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Relative plan path for later turns: structured storage when present, else legacy `.md`.
+#[tauri::command]
+fn resolve_session_plan_file(cwd: String, session_id: String) -> Option<String> {
+    context::resolve_plan_pointer(std::path::Path::new(&cwd), &session_id)
 }
 
 /// Whether `.tokage/` exists yet in a folder.
@@ -3253,6 +3270,8 @@ pub fn run() {
             direct_sessions,
             cancel_chat_turn,
             save_session_plan,
+            ensure_project_context,
+            resolve_session_plan_file,
             tokage_dir_exists,
             path_is_dir,
             ignore_tokage_dir,

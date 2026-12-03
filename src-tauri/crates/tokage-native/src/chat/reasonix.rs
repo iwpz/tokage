@@ -18,18 +18,19 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
     let role = req.effective_role();
     // Headless approval (P2): stream-json path uses `--permission-mode` only.
     // APPROVAL_CALLBACK / ACP `session/request_permission` is out of scope here.
-    if role.is_read_only() {
-        // R8: never default to yolo / bypassPermissions.
-        args.extend(["--permission-mode".into(), "read-only".into()]);
-    } else if req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto)
+    // R8: never pass yolo / bypassPermissions. `auto` is the official reviewer, not full auto.
+    let mode = if role.is_read_only() {
+        "read-only"
+    } else if req.auth_mode == Some(tokage_core::auth::AuthMode::Auto)
         && role != tokage_core::Role::Tester
     {
-        // `auto` grants ordinary edits for this turn, while keeping sandbox and
-        // deny rules. It does not persist folder trust in Reasonix.
-        args.extend(["--permission-mode".into(), "auto".into()]);
+        "auto"
+    } else if req.auth_mode == Some(tokage_core::auth::AuthMode::AskAlways) {
+        "ask"
     } else {
-        args.extend(["--permission-mode".into(), "acceptEdits".into()]);
-    }
+        "acceptEdits"
+    };
+    args.extend(["--permission-mode".into(), mode.into()]);
     if let Some(e) = &req.effort {
         args.extend(["--effort".into(), e.clone()]);
     }
@@ -597,6 +598,11 @@ mod tests {
         assert!(!got.args.iter().any(|a| a.contains("yolo") || a.contains("bypass")));
 
         req.role = Some(tokage_core::Role::Executor);
+        req.auth_mode = Some(tokage_core::auth::AuthMode::Auto);
+        let got = launch(&req, "p".into());
+        assert!(got.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "auto"));
+        assert!(!got.args.iter().any(|a| a.contains("yolo") || a.contains("bypass")));
+        req.auth_mode = Some(tokage_core::auth::AuthMode::FullAuto);
         req.resume = Some("rx-sess-100".into());
         req.fork = true;
         let got = launch(&req, "p".into());

@@ -778,6 +778,11 @@ mod tests {
         assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "default"));
 
         req_claude.role = Some(Role::Executor);
+        req_claude.auth_mode = Some(tokage_core::auth::AuthMode::AskAlways);
+        let launch = adapter(ProviderId::ClaudeCode).unwrap().launch(&req_claude, "test".into());
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "default"));
+        assert!(!launch.args.iter().any(|a| a == "--disallowedTools"));
+        req_claude.auth_mode = None;
         let launch = adapter(ProviderId::ClaudeCode).unwrap().launch(&req_claude, "test".into());
         assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "acceptEdits"));
 
@@ -795,6 +800,12 @@ mod tests {
         req_codex.auth_mode = Some(tokage_core::auth::AuthMode::FullAuto);
         let launch = adapter(ProviderId::CodexCli).unwrap().launch(&req_codex, "test".into());
         assert!(launch.args.iter().any(|a| a.contains("sandbox_mode=\"workspace-write\"")));
+        assert!(!launch.args.iter().any(|a| a == "--approve-for-me" || a.contains("danger") || a.contains("bypass")));
+        req_codex.auth_mode = Some(tokage_core::auth::AuthMode::Auto);
+        let launch = adapter(ProviderId::CodexCli).unwrap().launch(&req_codex, "test".into());
+        assert!(launch.args.iter().any(|a| a == "--approve-for-me"));
+        assert!(launch.args.iter().any(|a| a.contains("sandbox_mode=\"workspace-write\"")));
+        assert!(!launch.args.iter().any(|a| a.contains("approval_policy=\"never\"") || a.contains("danger") || a.contains("bypass")));
 
         // 3. Cursor
         let mut req_cursor = crate::chat::testing::request(ProviderId::CursorCli);
@@ -804,7 +815,15 @@ mod tests {
 
         req_cursor.role = Some(Role::Executor);
         let launch = adapter(ProviderId::CursorCli).unwrap().launch(&req_cursor, "test".into());
-        assert!(!launch.args.iter().any(|a| a == "--mode"));
+        assert!(!launch.args.iter().any(|a| a == "--mode" || a == "--auto-review" || a == "--force" || a == "--yolo"));
+        req_cursor.auth_mode = Some(tokage_core::auth::AuthMode::Auto);
+        let launch = adapter(ProviderId::CursorCli).unwrap().launch(&req_cursor, "test".into());
+        assert!(launch.args.iter().any(|a| a == "--auto-review"));
+        assert!(!launch.args.iter().any(|a| a == "--force" || a == "--yolo"));
+        req_cursor.cursor_unified = true;
+        let launch = adapter(ProviderId::CursorCli).unwrap().launch(&req_cursor, "test".into());
+        assert!(!launch.args.iter().any(|a| a == "--auto-review"));
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "default"));
 
         // 4. Copilot
         let mut req_copilot = crate::chat::testing::request(ProviderId::CopilotCli);
@@ -814,6 +833,11 @@ mod tests {
         assert!(launch.args.windows(2).any(|w| w[0] == "--deny-tool" && w[1] == "write"));
 
         req_copilot.role = Some(Role::Executor);
+        req_copilot.auth_mode = Some(tokage_core::auth::AuthMode::AskAlways);
+        let launch = adapter(ProviderId::CopilotCli).unwrap().launch(&req_copilot, "test".into());
+        assert!(launch.args.windows(2).any(|w| w[0] == "--deny-tool" && w[1] == "write"));
+        assert!(!launch.args.iter().any(|a| a == "--yolo" || a == "--allow-all"));
+        req_copilot.auth_mode = None;
         let launch = adapter(ProviderId::CopilotCli).unwrap().launch(&req_copilot, "test".into());
         assert!(launch.args.windows(2).any(|w| w[0] == "--allow-tool" && w[1] == "write"));
 
@@ -848,6 +872,10 @@ mod tests {
         req_opencode.role = Some(Role::Executor);
         let launch = adapter(ProviderId::Opencode).unwrap().launch(&req_opencode, "test".into());
         assert!(launch.args.windows(2).any(|w| w[0] == "--agent" && w[1] == "build"));
+        assert!(!launch.args.iter().any(|a| a == "--auto"));
+        req_opencode.auth_mode = Some(tokage_core::auth::AuthMode::FullAuto);
+        let launch = adapter(ProviderId::Opencode).unwrap().launch(&req_opencode, "test".into());
+        assert!(launch.args.iter().any(|a| a == "--auto"));
 
         // 8. Reasonix
         let mut req_rx = crate::chat::testing::request(ProviderId::Reasonix);
@@ -860,10 +888,16 @@ mod tests {
 
         req_rx.role = Some(Role::Executor);
         let launch = adapter(ProviderId::Reasonix).unwrap().launch(&req_rx, "test".into());
-        assert!(launch
-            .args
-            .windows(2)
-            .any(|w| w[0] == "--permission-mode" && w[1] == "acceptEdits"));
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "acceptEdits"));
+        req_rx.auth_mode = Some(tokage_core::auth::AuthMode::AskAlways);
+        let launch = adapter(ProviderId::Reasonix).unwrap().launch(&req_rx, "test".into());
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "ask"));
+        req_rx.auth_mode = Some(tokage_core::auth::AuthMode::FullAuto);
+        let launch = adapter(ProviderId::Reasonix).unwrap().launch(&req_rx, "test".into());
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "acceptEdits"));
+        req_rx.auth_mode = Some(tokage_core::auth::AuthMode::Auto);
+        let launch = adapter(ProviderId::Reasonix).unwrap().launch(&req_rx, "test".into());
+        assert!(launch.args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "auto"));
         assert!(!launch.args.iter().any(|a| a.contains("yolo") || a.contains("bypass")));
     }
 

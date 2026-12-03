@@ -43,17 +43,22 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         args.extend(["--json-schema".into(), schema.to_string()]);
     }
     let role = req.effective_role();
-    if role.is_read_only() {
+    // `default` asks before edits. `acceptEdits` is the sensitive tier. There is no verified
+    // official auto mode on this CLI, so AuthMode::Auto is refused before launch.
+    let ask_every_edit = role.is_read_only() || req.auth_mode == Some(tokage_core::auth::AuthMode::AskAlways);
+    if ask_every_edit {
         // Read-only role (Planner or Reviewer): not Claude's own plan mode (which writes to ~/.claude/plans/).
         // Edits and non-read-only commands are prohibited (R7).
         args.extend(["--permission-mode".into(), "default".into()]);
         args.push("--allowedTools".into());
         args.extend(["Read", "Grep", "Glob"].iter().map(|t| t.to_string()));
         args.extend(READONLY_SHELL.iter().map(|c| format!("Bash({c}:*)")));
-        args.push("--disallowedTools".into());
-        args.extend(PLAN_DENIED.iter().map(|t| t.to_string()));
-        if req.delegation_read_only {
-            args.extend(["Agent".into(), "Task".into()]);
+        if role.is_read_only() {
+            args.push("--disallowedTools".into());
+            args.extend(PLAN_DENIED.iter().map(|t| t.to_string()));
+            if req.delegation_read_only {
+                args.extend(["Agent".into(), "Task".into()]);
+            }
         }
     } else {
         args.extend(["--permission-mode".into(), "acceptEdits".into()]);

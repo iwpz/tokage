@@ -1040,7 +1040,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
                 : !!valid(pickerMode, picks[pickerMode]) && !sameRef(picks[pickerMode], recommended[pickerMode])}
               triggerRef={modelTrigger}
               placeholder={modelUnavailable && groups.length ? t("workspace.composer.chooseModel") : undefined}
-              status={permission ? t(permission === "full_auto" ? "settings.security.modes.full_auto" : "workspace.composer.readOnly") : undefined}
+              status={permission ? t(permission === "full_auto" ? "settings.security.modes.full_auto" : permission === "auto" ? "settings.security.modes.auto" : "workspace.composer.readOnly") : undefined}
               description={modelDetails}
               onChange={(ref) => handleModelPickChange(ref)}
               onReset={() => handleModelPickChange(null)}

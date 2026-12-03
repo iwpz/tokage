@@ -6,38 +6,40 @@ import { Button } from "./ui";
 
 export function FullAutoBanner({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation();
-  const { fullAutoGrants, isFullAutoActive, revokeFullAuto } = useAuth();
+  const { fullAutoGrants, sessionModes, isFullAutoActive, isVendorAutoActive, revokeFullAuto } = useAuth();
   const [, setTick] = useState(0);
 
-  const active = isFullAutoActive(sessionId);
+  const mode = sessionModes[sessionId];
+  const active = mode === "auto" ? isVendorAutoActive(sessionId) : isFullAutoActive(sessionId);
+  const banner = mode === "auto" ? "settings.security.autoBanner" : "settings.security.fullAutoBanner";
   const grant = fullAutoGrants[sessionId];
 
   // Refresh countdown every 5 seconds
   useEffect(() => {
     if (!active || !grant?.expiresAt) return;
     const timer = setInterval(() => {
-      if (!useAuth.getState().isFullAutoActive(sessionId)) {
+      if (mode === "auto" ? !useAuth.getState().isVendorAutoActive(sessionId) : !useAuth.getState().isFullAutoActive(sessionId)) {
         clearInterval(timer);
       }
       setTick((v) => v + 1);
     }, 5000);
     return () => clearInterval(timer);
-  }, [active, grant?.expiresAt, sessionId]);
+  }, [active, grant?.expiresAt, mode, sessionId]);
 
   if (!active) return null;
 
   const formatRemaining = () => {
     if (!grant || grant.expiresAt == null) {
-      return t("settings.security.fullAutoBanner.validSession");
+      return t(`${banner}.validSession`);
     }
     const diff = Math.max(0, grant.expiresAt - Date.now());
     const totalMinutes = Math.floor(diff / (60 * 1000));
     if (totalMinutes < 60) {
-      return t("settings.security.fullAutoBanner.remainingMinutes", { minutes: Math.max(1, totalMinutes) });
+      return t(`${banner}.remainingMinutes`, { minutes: Math.max(1, totalMinutes) });
     }
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
-    return t("settings.security.fullAutoBanner.remainingHoursMinutes", { hours, minutes });
+    return t(`${banner}.remainingHoursMinutes`, { hours, minutes });
   };
 
   return (
@@ -48,10 +50,10 @@ export function FullAutoBanner({ sessionId }: { sessionId: string }) {
       <div className="flex min-w-0 items-center gap-2">
         <Flame className="size-4 shrink-0 text-warning animate-pulse" />
         <span className="font-semibold text-warning shrink-0">
-          {t("settings.security.fullAutoBanner.title")}
+          {t(`${banner}.title`)}
         </span>
         <span className="text-subtle hidden md:inline truncate">
-          {t("settings.security.fullAutoBanner.desc")}
+          {t(`${banner}.desc`)}
         </span>
       </div>
 
@@ -66,7 +68,7 @@ export function FullAutoBanner({ sessionId }: { sessionId: string }) {
           onClick={() => revokeFullAuto(sessionId)}
         >
           <X className="size-3.5 mr-1" />
-          {t("settings.security.fullAutoBanner.exitBtn")}
+          {t(`${banner}.exitBtn`)}
         </Button>
       </div>
     </div>

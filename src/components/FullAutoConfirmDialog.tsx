@@ -9,11 +9,12 @@ import { Button } from "./ui";
 
 interface FullAutoConfirmDialogProps {
   sessionId: string;
+  kind?: "full_auto" | "auto";
   onClose: () => void;
   onConfirmed?: () => void;
 }
 
-export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullAutoConfirmDialogProps) {
+export function FullAutoConfirmDialog({ sessionId, kind = "full_auto", onClose, onConfirmed }: FullAutoConfirmDialogProps) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const [ttl, setTtl] = useState<FullAutoTtl>("1h");
@@ -36,7 +37,8 @@ export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullA
         const wt = await createSessionWorktree(project.path, `s-${Date.now().toString(36)}`);
         useProjects.getState().setSessionWorktree(sessionId, wt);
       }
-      useAuth.getState().grantFullAuto(sessionId, ttl);
+      if (kind === "auto") useAuth.getState().grantVendorAuto(sessionId, ttl);
+      else useAuth.getState().grantFullAuto(sessionId, ttl);
       onConfirmed?.();
       onClose();
     } catch (e) {
@@ -46,6 +48,7 @@ export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullA
     }
   };
 
+  const copy = kind === "auto" ? "settings.security.autoConfirm" : "settings.security.fullAutoConfirm";
   const ttlOptions: { id: FullAutoTtl; label: string; desc: string }[] = [
     {
       id: "1h",
@@ -79,15 +82,15 @@ export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullA
         <div className="flex items-center gap-2.5 text-warning">
           <ShieldAlert className="size-5 shrink-0" />
           <h2 id="fullauto-confirm-title" className="text-[15px] font-semibold text-fg">
-            {t("settings.security.fullAutoConfirm.title")}
+            {t(`${copy}.title`)}
           </h2>
         </div>
 
         <div className="rounded-lg border border-warning/30 bg-warning-soft/30 p-3 text-xs leading-relaxed text-muted">
           <p id="fullauto-confirm-desc" className="text-fg font-medium mb-1">
-            {t("settings.security.fullAutoConfirm.warningHeader")}
+            {t(`${copy}.warningHeader`)}
           </p>
-          <p>{t("settings.security.fullAutoConfirm.warningBody")}</p>
+          <p>{t(`${copy}.warningBody`)}</p>
         </div>
 
         <div className="space-y-2">
@@ -117,7 +120,7 @@ export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullA
         {!session?.worktree && (
           <div className="flex items-center gap-2 rounded-md bg-hover px-3 py-2 text-xs text-muted">
             <GitBranch className="size-4 shrink-0 text-accent" />
-            <span>{t("settings.security.fullAutoConfirm.worktreeNotice")}</span>
+            <span>{t(kind === "auto" ? "settings.security.autoConfirm.worktreeNotice" : "settings.security.fullAutoConfirm.worktreeNotice")}</span>
           </div>
         )}
 
@@ -165,7 +168,7 @@ export function FullAutoConfirmDialog({ sessionId, onClose, onConfirmed }: FullA
               {t("settings.security.fullAutoConfirm.enabling")}
             </>
           ) : (
-            t("settings.security.fullAutoConfirm.confirm")
+            t(`${copy}.confirm`)
           )}
         </Button>
       </div>

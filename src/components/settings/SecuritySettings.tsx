@@ -15,7 +15,7 @@ import {
   type CommandPolicy,
   type ProviderInfo,
 } from "../../lib/ipc";
-import { authLayers, useAuth, supportsFullAuto } from "../../stores/auth";
+import { authLayers, useAuth, supportsFullAuto, supportsVendorAuto } from "../../stores/auth";
 import { sessionCwd, useProjects } from "../../stores/projects";
 import { useProviders } from "../../stores/providers";
 import { useSettings } from "../../stores/settings";
@@ -24,9 +24,9 @@ import { FullAutoConfirmDialog } from "../FullAutoConfirmDialog";
 import { ProviderLogo } from "../ProviderLogo";
 import { Button, Card, Segmented, Select, SettingRow } from "../ui";
 
-type StoredMode = Exclude<AuthMode, "full_auto">;
+type StoredMode = Exclude<AuthMode, "full_auto" | "auto">;
 const STORED_MODES: StoredMode[] = ["ask_always", "ask_sensitive"];
-const MODES: AuthMode[] = ["ask_always", "ask_sensitive", "full_auto"];
+const MODES: AuthMode[] = ["ask_always", "ask_sensitive", "full_auto", "auto"];
 const INHERIT = "inherit";
 
 /** Full auto supports either an outer sandbox or verified native workspace isolation. */
@@ -52,14 +52,22 @@ function ModeSettings() {
   const activeSessionId = useProjects((p) => p.activeSessionId);
   const activeProject = useProjects((p) => p.projects.find((x) => x.sessions.some((y) => y.id === p.activeSessionId)));
   const session = activeProject?.sessions.find((x) => x.id === activeSessionId);
-  const { sessionModes, setSessionMode, isFullAutoActive } = useAuth();
-  const anySandboxed = useProviders((p) => p.providers.some(sandboxed));
-  const [showFullAutoConfirm, setShowFullAutoConfirm] = useState(false);
+  const { sessionModes, setSessionMode, isFullAutoActive, isVendorAutoActive } = useAuth();
+  const providers = useProviders((p) => p.providers);
+  const anySandboxed = providers.some(sandboxed);
+  const anyVendorAuto = providers.some((p) => sandboxed(p) && supportsVendorAuto(p));
+  const [confirmKind, setConfirmKind] = useState<"full_auto" | "auto" | null>(null);
 
   const isWindows =
     typeof navigator !== "undefined" &&
     (/win(dows|32|64)/i.test(navigator.userAgent) || (navigator as any).userAgentData?.platform === "Windows");
   const fullAutoAllowed = !isWindows && anySandboxed;
+  const autoOffered = fullAutoAllowed && anyVendorAuto;
+  const autoDisabledReason = isWindows
+    ? t("settings.security.windowsUnsupported")
+    : !anySandboxed
+      ? t("settings.security.fullAutoNoSandboxShort")
+      : t("settings.security.autoNoCli");
 
   const modeOptions = (inherited: string) => [
     { value: INHERIT, label: t("settings.security.inherit", { mode: inherited }) },
@@ -76,6 +84,13 @@ function ModeSettings() {
         : `${t("settings.security.modes.full_auto")} (${isWindows ? t("settings.security.windowsUnsupported") : t("settings.security.fullAutoNoSandboxShort")})`,
       disabled: !fullAutoAllowed,
     },
+    {
+      value: "auto" as AuthMode,
+      label: autoOffered
+        ? t("settings.security.modes.auto")
+        : `${t("settings.security.modes.auto")} (${autoDisabledReason})`,
+      disabled: !autoOffered,
+    },
   ];
 
   const label = (m: AuthMode) => t(`settings.security.modes.${m}`);
@@ -90,7 +105,7 @@ function ModeSettings() {
           <Segmented<AuthMode>
             label={t("settings.security.mode")}
             value={s.authMode}
-            onChange={(v) => v !== "full_auto" && s.set("authMode", v)}
+            onChange={(v) => v !== "full_auto" && v !== "auto" && s.set("authMode", v)}
             options={STORED_MODES.map((m) => ({ value: m, label: label(m) }))}
           />
         </SettingRow>
@@ -102,6 +117,8 @@ function ModeSettings() {
             : anySandboxed
               ? t("settings.security.fullAutoLater")
               : t("settings.security.fullAutoNoSandbox")}
+          {" "}
+          {t("settings.security.autoLater")}
         </div>
         <ModeTable />
       </Card>
@@ -132,11 +149,11 @@ function ModeSettings() {
             >
               <Select
                 label={t("settings.security.sessionTitle", { title: session.title })}
-                value={isFullAutoActive(session.id) ? "full_auto" : (sessionModes[session.id] ?? INHERIT)}
+                value={isFullAutoActive(session.id) ? "full_auto" : isVendorAutoActive(session.id) ? "auto" : (sessionModes[session.id] ?? INHERIT)}
                 options={sessionModeOptions(label(s.authProjectModes[activeProject.id] ?? s.authMode))}
                 onChange={(v) => {
-                  if (v === "full_auto") {
-                    setShowFullAutoConfirm(true);
+                  if (v === "full_auto" || v === "auto") {
+                    setConfirmKind(v);
                   } else {
                     setSessionMode(session.id, v === INHERIT ? null : (v as AuthMode));
                   }
@@ -147,21 +164,23 @@ function ModeSettings() {
         </Card>
       )}
 
-      {showFullAutoConfirm && session && (
+      {confirmKind && session && (
         <FullAutoConfirmDialog
           sessionId={session.id}
-          onClose={() => setShowFullAutoConfirm(false)}
+          kind={confirmKind}
+          onClose={() => setConfirmKind(null)}
         />
       )}
     </section>
   );
 }
 
-type TableCell = "read_only" | "rest" | "routine" | "sensitive" | "all" | "none" | "forbidden";
+type TableCell = "read_only" | "rest" | "routine" | "sensitive" | "all" | "none" | "forbidden" | "classifier";
 const TABLE: Record<AuthMode, Record<"allow" | "ask" | "deny", TableCell>> = {
   ask_always: { allow: "read_only", ask: "rest", deny: "forbidden" },
   ask_sensitive: { allow: "routine", ask: "sensitive", deny: "forbidden" },
   full_auto: { allow: "all", ask: "none", deny: "forbidden" },
+  auto: { allow: "classifier", ask: "sensitive", deny: "forbidden" },
 };
 
 /** docs/11 §2 as a table. */
@@ -327,7 +346,7 @@ function PreviewResult({ result }: { result: Authorization }) {
           </span>
         )}
       </div>
-      <ul className="grid grid-cols-3 gap-2">
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {MODES.map((m) => {
           const o = result.byMode[m];
           const current = mode.mode === m;

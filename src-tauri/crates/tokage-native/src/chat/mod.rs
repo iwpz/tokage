@@ -576,6 +576,16 @@ fn full_prompt(req: &ChatRequest) -> String {
     )
 }
 
+fn vendor_auto_launch(req: &ChatRequest) -> bool {
+    match req.provider {
+        ProviderId::CodexCli | ProviderId::AntigravityCli | ProviderId::Reasonix => true,
+        // The installed legacy cursor-agent publishes `--auto-review`. Unified grok does not
+        // publish a verified auto permission mode, so it stays on `--permission-mode default`.
+        ProviderId::CursorCli => !req.cursor_unified,
+        _ => false,
+    }
+}
+
 fn launch(req: &ChatRequest) -> Result<Launch, String> {
     let a = adapter::adapter(req.provider)
         .ok_or_else(|| format!("{:?} can't run conversation turns yet.", req.provider))?;
@@ -737,11 +747,19 @@ pub async fn run_turn(
         }
     }
 
-    // P2.m6: Full-auto mode constraints (docs/11 §2)
-    if req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto) {
+    // P2.m6: Full-auto and official auto share the worktree, snapshot and sandbox gate.
+    // Auto is refused for a CLI that has no official reviewer instead of falling back.
+    if req.auth_mode == Some(tokage_core::auth::AuthMode::Auto) && !vendor_auto_launch(&req) {
+        emit(EventKind::Error {
+            message: "This CLI has no official auto permission mode. It will not fall back to full auto.".into(),
+        });
+        return false;
+    }
+    if matches!(req.auth_mode, Some(tokage_core::auth::AuthMode::FullAuto) | Some(tokage_core::auth::AuthMode::Auto)) {
+        let label = if req.auth_mode == Some(tokage_core::auth::AuthMode::Auto) { "Auto" } else { "Full-auto" };
         if cfg!(target_os = "windows") {
             emit(EventKind::Error {
-                message: "Full-auto mode is not supported on Windows v1.".into(),
+                message: format!("{label} mode is not supported on Windows v1."),
             });
             return false;
         }
@@ -750,7 +768,7 @@ pub async fn run_turn(
         if !sandboxed {
             emit(EventKind::Error {
                 message: format!(
-                    "Full-auto mode requires a supported workspace sandbox, but {:?} does not have one.",
+                    "{label} mode requires a supported workspace sandbox, but {:?} does not have one.",
                     req.provider
                 ),
             });
@@ -760,13 +778,13 @@ pub async fn run_turn(
         let git_info = crate::git::info(&env, std::path::Path::new(&req.cwd)).await;
         if (git_info.is_repo || req.provider == ProviderId::CodexCli) && !git_info.linked_worktree {
             emit(EventKind::Error {
-                message: "Full-auto mode must run inside a git worktree to protect the workspace repository.".into(),
+                message: format!("{label} mode must run inside a git worktree to protect the workspace repository."),
             });
             return false;
         }
         // P2.m6b: Take git snapshot before turn execution
         if let Err(e) = crate::git::rollback::ensure_capture(&env, std::path::Path::new(&req.cwd), &req.turn_id).await {
-            emit(EventKind::Error { message: format!("Cannot protect full-auto workspace: {e}") });
+            emit(EventKind::Error { message: format!("Cannot protect {label} workspace: {e}") });
             return false;
         }
     }
@@ -802,7 +820,7 @@ pub async fn run_turn(
     };
     // The same exit path seals successful, failed, and cancelled turns. A failed seal
     // leaves restoration unavailable rather than accepting a later UI-time snapshot.
-    if req.task_code.is_some() || req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto) {
+    if req.task_code.is_some() || matches!(req.auth_mode, Some(tokage_core::auth::AuthMode::FullAuto) | Some(tokage_core::auth::AuthMode::Auto)) {
         if let Err(e) = crate::git::rollback::seal(&env, std::path::Path::new(&req.cwd), &req.turn_id).await {
             emit(EventKind::Error { message: format!("Rollback evidence unavailable: {e}") });
         }
@@ -1011,7 +1029,7 @@ async fn run_cli(
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
         crate::sandbox::create_antigravity_read_only_command(exe, &args, &req.cwd,
             env.vars.get("HOME").map(String::as_str), app_data.as_deref(), forced_port)?
-    } else if req.provider == ProviderId::AntigravityCli && req.auth_mode == Some(tokage_core::AuthMode::FullAuto) {
+    } else if req.provider == ProviderId::AntigravityCli && matches!(req.auth_mode, Some(tokage_core::AuthMode::FullAuto) | Some(tokage_core::AuthMode::Auto)) {
         let app_data = mirror.as_ref().and_then(|m| m.parent()).and_then(|p| p.to_str());
         crate::sandbox::create_antigravity_full_auto_command(exe, &args, &req.cwd,
             env.vars.get("HOME").map(String::as_str), app_data, forced_port)?

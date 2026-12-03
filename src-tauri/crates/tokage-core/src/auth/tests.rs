@@ -157,14 +157,14 @@ fn roles_cap_the_mode() {
 fn narrower_scopes_override() {
     let l = |global, project, session| Layers { global, project, session };
     use AuthMode::*;
-    let r = l(AskSensitive, None, None).resolve(true);
+    let r = l(AskSensitive, None, None).resolve(true, true);
     assert_eq!((r.mode, r.scope), (AskSensitive, Scope::Global));
-    let r = l(AskSensitive, Some(AskAlways), None).resolve(true);
+    let r = l(AskSensitive, Some(AskAlways), None).resolve(true, true);
     assert_eq!((r.mode, r.scope), (AskAlways, Scope::Project));
-    let r = l(AskAlways, Some(AskAlways), Some(AskSensitive)).resolve(true);
+    let r = l(AskAlways, Some(AskAlways), Some(AskSensitive)).resolve(true, true);
     assert_eq!((r.mode, r.scope), (AskSensitive, Scope::Session));
     // A session may also be stricter than its project.
-    let r = l(AskSensitive, Some(FullAuto), Some(AskAlways)).resolve(true);
+    let r = l(AskSensitive, Some(FullAuto), Some(AskAlways)).resolve(true, true);
     assert_eq!((r.mode, r.scope), (AskAlways, Scope::Session));
 }
 
@@ -176,17 +176,17 @@ fn full_auto_needs_the_grant() {
         project: Some(FullAuto),
         session: None,
     };
-    let r = layers.resolve(true);
+    let r = layers.resolve(true, true);
     assert_eq!((r.mode, r.scope, r.full_auto_unavailable), (FullAuto, Scope::Project, false));
     // Without the grant (no sandbox, expired, not confirmed) the next layer down applies.
-    let r = layers.resolve(false);
+    let r = layers.resolve(false, false);
     assert_eq!((r.mode, r.scope, r.full_auto_unavailable), (AskAlways, Scope::Global, true));
     let r = Layers {
         global: AskSensitive,
         project: Some(AskAlways),
         session: Some(FullAuto),
     }
-    .resolve(false);
+    .resolve(false, false);
     assert_eq!((r.mode, r.scope, r.full_auto_unavailable), (AskAlways, Scope::Project, true));
     // The global default is never full_auto.
     let r = Layers {
@@ -194,8 +194,23 @@ fn full_auto_needs_the_grant() {
         project: None,
         session: None,
     }
-    .resolve(true);
+    .resolve(true, true);
     assert_eq!(r.mode, AskSensitive);
+}
+
+#[test]
+fn auto_is_session_scoped_and_matches_sensitive_asks() {
+    use AuthMode::*;
+    let sensitive = policy().classify("rm -rf build", &ctx());
+    assert_eq!(decide(Auto, Role::Executor, &sensitive).decision, Ask);
+    assert_eq!(decide(Auto, Role::Executor, &policy().classify("sudo ls", &ctx())).decision, Deny);
+    let r = Layers { global: AskSensitive, project: None, session: Some(Auto) }.resolve(true, true);
+    assert_eq!((r.mode, r.scope), (Auto, Scope::Session));
+    let r = Layers { global: AskSensitive, project: None, session: Some(Auto) }.resolve(true, false);
+    assert_eq!((r.mode, r.scope, r.auto_unavailable), (AskSensitive, Scope::Global, true));
+    let r = Layers { global: Auto, project: None, session: None }.resolve(true, true);
+    assert_eq!(r.mode, AskSensitive);
+    assert_eq!(AuthMode::parse("auto"), Some(Auto));
 }
 
 #[test]

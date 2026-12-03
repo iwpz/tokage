@@ -146,6 +146,7 @@ pub struct ByMode {
     pub ask_always: Outcome,
     pub ask_sensitive: Outcome,
     pub full_auto: Outcome,
+    pub auto: Outcome,
 }
 
 /// The decision for one command or edit under the mode the layers resolve to.
@@ -154,6 +155,7 @@ pub fn authorize(
     db: &Storage,
     req: AuthorizeRequest,
     full_auto_allowed: bool,
+    auto_allowed: bool,
     home: Option<String>,
     app_data: Option<String>,
 ) -> Result<Authorization, String> {
@@ -166,12 +168,13 @@ pub fn authorize(
     } else {
         policy.classify(&target, &ctx)
     };
-    let mode = req.layers.resolve(full_auto_allowed);
+    let mode = req.layers.resolve(full_auto_allowed, auto_allowed);
     let outcome = auth::decide(mode.mode, req.role, &verdict);
     let by_mode = ByMode {
         ask_always: auth::decide(AuthMode::AskAlways, req.role, &verdict),
         ask_sensitive: auth::decide(AuthMode::AskSensitive, req.role, &verdict),
         full_auto: auth::decide(AuthMode::FullAuto, req.role, &verdict),
+        auto: auth::decide(AuthMode::Auto, req.role, &verdict),
     };
     Ok(Authorization {
         verdict,

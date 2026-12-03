@@ -89,9 +89,9 @@ export interface SettingsState {
   // Permissions (docs/11 §2). `full_auto` is never stored: it is granted per project for a
   // limited time and ends with the app.
   /** Global default mode. */
-  authMode: Exclude<AuthMode, "full_auto">;
+  authMode: Exclude<AuthMode, "full_auto" | "auto">;
   /** Per project id: overrides `authMode`. Unset = inherit. */
-  authProjectModes: Record<string, Exclude<AuthMode, "full_auto">>;
+  authProjectModes: Record<string, Exclude<AuthMode, "full_auto" | "auto">>;
 
   // Knowledge pack (docs/04)
   knowledgeAutoUpdate: boolean;

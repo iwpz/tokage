@@ -223,7 +223,7 @@ async fn deepseek_edit_shell_resume_review() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
     req.role = Some(Role::Executor);
     req.mode = TurnMode::Direct;
-    req.auth_mode = Some(AuthMode::FullAuto);
+    req.auth_mode = Some(AuthMode::Auto);
     req.prompt = "Read marker.txt. Fix add in m.py to return a + b. Then use Bash to run exactly: python3 -c 'from m import add; assert add(2, 3) == 5; assert add(-2, 3) == 1; print(\"TOKAGE_RX_PYTHON_OK\")'. Report the marker and actual test output. Do not change any other file.".into();
     let edit = turn(req.clone(), &provider, &env).await;
     assert!(text(&edit).contains("TOKAGE_RX_EXEC_42"));

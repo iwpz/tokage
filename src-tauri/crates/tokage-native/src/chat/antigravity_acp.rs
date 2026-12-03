@@ -42,18 +42,22 @@ pub(crate) fn configure(
     Ok(())
 }
 
-pub(crate) fn launch(req: &ChatRequest, prompt: String) -> Launch {
-    let auth = req.antigravity_auth.unwrap_or(Auth::GeminiKey);
+pub(crate) fn session_mode(req: &ChatRequest) -> &'static str {
     let role = req.effective_role();
-    let mode = if role.is_read_only() {
+    if role.is_read_only() {
         "plan"
+    } else if role == Role::Executor && req.auth_mode == Some(AuthMode::Auto) {
+        // Official print/ACP mode. Not `--dangerously-skip-permissions`.
+        "auto"
     } else {
         "accept-edits"
-    };
-    let mut args = vec!["acp".into()];
-    if req.auth_mode == Some(AuthMode::FullAuto) && role == Role::Executor {
-        args.push("--dangerously-skip-permissions".into());
     }
+}
+
+pub(crate) fn launch(req: &ChatRequest, prompt: String) -> Launch {
+    let auth = req.antigravity_auth.unwrap_or(Auth::GeminiKey);
+    let mode = session_mode(req);
+    let args = vec!["acp".into()];
     Launch {
         args,
         stdin: Some(initialize()),
@@ -689,7 +693,12 @@ mod tests {
             assert!(call.env_remove.iter().any(|name| name == var));
         }
         req.auth_mode = Some(AuthMode::FullAuto);
-        assert_eq!(launch(&req, "execute".into()).args, ["acp", "--dangerously-skip-permissions"]);
+        assert_eq!(launch(&req, "execute".into()).args, ["acp"]);
+        assert_eq!(session_mode(&req), "accept-edits");
+        req.auth_mode = Some(AuthMode::Auto);
+        assert_eq!(launch(&req, "execute".into()).args, ["acp"]);
+        assert_eq!(session_mode(&req), "auto");
+        assert!(!launch(&req, "execute".into()).args.iter().any(|a| a.contains("danger") || a.contains("skip")));
         req.role = Some(Role::Reviewer);
         assert_eq!(launch(&req, "review".into()).args, ["acp"]);
         req.fork = true;

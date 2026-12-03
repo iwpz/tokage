@@ -22,6 +22,13 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
     if role.is_read_only() {
         args.push("--plan".into());
         args.extend(["--deny-tool".into(), "write".into(), "--deny-tool".into(), "shell".into()]);
+    } else if req.auth_mode == Some(tokage_core::auth::AuthMode::AskAlways) {
+        // Headless Copilot cannot show an approval card. Ask-always therefore does not
+        // pre-approve writes. `--yolo` / `--allow-all` are not a permission tier.
+        args.extend(["--deny-tool".into(), "write".into()]);
+        for c in READONLY_SHELL {
+            args.extend(["--allow-tool".into(), format!("shell({c}:*)")]);
+        }
     } else {
         args.extend(["--allow-tool".into(), "write".into()]);
         if req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto) && role != tokage_core::Role::Tester {

@@ -388,7 +388,7 @@ export interface ClassifyRequest {
 }
 
 // Authorization modes (docs/11 §2). Mirrors `tokage_core::auth`.
-export type AuthMode = "ask_always" | "ask_sensitive" | "full_auto";
+export type AuthMode = "ask_always" | "ask_sensitive" | "full_auto" | "auto";
 
 export type AuthRole = "PLANNER" | "EXECUTOR" | "TESTER" | "REVIEWER";
 
@@ -402,7 +402,7 @@ export interface AuthLayers {
 
 export interface Authorization {
   verdict: CommandVerdict;
-  mode: { mode: AuthMode; scope: AuthScope; fullAutoUnavailable: boolean };
+  mode: { mode: AuthMode; scope: AuthScope; fullAutoUnavailable: boolean; autoUnavailable: boolean };
   outcome: AuthOutcome;
   /** The same verdict under each mode. */
   byMode: Record<AuthMode, AuthOutcome>;

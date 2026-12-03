@@ -57,6 +57,9 @@ pub async fn dispatch(
                     "Use a direct executor request without plan ownership or debug routing".into(),
                 );
             }
+            if req.auth_mode == Some(tokage_core::AuthMode::Auto) {
+                return Err("Official auto is not granted from a request file".into());
+            }
             if req.auth_mode == Some(tokage_core::AuthMode::FullAuto)
                 && !o.contains_key("--full-auto")
             {

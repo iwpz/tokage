@@ -92,6 +92,13 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         // persist a CLI plan. Tokage owns its plan/report format; ask keeps read-only
         // roles in a reply-only mode without Cursor's plan workflow.
         args.extend(["--mode".into(), "ask".into()]);
+    } else if !req.cursor_unified
+        && role == super::Role::Executor
+        && req.auth_mode == Some(tokage_core::auth::AuthMode::Auto)
+    {
+        // Legacy cursor-agent: the server classifier runs safe calls and asks for the rest.
+        // `--force` / `--yolo` skip that review and are never the auto tier.
+        args.push("--auto-review".into());
     }
     if req.cursor_unified {
         args.extend(["--permission-mode".into(), "default".into()]);
@@ -323,6 +330,12 @@ mod tests {
             assert!(launch.args.windows(2).any(|w| w == ["--model", "auto"]));
             assert!(!launch.args.iter().any(|a| matches!(a.as_str(), "--force" | "--yolo" | "--auto-review")));
         }
+        let mut executor = request(ProviderId::CursorCli);
+        executor.role = Some(tokage_core::Role::Executor);
+        executor.auth_mode = Some(tokage_core::auth::AuthMode::Auto);
+        let launch = launch(&executor, "edit".into());
+        assert!(launch.args.iter().any(|a| a == "--auto-review"));
+        assert!(!launch.args.iter().any(|a| matches!(a.as_str(), "--force" | "--yolo")));
     }
 
     #[test]

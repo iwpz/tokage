@@ -43,14 +43,21 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
     // Only an explicit workspace execution grant enables writes. A command allowlist
     // cannot be enforced by `exec`, and must never widen the whole sandbox.
     let role = req.effective_role();
-    let sandbox = if role.allows_writes()
-        && req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto)
+    // `--approve-for-me` is Codex's official workspace-write reviewer. It is not
+    // `danger-full-access` and not `--dangerously-bypass-approvals-and-sandbox`.
+    let vendor_auto = role == super::Role::Executor
+        && req.auth_mode == Some(tokage_core::auth::AuthMode::Auto);
+    let sandbox = if vendor_auto
+        || (role.allows_writes() && req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto))
     {
         "workspace-write"
     } else {
         "read-only"
     };
     let mut args: Vec<String> = vec!["exec".into()];
+    if vendor_auto {
+        args.push("--approve-for-me".into());
+    }
     // Tokage runs schema-bound reviews in a fresh native turn with the complete
     // service-owned candidate prompt, including on versions that support schema on resume.
     if let Some(id) = req.resume.as_ref().filter(|_| req.output_schema.is_none()) {
@@ -62,14 +69,19 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         format!("sandbox_mode=\"{sandbox}\""),
         // Headless turns cannot approve an escape. Do not inherit broader user roots,
         // temp write exceptions or execpolicy rules, including on native resume.
-        "approval_policy=\"never\"".into(),
+        // Official auto keeps the reviewer, so it does not also set approval_policy=never.
+    ];
+    if !vendor_auto {
+        config.push("approval_policy=\"never\"".into());
+    }
+    config.extend([
         "sandbox_workspace_write.writable_roots=[]".into(),
         "sandbox_workspace_write.network_access=false".into(),
         "sandbox_workspace_write.exclude_tmpdir_env_var=true".into(),
         "sandbox_workspace_write.exclude_slash_tmp=true".into(),
         // Reasoning summaries arrive as `reasoning` items; without this they are omitted.
         "model_reasoning_summary=\"auto\"".to_string(),
-    ];
+    ]);
     if req.delegation_read_only {
         config.extend(["features.multi_agent=false".into(), "features.multi_agent_v2=false".into()]);
     }
@@ -381,7 +393,7 @@ mod tests {
         use tokage_core::{Role, auth::AuthMode};
         for resume in [None, Some("existing-thread".to_string())] {
             for role in [Role::Planner, Role::Reviewer, Role::Executor, Role::Tester] {
-                for mode in [None, Some(AuthMode::AskAlways), Some(AuthMode::AskSensitive), Some(AuthMode::FullAuto)] {
+                for mode in [None, Some(AuthMode::AskAlways), Some(AuthMode::AskSensitive), Some(AuthMode::FullAuto), Some(AuthMode::Auto)] {
                     let mut req = request(ProviderId::CodexCli);
                     req.role = Some(role);
                     req.auth_mode = mode;
@@ -389,11 +401,13 @@ mod tests {
                     // Even an approved command must not turn read-only into workspace access.
                     req.session_allowed = vec!["npm test".into()];
                     let args = launch(&req, "p".into()).args;
-                    let expected = if role.allows_writes() && mode == Some(AuthMode::FullAuto) {
+                    let vendor_auto = role == Role::Executor && mode == Some(AuthMode::Auto);
+                    let expected = if vendor_auto || (role.allows_writes() && mode == Some(AuthMode::FullAuto)) {
                         "workspace-write"
                     } else { "read-only" };
                     assert!(args.contains(&format!("sandbox_mode=\"{expected}\"")), "{role:?} {mode:?} {resume:?}: {args:?}");
-                    assert!(args.contains(&"approval_policy=\"never\"".into()));
+                    assert_eq!(args.iter().any(|a| a == "--approve-for-me"), vendor_auto, "{role:?} {mode:?}");
+                    assert_eq!(args.contains(&"approval_policy=\"never\"".into()), !vendor_auto, "{role:?} {mode:?}");
                     if role == Role::Planner {
                         assert_eq!(args[0], "app-server");
                         assert!(!args.iter().any(|a| a.contains("workspace-write")));

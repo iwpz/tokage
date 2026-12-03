@@ -2568,14 +2568,16 @@ async fn authorize_command(
 ) -> Result<policy::Authorization, String> {
     let home = state.env().await.vars.get("HOME").cloned();
     let app_data = app.path().app_data_dir().ok().map(|p| p.to_string_lossy().into_owned());
-    let sandboxed = request
+    let provider = request
         .target
         .provider
         .as_deref()
-        .and_then(|p| serde_json::from_value::<ProviderId>(serde_json::Value::String(p.into())).ok())
+        .and_then(|p| serde_json::from_value::<ProviderId>(serde_json::Value::String(p.into())).ok());
+    let sandboxed = provider
         .and_then(chat::adapter::adapter)
         .is_some_and(|a| a.meta().caps.supports_full_auto());
-    policy::authorize(db.get()?, request, sandboxed, home, app_data)
+    let auto_allowed = sandboxed && provider.is_some_and(|id| id.vendor_auto());
+    policy::authorize(db.get()?, request, sandboxed, auto_allowed, home, app_data)
 }
 
 #[tauri::command]

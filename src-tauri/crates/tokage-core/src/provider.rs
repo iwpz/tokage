@@ -54,6 +54,15 @@ impl ProviderId {
             Self::Reasonix => "REASONIX",
         }
     }
+
+    /// The CLI has an official auto-review mode that still keeps its sandbox and deny rules.
+    /// Skip-all flags are not this mode.
+    pub fn vendor_auto(self) -> bool {
+        matches!(
+            self,
+            Self::CodexCli | Self::CursorCli | Self::AntigravityCli | Self::Reasonix
+        )
+    }
 }
 
 impl std::fmt::Display for ProviderId {

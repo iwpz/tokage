@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { authLayers, calculateFullAutoExpiry, resolveMode, useAuth, supportsFullAuto } from "./auth";
+import { authLayers, calculateFullAutoExpiry, resolveMode, useAuth, supportsFullAuto, supportsVendorAuto } from "./auth";
 import type { ProviderInfo } from "../lib/ipc";
 import { useSettings } from "./settings";
 
@@ -64,5 +64,17 @@ describe("authorization scopes", () => {
     useAuth.getState().revokeFullAuto("s2");
     expect(useAuth.getState().isFullAutoActive("s2")).toBe(false);
     expect(useAuth.getState().sessionModes["s2"]).toBeUndefined();
+  });
+
+  it("keeps official auto on the session grant and only for CLIs that publish it", () => {
+    expect(supportsVendorAuto({ id: "CODEX_CLI" } as ProviderInfo)).toBe(true);
+    expect(supportsVendorAuto({ id: "CLAUDE_CODE" } as ProviderInfo)).toBe(false);
+    expect(supportsVendorAuto({ id: "OPENCODE" } as ProviderInfo)).toBe(false);
+    useAuth.getState().grantVendorAuto("s1", "session");
+    expect(useAuth.getState().isVendorAutoActive("s1")).toBe(true);
+    expect(resolveMode(authLayers(null, "s1"), true, "s1")).toEqual({ mode: "auto", scope: "session" });
+    expect(resolveMode(authLayers(null, "s1"), false, "s1")).toEqual({ mode: "ask_sensitive", scope: "global" });
+    useAuth.getState().revokeFullAuto("s1");
+    expect(useAuth.getState().isVendorAutoActive("s1")).toBe(false);
   });
 });

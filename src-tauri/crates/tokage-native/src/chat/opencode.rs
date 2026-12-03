@@ -18,15 +18,20 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         "--model".into(),
         req.model.clone(),
     ];
+    let role = req.effective_role();
     args.extend([
         "--agent".into(),
-        if req.effective_role().is_read_only() {
-            "plan"
-        } else {
-            "build"
-        }
-        .into(),
+        if role.is_read_only() { "plan" } else { "build" }.into(),
     ]);
+    // `--auto` auto-approves permissions that were not explicitly denied. That is Tokage's
+    // full-auto tier inside the outer sandbox, not a separate classifier. There is no
+    // official fourth mode, and `--auto` is never combined with a skip-all flag.
+    if !role.is_read_only()
+        && role != super::Role::Tester
+        && req.auth_mode == Some(tokage_core::auth::AuthMode::FullAuto)
+    {
+        args.push("--auto".into());
+    }
     if let Some(id) = &req.resume {
         args.extend(["--session".into(), id.clone()]);
     }

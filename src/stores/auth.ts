@@ -8,6 +8,13 @@ export function supportsFullAuto(provider: ProviderInfo | undefined): boolean {
   return !!caps && (caps.includes("OS_SANDBOX") || caps.includes("NATIVE_WORKSPACE_SANDBOX"));
 }
 
+/** CLIs whose official auto mode still keeps a sandbox and deny rules. */
+const VENDOR_AUTO = new Set(["CODEX_CLI", "CURSOR_CLI", "ANTIGRAVITY_CLI", "REASONIX"]);
+
+export function supportsVendorAuto(provider: ProviderInfo | undefined): boolean {
+  return !!provider && VENDOR_AUTO.has(provider.id);
+}
+
 /** Effective mode for a desktop chat turn, shared by the composer and dispatch. */
 export function chatAuthMode(layers: AuthLayers, provider: ProviderInfo | undefined): AuthMode {
   const isWindows = typeof navigator !== "undefined" && (
@@ -48,8 +55,10 @@ interface AuthState {
   fullAutoGrants: Record<string, FullAutoGrant>;
   setSessionMode: (sessionId: string, mode: AuthMode | null) => void;
   grantFullAuto: (sessionId: string, ttl: FullAutoTtl) => void;
+  grantVendorAuto: (sessionId: string, ttl: FullAutoTtl) => void;
   revokeFullAuto: (sessionId: string) => void;
   isFullAutoActive: (sessionId: string) => boolean;
+  isVendorAutoActive: (sessionId: string) => boolean;
 }
 
 export const useAuth = create<AuthState>()((set, get) => ({
@@ -61,7 +70,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
       const fullAutoGrants = { ...s.fullAutoGrants };
       if (mode) {
         sessionModes[sessionId] = mode;
-        if (mode !== "full_auto") {
+        if (mode !== "full_auto" && mode !== "auto") {
           delete fullAutoGrants[sessionId];
         }
       } else {
@@ -70,14 +79,8 @@ export const useAuth = create<AuthState>()((set, get) => ({
       }
       return { sessionModes, fullAutoGrants };
     }),
-  grantFullAuto: (sessionId, ttl) => {
-    const now = Date.now();
-    const expiresAt = calculateFullAutoExpiry(ttl, now);
-    set((s) => ({
-      sessionModes: { ...s.sessionModes, [sessionId]: "full_auto" },
-      fullAutoGrants: { ...s.fullAutoGrants, [sessionId]: { ttl, grantedAt: now, expiresAt } },
-    }));
-  },
+  grantFullAuto: (sessionId, ttl) => grantElevated(set, sessionId, "full_auto", ttl),
+  grantVendorAuto: (sessionId, ttl) => grantElevated(set, sessionId, "auto", ttl),
   revokeFullAuto: (sessionId) => {
     set((s) => {
       const sessionModes = { ...s.sessionModes };
@@ -87,24 +90,47 @@ export const useAuth = create<AuthState>()((set, get) => ({
       return { sessionModes, fullAutoGrants };
     });
   },
-  isFullAutoActive: (sessionId) => {
-    const s = get();
-    if (s.sessionModes[sessionId] !== "full_auto") return false;
-    const grant = s.fullAutoGrants[sessionId];
-    if (grant?.expiresAt != null && Date.now() > grant.expiresAt) {
-      // TTL expired: automatically downgrade to default / project mode
-      s.revokeFullAuto(sessionId);
-      return false;
-    }
-    return true;
-  },
+  isFullAutoActive: (sessionId) => elevatedActive(get, sessionId, "full_auto"),
+  isVendorAutoActive: (sessionId) => elevatedActive(get, sessionId, "auto"),
 }));
+
+function grantElevated(
+  set: (partial: Partial<AuthState> | ((s: AuthState) => Partial<AuthState>)) => void,
+  sessionId: string,
+  mode: "full_auto" | "auto",
+  ttl: FullAutoTtl,
+) {
+  const now = Date.now();
+  const expiresAt = calculateFullAutoExpiry(ttl, now);
+  set((s) => ({
+    sessionModes: { ...s.sessionModes, [sessionId]: mode },
+    fullAutoGrants: { ...s.fullAutoGrants, [sessionId]: { ttl, grantedAt: now, expiresAt } },
+  }));
+}
+
+function elevatedActive(
+  get: () => AuthState,
+  sessionId: string,
+  mode: "full_auto" | "auto",
+): boolean {
+  const s = get();
+  if (s.sessionModes[sessionId] !== mode) return false;
+  const grant = s.fullAutoGrants[sessionId];
+  if (grant?.expiresAt != null && Date.now() > grant.expiresAt) {
+    s.revokeFullAuto(sessionId);
+    return false;
+  }
+  return true;
+}
 
 /** Global → project → session, as `tokage_core::auth::Layers` takes them. */
 export function authLayers(projectId: string | null, sessionId: string | null): AuthLayers {
   const s = useSettings.getState();
   let sessionMode = (sessionId && useAuth.getState().sessionModes[sessionId]) || null;
   if (sessionId && sessionMode === "full_auto" && !useAuth.getState().isFullAutoActive(sessionId)) {
+    sessionMode = null;
+  }
+  if (sessionId && sessionMode === "auto" && !useAuth.getState().isVendorAutoActive(sessionId)) {
     sessionMode = null;
   }
   return {
@@ -124,9 +150,14 @@ export function resolveMode(
   if (sessionId && layers.session === "full_auto" && !useAuth.getState().isFullAutoActive(sessionId)) {
     resolvedLayers = { ...layers, session: null };
   }
+  if (sessionId && resolvedLayers.session === "auto" && !useAuth.getState().isVendorAutoActive(sessionId)) {
+    resolvedLayers = { ...resolvedLayers, session: null };
+  }
   for (const scope of ["session", "project"] as const) {
     const m = resolvedLayers[scope];
-    if (m && (m !== "full_auto" || fullAutoAllowed)) return { mode: m, scope };
+    const elevated = m === "full_auto" || m === "auto";
+    if (m && (!elevated || fullAutoAllowed)) return { mode: m, scope };
   }
-  return { mode: resolvedLayers.global === "full_auto" ? "ask_sensitive" : resolvedLayers.global, scope: "global" };
+  const global = resolvedLayers.global;
+  return { mode: global === "full_auto" || global === "auto" ? "ask_sensitive" : global, scope: "global" };
 }

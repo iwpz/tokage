@@ -71,6 +71,7 @@ jobs:
           cache: npm
 
       - name: Set release version (${{ inputs.version }})
+        shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: node scripts/set-version.mjs "$INPUT_VERSION"

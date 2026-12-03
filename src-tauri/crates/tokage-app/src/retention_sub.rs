@@ -4,15 +4,14 @@
 
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
 use tokage_storage as storage;
 
 const INITIAL_DELAY_SECS: u64 = 60;
 const INTERVAL_SECS: u64 = 24 * 60 * 60;
 
 /// Spawn low-priority retention cleanup loop. Safe to call once from `setup`.
-pub fn spawn_retention_loop(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+pub fn spawn_retention_loop(app: std::sync::Arc<crate::Host>) {
+    tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(INITIAL_DELAY_SECS)).await;
         loop {
             run_once(&app).await;
@@ -21,7 +20,7 @@ pub fn spawn_retention_loop(app: AppHandle) {
     });
 }
 
-async fn run_once(app: &AppHandle) {
+async fn run_once(app: &impl crate::HostRef) {
     let Some(state) = app.try_state::<storage::StorageState>() else {
         return;
     };

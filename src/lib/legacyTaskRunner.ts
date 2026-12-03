@@ -22,7 +22,7 @@ import {
   gitContainsCommit,
   reconcileIntegrationDelivery,
   taskRecoveryEvidence,
-  inTauri,
+  inTauri, inServer,
   cancelChatTurn,
   checkPlanBudgetOverrun,
   commitTaskWorktree,
@@ -293,7 +293,7 @@ async function recordAttemptStart(opts: {
 }): Promise<void> {
   const pipe = useExecution.getState().pipelines[opts.sessionId];
   try {
-    if (pipe?.planDbId == null && inTauri) throw new Error(lmText("legacyRunnerErr.missingPlanIdentity"));
+    if (pipe?.planDbId == null && (inTauri || inServer)) throw new Error(lmText("legacyRunnerErr.missingPlanIdentity"));
     const taskRecordId = pipe?.planDbId != null
       ? await ensureExecutionTask(opts.sessionId, pipe.planDbId, opts.task) : null;
     if (pipe?.planDbId != null && taskRecordId != null) {
@@ -320,7 +320,7 @@ async function recordAttemptStart(opts: {
     });
   } catch (err) {
     console.warn("[TaskRunner] upsert_attempt (start) failed:", err);
-    if (inTauri) throw err;
+    if ((inTauri || inServer)) throw err;
   }
 }
 
@@ -2971,7 +2971,7 @@ export async function processSubAgentCompletion(
     // Record TaskReport to SQLite
     try {
       const planRecordId = executionStore.pipelines[ctx.sessionId]?.planDbId;
-      if (planRecordId == null && inTauri) throw new Error(lmText("legacyRunnerErr.missingPlanIdentity"));
+      if (planRecordId == null && (inTauri || inServer)) throw new Error(lmText("legacyRunnerErr.missingPlanIdentity"));
       if (planRecordId != null) await recordTaskReport({
         sessionId: ctx.sessionId,
         planRecordId,
@@ -3115,14 +3115,14 @@ function collectFullGateCommands(tasks: TaskItem[]): string[] {
 async function deliveryPlanIdentity(sessionId: string, pipeline: ActivePipelineSession): Promise<string | undefined> {
   let plan: Awaited<ReturnType<typeof loadPlan>>;
   try { plan = await loadPlan(pipeline.baseCwd || pipeline.cwd || ".", sessionId); }
-  catch (err) { if (inTauri) throw err; return undefined; }
-  if (!plan.tasks.length && !inTauri) return undefined; // Browser preview has no persisted plan.
+  catch (err) { if ((inTauri || inServer)) throw err; return undefined; }
+  if (!plan.tasks.length && !(inTauri || inServer)) return undefined; // Browser preview has no persisted plan.
   if (canonicalIdentity(plan.tasks.map(taskIdentity)) !== canonicalIdentity(pipeline.tasks.map(taskIdentity)) ||
       canonicalIdentity(plan.contracts) !== canonicalIdentity(pipeline.contracts ?? [])) {
     throw new Error(lmText("legacyRunnerErr.acceptancePlanChangedReplan"));
   }
   const identity = planIdentity(plan);
-  if ((inTauri && !pipeline.planDefinition) || (pipeline.planDefinition && pipeline.planDefinition !== identity)) {
+  if (((inTauri || inServer) && !pipeline.planDefinition) || (pipeline.planDefinition && pipeline.planDefinition !== identity)) {
     throw new Error(lmText("legacyRunnerErr.acceptancePlanChangedLatest"));
   }
   return identity;

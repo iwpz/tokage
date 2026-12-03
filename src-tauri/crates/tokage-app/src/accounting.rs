@@ -704,7 +704,7 @@ mod tests {
     #[test]
     fn runtime_and_legacy_bridge_share_one_canonical_receipt_key() {
         let f: serde_json::Value =
-            serde_json::from_str(include_str!("../../tests/fixtures/shared-runtime-v1.json"))
+            serde_json::from_str(include_str!("../../../../tests/fixtures/shared-runtime-v1.json"))
                 .unwrap();
         let request:tokage_runtime::Request=serde_json::from_value(serde_json::json!({"schemaVersion":1,"commandId":"create","runId":"run","expectedRevision":0,"command":{"type":"CreateRun","payload":{"config":f["config"],"requirement":"accounting"}}})).unwrap();
         let (mut snapshot, _) = tokage_runtime::transition(None, &request).unwrap();

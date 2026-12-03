@@ -18,6 +18,10 @@ async fn main() {
             }
             return Ok(());
         }
+        if args.command.first().is_some_and(|word| word == "serve") {
+            tokage_app::serve_cli(&args.command, args.data_dir).await?;
+            return Ok(());
+        }
         if args.command == ["--version"] {
             println!(
                 "{}",

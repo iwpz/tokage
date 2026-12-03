@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   deleteGuidance,
   guidanceHome,
-  inTauri,
+  inTauri, inServer,
   listGuidance,
   saveGuidance,
   type GuidanceEntry,
@@ -42,7 +42,7 @@ export function GuidanceSettings() {
   useEffect(() => {
     let active = true;
     setError("");
-    if (!inTauri || (scope === "project" && !projectPath)) {
+    if (!(inTauri || inServer) || (scope === "project" && !projectPath)) {
       setMemories([]);
       setSkills([]);
       return;

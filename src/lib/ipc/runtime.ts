@@ -2,26 +2,25 @@
 
 import i18n from "../../i18n";
 import { debugConfig } from "../debugProvider";
-import { inTauri, invoke } from "./transport";
+import { hasBackend, invoke, onHostEvent } from "./transport";
 import { MOCK_PROVIDERS, mockDetectedSlot, mockMeltListeners, mockRecoverListeners } from "./mock";
 import type { ApprovalRecord, Authorization, AuthorizeRequest, ChatLogRow, CommandPolicy, CommandRule, CommandRuleChange, DailyUsagePoint, GlobalProxyConfig, OnlineUsagePermission, PlanBudgetCheckResult, ProjectExportData, ProviderDetected, ProviderHealthRow, ProviderMeltedEvent, ProviderProxyStatus, ProviderRecoveredEvent, ProviderUtilizationProjection, ProxyTestResult, ResolveApprovalRequest, StoredSnapshot, SystemProxyResponse, UsageDashboard, UsageRevisions, WriteBatch } from "./types";
 import type { AccountUsageResult, ProviderId, ProviderInfo } from "./providerTypes";
 
 export async function getDebugProviderCatalog(): Promise<ProviderInfo[]> {
-  if (!inTauri) return (await import("../debugProvider")).builtinDebugCatalog();
+  if (!hasBackend) return (await import("../debugProvider")).builtinDebugCatalog();
   return invoke<ProviderInfo[]>("get_debug_provider_catalog");
 }
 
 /** Fires once per CLI as soon as its probe finishes during `refreshProviders`. */
 export async function onProviderDetected(cb: (e: ProviderDetected) => void): Promise<() => void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     mockDetectedSlot.current = cb;
     return () => {
       mockDetectedSlot.current = null;
     };
   }
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<ProviderDetected>("provider-detected", (e) => cb(e.payload));
+  return onHostEvent<ProviderDetected>("provider-detected", (payload) => cb(payload));
 }
 
 /** Rescans every whitelisted CLI. Results stream via `onProviderDetected`; the full list resolves at the end. */
@@ -29,7 +28,7 @@ export async function refreshProviders(
   scanId: string,
   customPaths: Partial<Record<ProviderId, string>>,
 ): Promise<ProviderInfo[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     // Browser preview: stagger results to mimic probes finishing at different times.
     for (const [i, provider] of MOCK_PROVIDERS.entries()) {
       setTimeout(() => mockDetectedSlot.current?.({ scanId, provider }), 300 + i * 250);
@@ -42,7 +41,7 @@ export async function refreshProviders(
 
 /** Re-detects one CLI only; the backend patches its cached list too. */
 export async function refreshProvider(id: ProviderId, customPath?: string): Promise<ProviderInfo> {
-  if (!inTauri) {
+  if (!hasBackend) {
     await new Promise((r) => setTimeout(r, 600));
     const found = MOCK_PROVIDERS.find((p) => p.id === id);
     if (!found) throw new Error(`Unknown provider: ${id}`);
@@ -53,17 +52,17 @@ export async function refreshProvider(id: ProviderId, customPath?: string): Prom
 
 /** Explicit BYOK authentication check; sends one small Gemini prompt. */
 export async function verifyAntigravityApiKey(): Promise<ProviderInfo> {
-  if (!inTauri) throw new Error("API key verification requires the desktop app");
+  if (!hasBackend) throw new Error("API key verification requires the Tokage application");
   return invoke<ProviderInfo>("verify_antigravity_api_key");
 }
 
 export async function verifyReasonixApiKey(model?: string): Promise<ProviderInfo> {
-  if (!inTauri) throw new Error("API key verification requires the desktop app");
+  if (!hasBackend) throw new Error("API key verification requires the Tokage application");
   return invoke<ProviderInfo>("verify_reasonix_api_key", { model: model ?? null });
 }
 
 export async function reloadShellEnv(): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("reload_shell_env");
 }
 
@@ -75,34 +74,34 @@ export const storageWrite = (batch: WriteBatch, waitForCommit = false) =>
 export const storageImport = (batch: WriteBatch) => invoke<void>("storage_import", { batch });
 
 export async function getCommandPolicy(): Promise<CommandPolicy> {
-  if (!inTauri) return { pack: { read_only: [], sensitive: [], forbidden: [], forbidden_paths: [] }, rules: [] };
+  if (!hasBackend) return { pack: { read_only: [], sensitive: [], forbidden: [], forbidden_paths: [] }, rules: [] };
   return invoke<CommandPolicy>("get_command_policy");
 }
 
 /** Applies one rule change and returns all rules. Rejects rules that would allow a forbidden command. */
 export async function updateCommandRules(change: CommandRuleChange): Promise<CommandRule[]> {
-  if (!inTauri) throw new Error("Command rules need the desktop app");
+  if (!hasBackend) throw new Error("Command rules need the Tokage application");
   return invoke<CommandRule[]>("update_command_rules", { change });
 }
 
 /** The mode's decision for a command or file edit; `full_auto` needs a sandboxed CLI. */
 export async function authorizeCommand(request: AuthorizeRequest): Promise<Authorization> {
-  if (!inTauri) throw new Error("Command classification needs the desktop app");
+  if (!hasBackend) throw new Error("Command classification needs the desktop app");
   return invoke<Authorization>("authorize_command", { request });
 }
 
 export async function listApprovals(sessionId?: string | null): Promise<ApprovalRecord[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<ApprovalRecord[]>("list_approvals", { sessionId });
 }
 
 export async function resolveApproval(request: ResolveApprovalRequest): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("resolve_approval", { request });
 }
 
 export async function getProxyConfig(): Promise<GlobalProxyConfig> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       mode: "cli_own",
       upstream: null,
@@ -116,12 +115,12 @@ export async function getProxyConfig(): Promise<GlobalProxyConfig> {
 }
 
 export async function saveProxyConfig(config: GlobalProxyConfig): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("save_proxy_config", { config });
 }
 
 export async function getSystemProxy(): Promise<SystemProxyResponse> {
-  if (!inTauri) return { upstream: null, noProxy: null };
+  if (!hasBackend) return { upstream: null, noProxy: null };
   return invoke<SystemProxyResponse>("get_system_proxy");
 }
 
@@ -130,7 +129,7 @@ export async function testProxyConnection(
   endpoint?: string,
   config?: GlobalProxyConfig
 ): Promise<ProxyTestResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       success: true,
       endpoint: endpoint || "https://api.openai.com",
@@ -142,7 +141,7 @@ export async function testProxyConnection(
 }
 
 export async function getAllProviderProxyStatuses(): Promise<ProviderProxyStatus[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<ProviderProxyStatus[]>("get_all_provider_proxy_statuses");
 }
 
@@ -150,7 +149,7 @@ export async function recoverProviderHealth(
   providerName: string,
   newStatus?: string
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("recover_provider_health_cmd", {
     providerName,
     newStatus: newStatus ?? null,
@@ -158,7 +157,7 @@ export async function recoverProviderHealth(
 }
 
 export async function listProviderHealth(): Promise<ProviderHealthRow[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<ProviderHealthRow[]>("list_provider_health_cmd");
 }
 
@@ -166,60 +165,56 @@ export async function listProviderHealth(): Promise<ProviderHealthRow[]> {
 export async function onProviderMelted(
   cb: (e: ProviderMeltedEvent) => void,
 ): Promise<() => void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     mockMeltListeners.add(cb);
     return () => {
       mockMeltListeners.delete(cb);
     };
   }
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<ProviderMeltedEvent>("provider-melted", (e) => cb(e.payload));
+  return onHostEvent<ProviderMeltedEvent>("provider-melted", (payload) => cb(payload));
 }
 
 /** F15.e: circuit breaker recovered (`provider-recovered`). */
 export async function onProviderRecovered(
   cb: (e: ProviderRecoveredEvent) => void,
 ): Promise<() => void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     mockRecoverListeners.add(cb);
     return () => {
       mockRecoverListeners.delete(cb);
     };
   }
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<ProviderRecoveredEvent>("provider-recovered", (e) => cb(e.payload));
+  return onHostEvent<ProviderRecoveredEvent>("provider-recovered", (payload) => cb(payload));
 }
 
 export async function getOnlineUsagePermission(): Promise<OnlineUsagePermission> {
-  if (!inTauri) return { allowOnlineUsageQuery: false, generation: 0 };
+  if (!hasBackend) return { allowOnlineUsageQuery: false, generation: 0 };
   return invoke<OnlineUsagePermission>("get_online_usage_permission");
 }
 
 export async function setOnlineUsagePermission(allowed: boolean): Promise<OnlineUsagePermission> {
-  if (!inTauri) throw new Error("Online usage permission requires the native application");
+  if (!hasBackend) throw new Error("Online usage permission requires the Tokage application");
   return invoke<OnlineUsagePermission>("set_online_usage_permission", { allowed });
 }
 
 export async function onOnlineUsagePermissionChanged(handler: (state: OnlineUsagePermission) => void): Promise<() => void> {
-  if (!inTauri) return Promise.resolve(() => {});
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<OnlineUsagePermission>("online-usage-permission-changed", (event) => handler(event.payload));
+  if (!hasBackend) return Promise.resolve(() => {});
+  return onHostEvent<OnlineUsagePermission>("online-usage-permission-changed", (payload) => handler(payload));
 }
 
 /** Explicit quota refresh; native installation-local consent is required. */
 export async function queryProviderQuota(provider: ProviderId, automatic = false): Promise<AccountUsageResult> {
-  if (!inTauri) return { status: "DISABLED", identityKey: null, identityGeneration: null, latestSuccess: null, fromCache: false, attemptedAt: Date.now() / 1000, nextRetryAt: null, error: null };
+  if (!hasBackend) return { status: "DISABLED", identityKey: null, identityGeneration: null, latestSuccess: null, fromCache: false, attemptedAt: Date.now() / 1000, nextRetryAt: null, error: null };
   return invoke<AccountUsageResult>("query_provider_quota", { provider, automatic });
 }
 
 export async function onUsageBindingInvalidated(handler: (revisions: UsageRevisions) => void): Promise<() => void> {
-  if (!inTauri) return () => {};
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<UsageRevisions>("usage-binding-invalidated", (event) => handler(event.payload));
+  if (!hasBackend) return () => {};
+  return onHostEvent<UsageRevisions>("usage-binding-invalidated", (payload) => handler(payload));
 }
 
 export async function getProviderUsageState(provider: ProviderId): Promise<AccountUsageResult | null> {
-  if (!inTauri) return null;
+  if (!hasBackend) return null;
   return invoke<AccountUsageResult>("get_provider_usage_state", { provider });
 }
 
@@ -227,7 +222,7 @@ export async function getProviderUtilizationNow(
   provider: ProviderId,
   equivCostSinceLast: number = 0.0
 ): Promise<ProviderUtilizationProjection> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       provider,
       utilizationPct: 15.0,
@@ -250,7 +245,7 @@ export async function checkPlanBudgetOverrun(
 ): Promise<PlanBudgetCheckResult> {
   const pauseSoft = pauseOnOverrun ?? true;
   const repair = repairCostUsd ?? 0;
-  if (!inTauri) {
+  if (!hasBackend) {
     const is50PctOverrun = estCostUsd > 0 && currentActualCostUsd > estCostUsd * 1.5;
     const isRepairOverrun = estCostUsd > 0 && repair > estCostUsd * 0.3;
     const isRedlineExceeded = (planBudgetUsd ?? 0) > 0 && currentActualCostUsd >= (planBudgetUsd ?? 0);
@@ -284,7 +279,7 @@ export async function checkPlanBudgetOverrun(
 export async function getUsageDashboard(
   range: "today" | "7d" | "30d" = "7d"
 ): Promise<UsageDashboard> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const today = new Date();
     const daysCount = 365;
     const dailyUsageMock: DailyUsagePoint[] = Array.from({ length: daysCount }, (_, i) => {
@@ -505,7 +500,7 @@ export async function settlePlanSavings(
   userOverride?: string
 ): Promise<number | null> {
   if (debugConfig().output === "mock") return null;
-  if (!inTauri) return 1;
+  if (!hasBackend) return 1;
   return invoke<number | null>("settle_plan_savings_cmd", {
     planId,
     userOverride: userOverride ?? null,
@@ -523,7 +518,7 @@ export async function recordSavingsEvent(params: {
 }): Promise<number> {
   const source = params.sessionId ? (await import("../debugProvider")).debugSessionConfig(params.sessionId)?.output ?? debugConfig().output : debugConfig().output;
   if (source !== "off") return 0;
-  if (!inTauri) return 1;
+  if (!hasBackend) return 1;
   return invoke<number>("record_savings_event_cmd", {
     sessionId: params.sessionId ?? null,
     planId: params.planId ?? null,
@@ -540,7 +535,7 @@ export async function getChatLogs(
   afterId?: number,
   limit?: number
 ): Promise<ChatLogRow[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<ChatLogRow[]>("get_chat_logs_cmd", {
     attemptId,
     afterId: afterId ?? null,
@@ -553,7 +548,7 @@ export async function searchChatLogs(
   sessionId?: string,
   limit?: number
 ): Promise<ChatLogRow[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<ChatLogRow[]>("search_chat_logs_cmd", {
     query,
     sessionId: sessionId ?? null,
@@ -562,12 +557,12 @@ export async function searchChatLogs(
 }
 
 export async function cleanupRetentionRecords(): Promise<[number, number]> {
-  if (!inTauri) return [0, 0];
+  if (!hasBackend) return [0, 0];
   return invoke<[number, number]>("cleanup_retention_records_cmd");
 }
 
 export async function exportProjectData(projectId: string): Promise<ProjectExportData> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       project: { id: projectId, name: "Mock Project", localPath: "/mock", position: 0, expanded: true },
       sessions: [],
@@ -579,6 +574,6 @@ export async function exportProjectData(projectId: string): Promise<ProjectExpor
 }
 
 export async function clearProjectRecords(projectId: string): Promise<[number, number]> {
-  if (!inTauri) return [0, 0];
+  if (!hasBackend) return [0, 0];
   return invoke<[number, number]>("clear_project_records_cmd", { projectId });
 }

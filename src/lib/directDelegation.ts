@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc/transport";
 import { create } from "zustand";
 import { useProviders } from "../stores/providers";
 import { useSettings, type SettingsData } from "../stores/settings";

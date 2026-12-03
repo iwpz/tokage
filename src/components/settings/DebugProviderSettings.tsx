@@ -5,7 +5,7 @@ import { useSettings } from "../../stores/settings";
 import { useProviders } from "../../stores/providers";
 import { type DebugOutput, type DebugProviderConfig, type MockScenario } from "../../lib/debugProviderTypes";
 import { NumberInput, Segmented, Select, SettingRow, Button } from "../ui";
-import { inTauri, openPathIn, prepareDebugWorkspace } from "../../lib/ipc";
+import { inTauri, inServer, openPathIn, prepareDebugWorkspace } from "../../lib/ipc";
 import { useProjects } from "../../stores/projects";
 
 export function DebugProviderSettings() {
@@ -47,7 +47,7 @@ export function DebugProviderSettings() {
             <textarea aria-label={t("debugProvider.reply")} className={inputClass} rows={3} value={config.mockReply} onChange={(e) => update({ mockReply: e.target.value })} />
           </SettingRow>
           <SettingRow title={t("debugProvider.directory")} description={t("debugProvider.directoryDesc")}>
-            <Button disabled={!inTauri || !projectPath} onClick={async () => {
+            <Button disabled={!(inTauri || inServer) || !projectPath} onClick={async () => {
               if (!projectPath) return;
               setWorkspaceError(null);
               try { await openPathIn(await prepareDebugWorkspace(projectPath), "FILE_MANAGER"); }

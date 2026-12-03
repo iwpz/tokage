@@ -1,5 +1,5 @@
 import i18n from "../i18n";
-import { inTauri } from "./ipc";
+import { inTauri, inServer } from "./ipc";
 import { demoIdentity } from "./demoIdentity";
 import { useSettings } from "../stores/settings";
 import { useExecution } from "../stores/execution";
@@ -12,7 +12,7 @@ import { planTurn } from "./turn";
 
 /** Durable desktop sessions that must not enter the retired frontend engine for new work. */
 export function usesSharedTransport(sessionId: string): boolean {
-  return inTauri && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock";
+  return (inTauri || inServer) && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock";
 }
 
 /** An unfinished legacy pipeline may still finish delivery; nothing else may start. */

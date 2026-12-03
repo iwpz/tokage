@@ -2,7 +2,7 @@ import {directRecovery,type DirectSnapshot} from "./direct";
 import {projectDirectRecovery} from "./directProjection";
 import {isStreaming,useChat} from "../stores/chat";
 import {sessionCwd,useProjects,type SessionWorktree} from "../stores/projects";
-import {gitInfo,inTauri} from "./ipc";
+import {gitInfo,inTauri, inServer} from "./ipc";
 import {demoIdentity} from "./demoIdentity";
 import i18n from "../i18n";
 
@@ -56,7 +56,7 @@ async function restore(projectId:string,sessionId:string,open:boolean,freezeStar
 }
 
 export async function restoreExistingDirectSessions():Promise<void>{
-  if(!inTauri)return;
+  if(!(inTauri || inServer))return;
   for(const project of useProjects.getState().projects){
     for(const session of project.sessions){
       if(session.archived||demoIdentity(session.id))continue;

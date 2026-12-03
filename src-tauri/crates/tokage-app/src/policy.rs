@@ -7,7 +7,7 @@ use tokage_core::auth::{self, AuthMode, Layers, Outcome, Resolved, Role};
 use tokage_core::command_policy::{Context, Level, PackPolicy, Policy, Rule, RuleSource, Verdict};
 use tokage_storage::Storage;
 
-const BUILTIN: &str = include_str!("../resources/knowledge/builtin.json");
+const BUILTIN: &str = include_str!("../../../resources/knowledge/builtin.json");
 
 fn pack_policy(pack: &serde_json::Value) -> Option<PackPolicy> {
     serde_json::from_value(pack.get("command_policy")?.clone()).ok()

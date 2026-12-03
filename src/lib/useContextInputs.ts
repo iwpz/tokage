@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { inTauri, resolveContextInputs } from "./ipc";
+import { inTauri, inServer, resolveContextInputs } from "./ipc";
 import type { ContextInputRequest, ResolvedContextInputs } from "./contextInputs";
 import { useKnowledge } from "../stores/knowledge";
 
@@ -13,7 +13,7 @@ export function useContextInputs(request: ContextInputRequest | null, enabled: b
   const key = payload + knowledgeKey;
   const [state,setState] = useState<{key:string;inputs:ResolvedContextInputs|null}>({key:"",inputs:null});
   useEffect(()=>{
-    if (!enabled || applyingUpdate || !inTauri || payload==="null") return;
+    if (!enabled || applyingUpdate || !(inTauri || inServer) || payload==="null") return;
     let current = true;
     void resolveContextInputs(JSON.parse(payload)).then(inputs=>{
       if(current) setState({key,inputs});

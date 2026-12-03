@@ -1,6 +1,6 @@
 /** Per-attempt transcripts. They are never replayed as user input in main chat. */
 import { create } from "zustand";
-import { inTauri, storageWrite, type ChatEvent, type ChatLogRow, type StoredMessageRow, type startChatTurn } from "../lib/ipc";
+import { inTauri, inServer, storageWrite, type ChatEvent, type ChatLogRow, type StoredMessageRow, type startChatTurn } from "../lib/ipc";
 import { reduceChatMessage, type ChatMessage } from "./chat";
 
 type Request = Parameters<typeof startChatTurn>[0];
@@ -21,7 +21,7 @@ export function transcriptRows(entry: Transcript): ChatLogRow[] {
 export async function flushTaskTranscript(id: string): Promise<void> {
   clearTimeout(timers.get(id)); timers.delete(id);
   const entry = useTaskTranscripts.getState().entries[id];
-  if (!entry || !inTauri) return;
+  if (!entry || !(inTauri || inServer)) return;
   const messages: StoredMessageRow[] = entry.messages.map((message, seq) => ({
     attemptId: id, sessionId: entry.request.sessionId!, seq, turnIndex: 0,
     provider: entry.request.provider, model: entry.request.model, mode: "direct", message,

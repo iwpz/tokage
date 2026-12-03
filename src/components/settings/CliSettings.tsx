@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Ban, Check, ChevronDown, Copy, Info, Plus, RefreshCw, X } from "lucide-react";
 import {
-  inTauri,
+  inTauri, inServer,
   type Account,
   type Guidance,
   type InstallMethod,
@@ -66,7 +66,7 @@ export function CliSettings() {
       <Card className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-4"><span className="text-[13px] font-medium">{t("settings.cli.onlineUsage.label")}</span>
         <Switch label={t("settings.cli.onlineUsage.label")} checked={consent.allowOnlineUsageQuery}
-          disabled={!inTauri || !consent.ready || consent.busy}
+          disabled={!(inTauri || inServer) || !consent.ready || consent.busy}
           onChange={(allowed) => void consent.update(allowed)} /></div>
         <p className="mt-2 text-xs text-muted">{t("settings.cli.onlineUsage.desc")}</p>
         <p className="mt-2 text-xs text-subtle">{t("settings.cli.onlineUsage.manual")}</p>
@@ -80,7 +80,7 @@ export function CliSettings() {
       </Card>
       {scanError && <p role="alert" className="text-xs text-warning">{t("settings.cli.usage.lifecycle.detectionFailed")}</p>}
       <p className="text-[13px] leading-relaxed text-muted">{t("settings.cli.desc")}</p>
-      {!inTauri && (
+      {!(inTauri || inServer) && (
         <p role="note" className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-fg">
           {t("settings.cli.browserMock")}
         </p>
@@ -208,7 +208,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
           )}
         {p.status === "UNKNOWN_AUTH" && p.id === "ANTIGRAVITY_CLI" && p.authMethod && (
           <Button variant="ghost" className="h-8 shrink-0 px-2 text-xs"
-            disabled={checking || scanning || !inTauri}
+            disabled={checking || scanning || !(inTauri || inServer)}
             onClick={() => void verifyAntigravityKey()}>
             {t(p.authMethod === "Google account (ACP)" ? "settings.cli.verifyAntigravityLogin" : "settings.cli.verifyApiKey")}
           </Button>
@@ -287,7 +287,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
               <dt className="text-subtle">{t("settings.cli.modelVerification.title")}</dt>
               <dd><ReasonixVerification proof={p.modelVerification}
                 models={[...new Set([...p.models.map((m) => m.id), ...(customModels ?? [])])]}
-                busy={verifyingModel} disabled={!inTauri || initializing || scanning || checking}
+                busy={verifyingModel} disabled={!(inTauri || inServer) || initializing || scanning || checking}
                 error={providerError} onVerify={verifyReasonixKey} /></dd>
             </>}
             {p.usageQuery?.backend === "deepseek" && <>

@@ -9,7 +9,6 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Manager};
 use tokage_core::{Bus, EventKind, TurnUsage};
 use tokage_native::{
     chat::turns::TurnRegistry,
@@ -234,7 +233,7 @@ struct LaunchContext {
     proxy: Option<tokage_core::proxy::GlobalProxyConfig>,
 }
 
-async fn launch_context(app: &AppHandle) -> LaunchContext {
+async fn launch_context(app: &impl crate::HostRef) -> LaunchContext {
     let state = app.state::<AppState>();
     let providers = state.providers_or_scan().await;
     let env = state.env().await;
@@ -246,7 +245,7 @@ async fn launch_context(app: &AppHandle) -> LaunchContext {
     }
 }
 
-fn workspace(app: &AppHandle, data: &Path, session: &str) -> Result<Workspace, String> {
+fn workspace(app: &impl crate::HostRef, data: &Path, session: &str) -> Result<Workspace, String> {
     legacy_guard::refuse_shared_run(data, session)?;
     let storage = app.state::<storage::StorageState>();
     let db = storage.get()?;
@@ -390,7 +389,7 @@ fn parse_finding(output: &str) -> Option<Finding> {
     (!finding.conclusion.trim().is_empty()).then_some(finding)
 }
 
-fn turn_view(app: &AppHandle, root: &Path, attempt: &Attempt) -> Result<TurnView, String> {
+fn turn_view(app: &impl crate::HostRef, root: &Path, attempt: &Attempt) -> Result<TurnView, String> {
     let turns = app.state::<TurnRegistry>();
     let record = direct::list(&run_root(root, &attempt.id), Some(&attempt.id))?
         .into_iter()
@@ -445,7 +444,7 @@ fn turn_view(app: &AppHandle, root: &Path, attempt: &Attempt) -> Result<TurnView
     Ok(view)
 }
 
-fn view(app: &AppHandle, root: &Path, batch: Batch) -> Result<BatchView, String> {
+fn view(app: &impl crate::HostRef, root: &Path, batch: Batch) -> Result<BatchView, String> {
     let mut proposal = turn_view(app, root, &batch.proposal)?;
     let tasks = if proposal.status == "completed" {
         match proposal_tasks(
@@ -529,7 +528,7 @@ fn list(root: &Path) -> Result<Vec<Batch>, String> {
     Ok(rows)
 }
 
-fn ensure_idle(app: &AppHandle, root: &Path) -> Result<(), String> {
+fn ensure_idle(app: &impl crate::HostRef, root: &Path) -> Result<(), String> {
     let turns = app.state::<TurnRegistry>();
     for batch in list(root)? {
         for attempt in std::iter::once(&batch.proposal)
@@ -553,7 +552,7 @@ fn ensure_idle(app: &AppHandle, root: &Path) -> Result<(), String> {
 }
 
 fn launch(
-    app: &AppHandle,
+    app: &impl crate::HostRef,
     root: &Path,
     workspace: &Workspace,
     attempt: &Attempt,
@@ -587,11 +586,12 @@ fn launch(
     Ok(())
 }
 
-#[tauri::command]
-pub(crate) async fn list_delegations(
-    app: AppHandle,
-    session_id: String,
-) -> Result<Vec<BatchView>, String> {
+command! {
+    pub(crate) async fn list_delegations(
+        host,
+        session_id: String,
+    ) -> Result<Vec<BatchView>, String> {
+        let app = std::sync::Arc::clone(&host);
     let root = session_root(
         &legacy_data_directory(&app)?.join("direct-delegation-v1"),
         &session_id,
@@ -601,12 +601,15 @@ pub(crate) async fn list_delegations(
         .map(|batch| view(&app, &root, batch))
         .collect()
 }
+}
 
-#[tauri::command]
-pub(crate) async fn propose_delegation(
-    app: AppHandle,
-    input: ProposeInput,
-) -> Result<BatchView, String> {
+
+command! {
+    pub(crate) async fn propose_delegation(
+        host,
+        input: ProposeInput,
+    ) -> Result<BatchView, String> {
+        let app = std::sync::Arc::clone(&host);
     id(&input.batch_id)?;
     if input.prompt.trim().is_empty()
         || input.prompt.len() > INPUT_LIMIT
@@ -676,12 +679,15 @@ pub(crate) async fn propose_delegation(
     }
     view(&app, &root, batch)
 }
+}
 
-#[tauri::command]
-pub(crate) async fn start_delegation(
-    app: AppHandle,
-    input: StartInput,
-) -> Result<BatchView, String> {
+
+command! {
+    pub(crate) async fn start_delegation(
+        host,
+        input: StartInput,
+    ) -> Result<BatchView, String> {
+        let app = std::sync::Arc::clone(&host);
     let data = legacy_data_directory(&app)?;
     let root = session_root(&data.join("direct-delegation-v1"), &input.session_id)?;
     let context = launch_context(&app).await;
@@ -786,14 +792,18 @@ pub(crate) async fn start_delegation(
     save_batch(&path, &batch)?;
     view(&app, &root, batch)
 }
+}
 
-#[tauri::command]
-pub(crate) async fn stop_delegation(
-    app: AppHandle,
-    session_id: String,
-    batch_id: String,
-    index: Option<usize>,
-) -> Result<(), String> {
+
+command! {
+    pub(crate) async fn stop_delegation(
+        host,
+        session_id: String,
+        batch_id: String,
+        #[serde(default)]
+        index: Option<usize>,
+    ) -> Result<(), String> {
+        let app = std::sync::Arc::clone(&host);
     let root = session_root(
         &legacy_data_directory(&app)?.join("direct-delegation-v1"),
         &session_id,
@@ -828,14 +838,18 @@ pub(crate) async fn stop_delegation(
     }
     Ok(())
 }
+}
 
-#[tauri::command]
-pub(crate) async fn reconcile_delegation(
-    app: AppHandle,
-    session_id: String,
-    batch_id: String,
-    index: Option<usize>,
-) -> Result<BatchView, String> {
+
+command! {
+    pub(crate) async fn reconcile_delegation(
+        host,
+        session_id: String,
+        batch_id: String,
+        #[serde(default)]
+        index: Option<usize>,
+    ) -> Result<BatchView, String> {
+        let app = std::sync::Arc::clone(&host);
     let root = session_root(
         &legacy_data_directory(&app)?.join("direct-delegation-v1"),
         &session_id,
@@ -864,6 +878,8 @@ pub(crate) async fn reconcile_delegation(
     }
     view(&app, &root, batch)
 }
+}
+
 
 #[cfg(test)]
 mod tests {

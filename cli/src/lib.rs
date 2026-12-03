@@ -23,6 +23,7 @@ Usage: tokage [--json] [--data-dir PATH] COMMAND
   run cancel | retry | resume | resolve-approval
   run transcript | update-config | submit
   run legacy-show | import-history
+  serve [--bind ADDR] [--token TEXT] [--web DIR] [--root DIR]
   --help | --version
 
 Run commands are documented in docs/cli.md as they become available.

@@ -16,7 +16,7 @@ import {
   ignoreTokageDir,
   onChatEvent,
   onChatEnded,
-  inTauri,
+  inTauri, inServer,
   renderPlanningPrompt,
   resolveApproval as resolveApprovalIpc,
   ensureProjectContext,
@@ -1441,7 +1441,7 @@ export const useChat = create<ChatState>()(
                     .map(([k]) => k as ProviderId)
                 : [],
           });
-          if(mode==="direct"&&inTauri&&executionSource?.output!=="mock"&&!demoIdentity(sessionId))set(s=>({conversations:{...s.conversations,[sessionId]:{...s.conversations[sessionId],directTip:turnId}}}));
+          if(mode==="direct"&&(inTauri || inServer)&&executionSource?.output!=="mock"&&!demoIdentity(sessionId))set(s=>({conversations:{...s.conversations,[sessionId]:{...s.conversations[sessionId],directTip:turnId}}}));
           if(handoff)set(s=>({conversations:{...s.conversations,[sessionId]:{...s.conversations[sessionId],directHandoff:undefined}}}));
           if (compactDraft && turns.has(turnId)) patch(sessionId,assistant.id,m=>({...m,compactAction:m.compactAction?{...m.compactAction,state:"running"}:undefined}));
         } catch (err) {

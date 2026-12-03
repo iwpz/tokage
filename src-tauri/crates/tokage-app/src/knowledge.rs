@@ -283,7 +283,7 @@ mod tests {
     /// The shipped pack must stay valid: the app reads it offline with no fallback.
     #[test]
     fn builtin_pack() {
-        let text = include_str!("../resources/knowledge/builtin.json");
+        let text = include_str!("../../../resources/knowledge/builtin.json");
         let pack: serde_json::Value = serde_json::from_str(text).expect("builtin.json is valid JSON");
         assert_eq!(pack["schema_version"], 1);
         assert_eq!(pack["pack_version"], "builtin-0.0.2");

@@ -6,7 +6,6 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
 use tokage_matching::pricing::{PriceTable, Rates, ReferencePrice};
 use tokio::sync::{Mutex, RwLock};
 
@@ -221,7 +220,7 @@ impl Cache {
     }
 }
 
-async fn update(app: &AppHandle, manual: bool) -> Result<PricingStatus, String> {
+async fn update(app: &impl crate::HostRef, manual: bool) -> Result<PricingStatus, String> {
     let state = app.state::<PricingState>();
     let _guard = state.refresh.lock().await;
     let attempted_at = now();
@@ -251,20 +250,25 @@ async fn update(app: &AppHandle, manual: bool) -> Result<PricingStatus, String> 
     saved.map(|()| status)
 }
 
-#[tauri::command]
-pub async fn get_models_dev_pricing(
-    state: State<'_, PricingState>,
-) -> Result<PricingStatus, String> {
-    Ok(state.cache.read().await.status.clone())
+command! {
+    pub async fn get_models_dev_pricing(host) -> Result<PricingStatus, String> {
+        let state = host.state::<PricingState>();
+    let status = state.cache.read().await.status.clone();
+    Ok(status)
+}
 }
 
-#[tauri::command]
-pub async fn refresh_models_dev_pricing(app: AppHandle) -> Result<PricingStatus, String> {
+
+command! {
+    pub async fn refresh_models_dev_pricing(host) -> Result<PricingStatus, String> {
+        let app = std::sync::Arc::clone(&host);
     update(&app, true).await
 }
+}
 
-pub fn start(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+
+pub fn start(app: std::sync::Arc<crate::Host>) {
+    tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(5)).await;
         let mut checks = tokio::time::interval(Duration::from_secs(3600));
         checks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

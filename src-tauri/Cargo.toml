@@ -16,26 +16,12 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tokage-runtime = { path = "crates/tokage-runtime" }
-tokage-core = { path = "crates/tokage-core" }
+tokage-app = { path = "crates/tokage-app" }
 tokage-native = { path = "crates/tokage-native" }
-tokage-planning = { path = "crates/tokage-planning" }
-tokage-matching = { path = "crates/tokage-matching" }
-tokage-orchestration = { path = "crates/tokage-orchestration" }
-tokage-context = { path = "crates/tokage-context" }
-tokage-storage = { path = "crates/tokage-storage" }
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
-serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
-tracing = { workspace = true }
-which = { workspace = true }
-rusqlite = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-minisign-verify = "0.3.0"
-sha2 = "0.10"
-tempfile = { workspace = true }
 
 [workspace]
 members = ["crates/*"]

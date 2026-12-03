@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, onHostEvent } from "../../lib/ipc/transport";
 import { Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +18,7 @@ export function ModelsDevPricing() {
 
   useEffect(() => {
     let active = true;
-    const subscription = listen<PricingStatus>("models-dev-pricing-updated", ({ payload }) => {
+    const subscription = onHostEvent<PricingStatus>("models-dev-pricing-updated", (payload) => {
       if (active) {
         setStatus(payload);
         setReadFailed(false);

@@ -9,7 +9,7 @@ import {
   generateAdaptationTasks,
   getTaskReports,
   loadPlan,
-  inTauri,
+  inTauri, inServer,
   parsePlanningOutput,
   persistPlan,
   recordPlanApproved,
@@ -273,7 +273,7 @@ export async function confirmReplan(args: {
     try {
       const previous = pipeline.planDefinition ? JSON.parse(pipeline.planDefinition) : null;
       const latest = JSON.parse(planIdentity(next));
-      if ((!previous && inTauri) || (previous && (JSON.stringify(previous.spec) !== JSON.stringify(latest.spec) || previous.notes !== latest.notes))) {
+      if ((!previous && (inTauri || inServer)) || (previous && (JSON.stringify(previous.spec) !== JSON.stringify(latest.spec) || previous.notes !== latest.notes))) {
         for (const t of next.tasks) redefined.add(t.id);
       }
     } catch { for (const t of next.tasks) redefined.add(t.id); }

@@ -8,6 +8,7 @@ const store: Record<GuidanceKind, GuidanceEntry[]> = { memory: [], skill: [] };
 
 vi.mock("../../lib/ipc", () => ({
   inTauri: true,
+  inServer: false,
   guidanceHome: async () => "/Users/dev/.tokage",
   listGuidance: async (_scope: string, _cwd: string | null, kind: GuidanceKind) => store[kind],
   saveGuidance: async (input: { kind: GuidanceKind; id: string | null; title: string; description: string; body: string }) => {

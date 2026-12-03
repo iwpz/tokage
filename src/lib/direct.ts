@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { inTauri, type ChatEventKind, type ChatRequest, type ApprovalRecord } from "./ipc";
+import { invoke } from "./ipc/transport";
+import { inTauri, inServer, type ChatEventKind, type ChatRequest, type ApprovalRecord } from "./ipc";
 import type {ModelRef} from "./models";
 import type {SessionWorktree} from "../stores/projects";
 import type {ChatMessage} from "../stores/chat";
@@ -39,9 +39,9 @@ export interface DirectSnapshot {
   canonicalExpectedCwd?:string|null;
 }
 export const directHistory = (sessionId: string): Promise<DirectRecord[]> =>
-  inTauri ? invoke("direct_history", {sessionId}) : Promise.resolve([]);
+  (inTauri || inServer) ? invoke("direct_history", {sessionId}) : Promise.resolve([]);
 export const directEvents = (turnId: string): Promise<ChatEventKind[]> =>
-  inTauri ? invoke("direct_events", {turnId}) : Promise.resolve([]);
+  (inTauri || inServer) ? invoke("direct_events", {turnId}) : Promise.resolve([]);
 export const directReconcile = (turnId: string): Promise<DirectRecord> => invoke("direct_reconcile", {turnId});
-export const directRecovery = (sessionId:string,projectId?:string,projectPath?:string,expectedCwd?:string):Promise<DirectSnapshot> => inTauri ? invoke("direct_recovery",{sessionId,projectId:projectId??null,projectPath:projectPath??null,expectedCwd:expectedCwd??null}):Promise.resolve({sessionId,active:false,tip:null,turns:[],approvals:[]});
-export const directSessions = (projectId:string,projectPath:string):Promise<DirectRecord[]> => inTauri ? invoke("direct_sessions",{projectId,projectPath}):Promise.resolve([]);
+export const directRecovery = (sessionId:string,projectId?:string,projectPath?:string,expectedCwd?:string):Promise<DirectSnapshot> => (inTauri || inServer) ? invoke("direct_recovery",{sessionId,projectId:projectId??null,projectPath:projectPath??null,expectedCwd:expectedCwd??null}):Promise.resolve({sessionId,active:false,tip:null,turns:[],approvals:[]});
+export const directSessions = (projectId:string,projectPath:string):Promise<DirectRecord[]> => (inTauri || inServer) ? invoke("direct_sessions",{projectId,projectPath}):Promise.resolve([]);

@@ -7,7 +7,7 @@ import {
 } from "../../lib/directDelegation";
 import { demoIdentity } from "../../lib/demoIdentity";
 import { dispatchAsync } from "../../lib/dispatch";
-import { inTauri } from "../../lib/ipc";
+import { inTauri, inServer } from "../../lib/ipc";
 import { Button } from "../ui";
 
 const FIELD = "w-full rounded-md border border-line bg-base px-2 py-1.5 text-sm text-fg";
@@ -17,7 +17,7 @@ export function useDirectDelegationFeed(sessionId: string) {
   const batches = useDelegations(sessionId);
   const running = batches.some(batchIsRunning);
   const [error, setError] = useState<string | null>(null);
-  const supported = inTauri && !demoIdentity(sessionId);
+  const supported = (inTauri || inServer) && !demoIdentity(sessionId);
   useEffect(() => {
     if (!supported) return;
     let alive = true;

@@ -6,7 +6,7 @@ import { debugAttempt, debugConfig, debugTurnConfig } from "../debugProvider";
 import { demoConfig, demoIdentity } from "../demoIdentity";
 import { demoPlan, demoScript } from "../demoScript";
 import { useSettings } from "../../stores/settings";
-import { inTauri, invoke } from "./transport";
+import { hasBackend, invoke } from "./transport";
 import { browserDemoPlans, mockDecideRepairAction } from "./mock";
 import { getProviderUtilizationNow, listProviderHealth } from "./runtime";
 import type { AppendMessageRoute, AttemptRow, AvailableModel, CalibrationStatus, CompactIntent, ContextActionHistoryRow, DeliverySummary, DispatchIneligibleReason, FailureEvidence, GateCommandResult, GateRunRow, LearnedStatRow, PersistPlanResult, PickDispatchInput, PickDispatchOutput, PipelineState, Plan, PlanAllocationResult, PlanDiff, PlanSpec, RecordPlanApprovedResult, RepairDecision, RepairStep, RepoDigest, ScopeValidationResult, TaskAssignment, TaskBriefInput, TaskExecutionReport, TaskItem, TaskOutcomeRow, TaskReport, TaskReportRow, TaskSize, TriageMessageParams, TriageResult, ValidationResult, WindowConfig } from "./types";
@@ -17,7 +17,7 @@ export async function getRepoDigest(
   path: string,
   maxTokens?: number
 ): Promise<RepoDigest> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       projectPath: path,
       generatedAt: new Date().toISOString(),
@@ -52,7 +52,7 @@ export async function renderPlanningPrompt(args: {
   models?: string[];
 }): Promise<string> {
   const models = (args.models ?? []).join("\n") || "(none)";
-  if (!inTauri) {
+  if (!hasBackend) {
     return `You are a technical planner...\nAvailable models:\n${models}\n# Project digest\n${args.repoDigest}\n# Request\n${args.userRequest}\n# Spec`;
   }
   return invoke<string>("render_planning_prompt", {
@@ -67,7 +67,7 @@ export async function renderPlanningPrompt(args: {
 
 /** F16.b: format-repair prompt from PLAN_FORMAT_SPEC. */
 export async function renderPlanRepairPrompt(rawText: string): Promise<string> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return `Convert the following technical plan into Markdown that strictly follows the Tokage format:\n\n${rawText}`;
   }
   return invoke<string>("render_plan_repair_prompt", { rawText });
@@ -78,7 +78,7 @@ export async function parsePlanningOutput(args: {
   defaultTestCommands?: string[];
   defaultDomain?: string;
 }): Promise<Plan> {
-  if (!inTauri) {
+  if (!hasBackend) {
     for (const language of ["en", "zh"] as const) {
       if (args.markdown.includes(demoScript(language).plan.spec.goal)) return demoPlan(language);
     }
@@ -127,7 +127,7 @@ export async function validatePlan(args: {
   allowedCommands?: string[];
   autoSerializeConflicts?: boolean;
 }): Promise<ValidationResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       isValid: true,
       issues: [],
@@ -148,7 +148,7 @@ export async function persistPlan(
   planId: string,
   plan: Plan
 ): Promise<PersistPlanResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     if (demoIdentity(planId)) browserDemoPlans.set(planId, structuredClone(plan));
     return {
       planId,
@@ -168,7 +168,7 @@ export async function persistPlanUserEdited(
   planId: string,
   plan: Plan
 ): Promise<PersistPlanResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     if (demoIdentity(planId)) browserDemoPlans.set(planId, structuredClone(plan));
     return {
       planId,
@@ -187,7 +187,7 @@ export async function resetPlanToDefault(
   cwd: string,
   planId: string
 ): Promise<Plan> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const identity = demoIdentity(planId);
     if (identity) { const plan = demoPlan(identity.language); browserDemoPlans.set(planId, plan); return structuredClone(plan); }
     return {
@@ -209,7 +209,7 @@ export async function computePlanDiff(
   currentPlan: Plan,
   proposedPlan: Plan
 ): Promise<PlanDiff> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       fromVersion: currentPlan.version ?? 1,
       toVersion: (currentPlan.version ?? 1) + 1,
@@ -241,7 +241,7 @@ export async function applyPlanDiff(
   proposedPlan: Plan,
   parentPlanId?: string | null
 ): Promise<Plan> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       ...proposedPlan,
       version: diff.toVersion,
@@ -264,7 +264,7 @@ export async function assembleReplanPrompt(args: {
   domains?: string[];
   replanInputMaxTokens?: number;
 }): Promise<string> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return `INCREMENTAL REPLAN: ${args.changeDescription}`;
   }
   return invoke<string>("assemble_replan_prompt", {
@@ -282,7 +282,7 @@ export async function generateAdaptationTasks(args: {
   changedContractIds: string[];
   taskReports: TaskExecutionReport[];
 }): Promise<TaskItem[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [];
   }
   return invoke<TaskItem[]>("generate_adaptation_tasks", {
@@ -297,7 +297,7 @@ export async function loadPlan(
   planId: string,
   version?: number | null
 ): Promise<Plan> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const identity = demoIdentity(planId);
     if (identity) return structuredClone(browserDemoPlans.get(planId) ?? demoPlan(identity.language));
     return {
@@ -319,7 +319,7 @@ export async function triageRequest(
   prompt: string,
   projectPath?: string
 ): Promise<TriageResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const isPlan = /实现|开发|搭建|重构|架构|implement|build|refactor/i.test(prompt);
     return {
       route: isPlan ? "PLAN" : "DIRECT",
@@ -344,7 +344,7 @@ export async function allocatePlanModels(
   initialProviderUtils?: Record<string, number>,
   availableModels?: AvailableModel[],
 ): Promise<PlanAllocationResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const assignments: TaskAssignment[] = plan.tasks.map((t) => ({
       taskId: t.id,
       provider: "CLAUDE_CODE",
@@ -405,7 +405,7 @@ export async function assignDirectTask(
   initialProviderUtils?: Record<string, number>,
   availableModels?: AvailableModel[],
 ): Promise<TaskAssignment | null> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       taskId: "DIRECT",
       provider: "CLAUDE_CODE",
@@ -435,7 +435,7 @@ export async function calculateDirectCounterfactualCost(args: {
   size?: TaskSize;
   referenceModel?: string;
 }): Promise<number> {
-  if (!inTauri) return 0.25;
+  if (!hasBackend) return 0.25;
   return invoke<number>("calculate_direct_counterfactual_cost", {
     domain: args.domain,
     difficulty: args.difficulty,
@@ -449,7 +449,7 @@ export async function recordTaskOutcome(
   attemptId?: string | null,
 ): Promise<number> {
   if (attemptId?.includes("tokage-demo-") || (debugTurnConfig(attemptId)?.output ?? debugConfig().output) !== "off") return 0;
-  if (!inTauri) {
+  if (!hasBackend) {
     return 1;
   }
   return invoke<number>("record_task_outcome", {
@@ -461,7 +461,7 @@ export async function recordTaskOutcome(
 export async function listLearnedStats(
   modelId: string
 ): Promise<LearnedStatRow[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [];
   }
   return invoke<LearnedStatRow[]>("list_learned_stats", { modelId });
@@ -473,7 +473,7 @@ export async function upsertModelOverride(
   modelId: string,
   patch: unknown,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("upsert_model_override", {
     providerName,
     modelId,
@@ -484,7 +484,7 @@ export async function upsertModelOverride(
 export async function listModelOverrides(): Promise<
   { providerName: string; modelId: string; patchJson: string; updatedAt?: string }[]
 > {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke("list_model_overrides");
 }
 
@@ -492,7 +492,7 @@ export async function deleteModelOverride(
   providerName: string,
   modelId: string,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("delete_model_override", { providerName, modelId });
 }
 
@@ -505,19 +505,19 @@ export async function replaceCustomPacks(
     enabled: boolean;
   }[],
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("replace_custom_packs_cmd", { packs });
 }
 
 export async function listCustomPacks(): Promise<
   { name: string; pack: unknown; position: number; enabled: boolean }[]
 > {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke("list_custom_packs_cmd");
 }
 
 export async function savePipelineState(cwd: string, state: PipelineState, expectedRevision?: number): Promise<void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return;
   }
   return invoke<void>("save_pipeline_state_cmd", { cwd, state, expectedRevision: expectedRevision ?? null });
@@ -526,12 +526,12 @@ export async function savePipelineState(cwd: string, state: PipelineState, expec
 export async function taskRecoveryEvidence(turnId: string, cwd: string, provider?: string, threadId?: string): Promise<{
   runtimeIdle: boolean; launchRecorded: boolean; nativeSessionPresent: boolean | null;
 }> {
-  if (!inTauri) return { runtimeIdle: true, launchRecorded: false, nativeSessionPresent: null };
+  if (!hasBackend) return { runtimeIdle: true, launchRecorded: false, nativeSessionPresent: null };
   return invoke("task_recovery_evidence", { turnId, cwd, provider: provider ?? null, threadId: threadId ?? null });
 }
 
 export async function loadPipelineState(cwd: string, sessionId: string): Promise<PipelineState | null> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return null;
   }
   return invoke<PipelineState | null>("load_pipeline_state_cmd", { cwd, sessionId });
@@ -544,7 +544,7 @@ export async function loadPipelineState(cwd: string, sessionId: string): Promise
 export async function pickDispatchableTasks(
   input: PickDispatchInput,
 ): Promise<PickDispatchOutput> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const maxGlobal = Math.max(1, input.maxGlobalConcurrent || 1);
     const states = { ...input.taskStates };
     const promoted: string[] = [];
@@ -611,7 +611,7 @@ export async function pickDispatchableTasks(
 export async function assembleTaskBrief(
   input: TaskBriefInput
 ): Promise<string> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return `# Tokage Task Brief v1\n\n## Task\n- ID: ${input.task.id}  Domain: ${input.task.domain}\n- Title: ${input.task.title}\n- Goal: ${input.task.goal}\n- Write scope: ${input.task.write_scope.join(", ")}\n`;
   }
   return invoke<string>("assemble_task_brief_cmd", { input });
@@ -628,7 +628,7 @@ export async function parseOrGenerateTaskReport(
   gateResultsSummary: string,
   costUsd?: number | null
 ): Promise<TaskReport> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       taskId: task.id,
       title: task.title,
@@ -661,7 +661,7 @@ export async function parseOrGenerateTaskReport(
 export async function recordTaskReport(
   report: TaskReportRow
 ): Promise<number> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return 1;
   }
   return invoke<number>("record_task_report", { report });
@@ -669,7 +669,7 @@ export async function recordTaskReport(
 
 /** Register injected tasks too; the database validates the plan's session ownership. */
 export async function ensureExecutionTask(sessionId: string, planId: number, task: TaskItem): Promise<number> {
-  if (!inTauri) return 1;
+  if (!hasBackend) return 1;
   return invoke<number>("ensure_execution_task", { sessionId, planId, task });
 }
 
@@ -678,7 +678,7 @@ export async function getTaskReports(
   planRecordId: number,
   taskId: string
 ): Promise<TaskReportRow[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [];
   }
   return invoke<TaskReportRow[]>("get_task_reports", { sessionId, planRecordId, taskId });
@@ -694,7 +694,7 @@ export async function executeGateCommand(
 ): Promise<GateCommandResult> {
   const demoSession = runId?.match(/tokage-demo-(?:success|repair|error|slow)-(?:en|zh)-[a-z0-9-]+/i)?.[0];
   const config = demoConfig(demoSession, useSettings.getState().demoChunkDelayMs) ?? debugConfig();
-  if (!inTauri) {
+  if (!hasBackend) {
     if (config.output === "mock") return (await import("../debugMock")).debugMockGate(command, workdir, runId, config);
     return {
       command,
@@ -716,7 +716,7 @@ export async function executeGateCommand(
 }
 
 export async function cancelGateCommand(runId: string): Promise<boolean> {
-  if (!inTauri) return false;
+  if (!hasBackend) return false;
   return invoke<boolean>("cancel_gate_command_cmd", { runId });
 }
 
@@ -729,8 +729,8 @@ export async function terminalResumeCommand(
   threadId: string | null | undefined,
   cwd: string,
 ): Promise<string | null> {
-  if (!inTauri && threadId?.startsWith("tokage-debug:")) return null;
-  if (!inTauri) {
+  if (!hasBackend && threadId?.startsWith("tokage-debug:")) return null;
+  if (!hasBackend) {
     if (!threadId) return null;
     const argv = fallbackTerminalResumeArgv(provider, threadId);
     if (!argv) return null;
@@ -748,7 +748,7 @@ export async function validateWriteScope(
   declaredScopes: string[],
   changedFiles: string[]
 ): Promise<ScopeValidationResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       passed: true,
       declaredScopes,
@@ -768,7 +768,7 @@ export async function revertOutOfScopeFiles(
   files: string[],
   turnId: string
 ): Promise<string> {
-  if (!inTauri) throw new Error("Rollback requires native content backups");
+  if (!hasBackend) throw new Error("Rollback requires native content backups");
   return invoke<string>("revert_out_of_scope_files_cmd", {
     workdir,
     files,
@@ -786,7 +786,7 @@ export async function decideRepairAction(
   isProviderMelted?: boolean,
 ): Promise<[RepairStep, RepairDecision]> {
   const melted = isProviderMelted ?? false;
-  if (!inTauri) {
+  if (!hasBackend) {
     return mockDecideRepairAction(
       currentStep,
       currentAttemptId,
@@ -814,7 +814,7 @@ export async function reassignTask(
   excludeModels: string[],
   availableModels?: AvailableModel[],
 ): Promise<TaskAssignment> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const task = plan.tasks.find((t) => t.id === taskId);
     if (!task) throw new Error(`task not found: ${taskId}`);
     const candidates = [
@@ -853,7 +853,7 @@ export async function planCostSummary(planId: number): Promise<{
   total: number;
   unknownCostEvents: number;
 }> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return { planning: 0, execution: 0, repair: 0, total: 0, unknownCostEvents: 0 };
   }
   return invoke("plan_cost_summary", { planId });
@@ -865,7 +865,7 @@ export async function generateImplementationFixTask(
   defectDescription: string,
   testFailureEvidence: string
 ): Promise<TaskItem> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       ...implementationTask,
       id: `${implementationTask.id}-fix`,
@@ -882,7 +882,7 @@ export async function generateImplementationFixTask(
 }
 
 export async function recordGateRun(run: GateRunRow): Promise<number> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return 1;
   }
   return invoke<number>("record_gate_run", { run });
@@ -893,7 +893,7 @@ export async function listGateRuns(
   planRecordId: number,
   taskId?: string
 ): Promise<GateRunRow[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [];
   }
   return invoke<GateRunRow[]>("list_gate_runs", {
@@ -911,7 +911,7 @@ export async function generateDeliverySummary(
   createReviewTask: boolean = false,
   planId?: string | null,
 ): Promise<DeliverySummary> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       planId: planId || "plan-mock",
       goal: plan.spec.goal,
@@ -945,7 +945,7 @@ export async function recordPlanApproved(input: {
   assignments: TaskAssignment[];
   estCostUsd: number;
 }): Promise<RecordPlanApprovedResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const taskIds: Record<string, number> = {};
     input.plan.tasks.forEach((t, i) => {
       taskIds[t.id] = i + 1;
@@ -965,19 +965,19 @@ export async function recordPlanApproved(input: {
 export async function deriveSessionTitleFromSpec(
   spec: PlanSpec
 ): Promise<string> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return spec.goal.slice(0, 40) || i18n.t("mock.session.defaultTitle");
   }
   return invoke<string>("derive_session_title_from_spec_cmd", { spec });
 }
 
 export async function upsertAttempt(att: AttemptRow): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("upsert_attempt_cmd", { att: debugAttempt(att) });
 }
 
 export async function listAttempts(sessionId?: string, projectId?: string): Promise<AttemptRow[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<AttemptRow[]>("list_attempts_cmd", {
     sessionId: sessionId ?? null,
     projectId: projectId ?? null,
@@ -991,7 +991,7 @@ export function resolveContextInputs(request: import("../contextInputs").Context
 
 /** R10: reject briefs whose fixed header drifted (docs/05 §8). */
 export async function validateTaskBriefHeader(brief: string): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("validate_task_brief_header_cmd", { brief });
 }
 
@@ -1000,7 +1000,7 @@ export async function validateWindowContinuity(
   initial: WindowConfig,
   current: WindowConfig,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("validate_window_continuity_cmd", { initial, current });
 }
 
@@ -1009,7 +1009,7 @@ export async function validateUserMessageIntegrity(
   rawUserInput: string,
   transmittedMessage: string,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("validate_user_message_integrity_cmd", {
     rawUserInput,
     transmittedMessage,
@@ -1019,7 +1019,7 @@ export async function validateUserMessageIntegrity(
 export async function triageMainSessionMessage(
   params: TriageMessageParams
 ): Promise<AppendMessageRoute> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       type: "DIRECT_DISPATCH",
       fresh: true,
@@ -1036,7 +1036,7 @@ export async function reassignUnstartedTasks(
   meltedProviders: string[],
   availableModels?: AvailableModel[],
 ): Promise<PlanAllocationResult> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return allocatePlanModels(plan);
   }
   return invoke<PlanAllocationResult>("reassign_unstarted_tasks_cmd", {
@@ -1050,37 +1050,37 @@ export async function reassignUnstartedTasks(
 
 /** Normal product send preparation; unavailable in browser mock. */
 export async function prepareCompactTurn(request:import("../contextInputs").ContextInputRequest, expected:CompactIntent,userMessage:string,targetId:string,queuedActionId?:number):Promise<{contextPrefix:string;nativeCommand?:string|null;userMessage:string;requireNewWindow:boolean;readOnly:true;actionId:number}> {
-  if(!inTauri) throw new Error("Context compaction requires the desktop application");
+  if(!hasBackend) throw new Error("Context compaction requires the Tokage application");
   return invoke("prepare_compact_turn_cmd",{request,expected,userMessage,targetId,queuedActionId:queuedActionId ?? null});
 }
 
 export async function failCompactTurn(actionId:number,targetId:string,cancelledBeforeSend:boolean):Promise<void> {
-  if(!inTauri) throw new Error("Context action storage requires the desktop application");
+  if(!hasBackend) throw new Error("Context action storage requires the Tokage application");
   return invoke("fail_compact_turn_cmd",{actionId,targetId,cancelledBeforeSend});
 }
 
 export async function settleContextSavings(actionId:number,targetId:string,costUsd:number|null):Promise<void> {
-  if(!inTauri) throw new Error("Context action storage requires the desktop application");
+  if(!hasBackend) throw new Error("Context action storage requires the Tokage application");
   return invoke("settle_context_savings_cmd",{actionId,targetId,costUsd});
 }
 
 /** Queue/undo are durable, non-inference context operations. */
 export async function queueCompactTurn(request:import("../contextInputs").ContextInputRequest,expected:CompactIntent,automatic:boolean):Promise<number> {
-  if(!inTauri) throw new Error("Context actions require the desktop application");
+  if(!hasBackend) throw new Error("Context actions require the desktop application");
   return invoke("queue_compact_turn_cmd",{request,expected,automatic});
 }
 
 export async function undoQueuedCompact(actionId:number,sessionId:string):Promise<void> {
-  if(!inTauri) throw new Error("Context actions require the desktop application");
+  if(!hasBackend) throw new Error("Context actions require the desktop application");
   return invoke("undo_queued_compact_cmd",{actionId,sessionId});
 }
 
 export async function listContextActionHistory(sessionId:string,sourceTurnIds:string[]):Promise<ContextActionHistoryRow[]> {
-  if(!inTauri)return [];
+  if(!hasBackend)return [];
   return invoke("list_context_action_history_cmd",{sessionId,sourceTurnIds});
 }
 
 export async function contextCalibrationStatus(minimumSamples:number):Promise<CalibrationStatus>{
- if(!inTauri)throw new Error("Desktop runtime calibration is unavailable");
+ if(!hasBackend)throw new Error("Runtime calibration is unavailable");
  return invoke("runtime_calibration_status",{minimumSamples});
 }

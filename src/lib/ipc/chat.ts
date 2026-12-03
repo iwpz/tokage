@@ -5,34 +5,32 @@ import { debugConfig, rememberDebugRoute, rememberDebugTurn } from "../debugProv
 import { registerDemoTurn } from "../demoAudit";
 import { demoConfig } from "../demoIdentity";
 import { useSettings } from "../../stores/settings";
-import { inTauri, invoke, prepareDebugWorkspace } from "./transport";
+import { hasBackend, invoke, onHostEvent, prepareDebugWorkspace } from "./transport";
 import { emitMockChatEnded, mockEndedListeners, mockListeners, mockTimers, mockTurn } from "./mock";
 import { getDebugProviderCatalog } from "./runtime";
 import type { ChatEndedEvent, ChatEvent, ChatEventKind, ChatRequest } from "./types";
 
 export async function onChatEvent(cb: (e: ChatEvent) => void): Promise<() => void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     mockListeners.add(cb);
     return () => {
       mockListeners.delete(cb);
     };
   }
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<ChatEvent>("chat-event", (e) => {
-    if (e.payload.kind === "debugRoute") rememberDebugRoute(e.payload.turnId, e.payload);
-    cb(e.payload);
+  return onHostEvent<ChatEvent>("chat-event", (payload) => {
+    if (payload.kind === "debugRoute") rememberDebugRoute(payload.turnId, payload);
+    cb(payload);
   });
 }
 
 export async function onChatEnded(cb: (e: ChatEndedEvent) => void): Promise<() => void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     mockEndedListeners.add(cb);
     return () => {
       mockEndedListeners.delete(cb);
     };
   }
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<ChatEndedEvent>("chat-ended", (e) => cb(e.payload));
+  return onHostEvent<ChatEndedEvent>("chat-ended", (payload) => cb(payload));
 }
 
 export async function startChatTurn(request: ChatRequest): Promise<void> {
@@ -40,7 +38,7 @@ export async function startChatTurn(request: ChatRequest): Promise<void> {
   registerDemoTurn(request);
   rememberDebugTurn(request, config);
   request = { ...request, debug: config };
-  if (!inTauri) {
+  if (!hasBackend) {
     if (config.output === "luna" || config.output === "deepseek") throw new Error(i18n.t("debugProvider.browserRealUnavailable"));
     const steps = mockTurn(request);
     let i = 0;
@@ -73,7 +71,7 @@ export async function startChatTurn(request: ChatRequest): Promise<void> {
 }
 
 export async function cancelChatTurn(turnId: string): Promise<void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const timer = mockTimers.get(turnId);
     if (timer !== undefined) {
       (typeof window !== "undefined" ? window : globalThis).clearInterval(timer);

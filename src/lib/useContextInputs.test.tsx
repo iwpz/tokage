@@ -6,7 +6,7 @@ import { useContextInputs } from "./useContextInputs";
 import type { ContextInputRequest, ResolvedContextInputs } from "./contextInputs";
 const mocks=vi.hoisted(()=>({invoke:vi.fn()}));
 vi.mock("@tauri-apps/api/core",()=>({invoke:mocks.invoke}));
-vi.mock("./ipc",()=>({inTauri:true,resolveContextInputs:(request:unknown)=>mocks.invoke("resolve_context_inputs_cmd",{request})}));
+vi.mock("./ipc",()=>({inTauri:true,inServer:false,resolveContextInputs:(request:unknown)=>mocks.invoke("resolve_context_inputs_cmd",{request})}));
 vi.mock("../stores/knowledge",()=>({useKnowledge:(select:(s:unknown)=>unknown)=>select({customPacks:[],modelOverrides:{}})}));
 it("rejects a late previous-window response and issues no command while disabled",async()=>{
  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);

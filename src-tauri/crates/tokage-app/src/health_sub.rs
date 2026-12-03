@@ -5,7 +5,6 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Emitter, Manager};
 use tokage_core::{Bus, DomainEvent, ProviderId, TurnErrorKind};
 use tokage_native::chat::quota::format_unix_to_utc_iso;
 use tokage_storage::{self as storage, MeltReason, ProviderHealthRow, Storage};
@@ -156,7 +155,7 @@ async fn apply_turn_succeeded(
     Ok(None)
 }
 
-fn emit_health(app: &AppHandle, hint: HealthEmit) {
+fn emit_health(app: &impl crate::HostRef, hint: HealthEmit) {
     match hint {
         HealthEmit::Melted(p) => {
             let _ = app.emit("provider-melted", &p);
@@ -168,9 +167,9 @@ fn emit_health(app: &AppHandle, hint: HealthEmit) {
 }
 
 /// Lifetime subscriber: TurnFailed / TurnSucceeded → provider_health + frontend events.
-pub fn spawn_health_subscriber(app: AppHandle, bus: &Bus) {
+pub fn spawn_health_subscriber(app: std::sync::Arc<crate::Host>, bus: &Bus) {
     let mut rx = bus.subscribe();
-    tauri::async_runtime::spawn(async move {
+    tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             let state = app.state::<storage::StorageState>();
             let Ok(storage) = state.get() else {
@@ -186,8 +185,8 @@ pub fn spawn_health_subscriber(app: AppHandle, bus: &Bus) {
 }
 
 /// Startup + every 60s: expire melts into HALF_OPEN / recover QUOTA when util < 80%.
-pub fn spawn_recovery_loop(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+pub fn spawn_recovery_loop(app: std::sync::Arc<crate::Host>) {
+    tokio::spawn(async move {
         loop {
             {
                 let state = app.state::<storage::StorageState>();
@@ -202,7 +201,7 @@ pub fn spawn_recovery_loop(app: AppHandle) {
     });
 }
 
-pub async fn run_recovery_tick(app: &AppHandle, storage: &Storage) -> Result<(), String> {
+pub async fn run_recovery_tick(app: &impl crate::HostRef, storage: &Storage) -> Result<(), String> {
     let now = format_unix_to_utc_iso(unix_now());
     let rows = storage.list_provider_health()?;
     for row in rows {
@@ -233,7 +232,7 @@ pub async fn run_recovery_tick(app: &AppHandle, storage: &Storage) -> Result<(),
 }
 
 async fn recover_or_extend_quota(
-    app: &AppHandle,
+    app: &impl crate::HostRef,
     storage: &Storage,
     row: &ProviderHealthRow,
 ) -> Result<(), String> {

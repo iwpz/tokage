@@ -226,8 +226,7 @@ pub fn catalog(pack: &tokage_matching::EffectiveKnowledgePack) -> Vec<serde_json
     }).collect()
 }
 
-pub fn workspace_base(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    use tauri::Manager;
+pub fn workspace_base(app: &impl crate::HostRef) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()

@@ -1,5 +1,5 @@
 /** Tauri IPC boundary. Implementations live under `./ipc/`; existing imports from `./ipc` keep working. */
-export { inTauri, prepareDebugWorkspace } from "./ipc/transport";
+export { hasBackend, inServer, inTauri, onHostEvent, prepareDebugWorkspace } from "./ipc/transport";
 export type * from "./ipc/types";
 export {
   emitMockChatEnded,

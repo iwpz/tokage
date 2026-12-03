@@ -1,7 +1,7 @@
 import i18n from "../i18n";
 import {DEFAULT_CONTEXT_TUNING} from "./contextTuning";
 import { useProjects } from "../stores/projects";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc/transport";
 import { useSettings } from "../stores/settings";
 import { useProviders } from "../stores/providers";
 import { structuredModelCatalog } from "./models";

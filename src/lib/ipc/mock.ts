@@ -3,7 +3,7 @@
 import i18n from "../../i18n";
 import { demoFile, demoFixture, demoPlan, demoReport, demoScript } from "../demoScript";
 import mockPlanMarkdown from "../../../src-tauri/resources/debug/plan.md?raw";
-import { inTauri } from "./transport";
+import { hasBackend } from "./transport";
 import type { ChatEndedEvent, ChatEvent, ChatEventKind, ChatRequest, FailureEvidence, Plan, ProviderDetected, ProviderMeltedEvent, ProviderRecoveredEvent, RepairDecision, RepairStep } from "./types";
 import type { AdapterCap, AdapterInfo, ModelGroup, ModelInfo, ProviderId, ProviderInfo } from "./providerTypes";
 
@@ -300,7 +300,7 @@ export function emitMockChatEnded(event: ChatEndedEvent): void {
 }
 
 export function seedDemoBrowserFiles(cwd: string): void {
-  if (inTauri) return;
+  if (hasBackend) return;
   for (const [path, content] of Object.entries(demoFixture.initialFiles)) MOCK_FILES[`${cwd}/${path}`] = content;
 }
 

@@ -11,7 +11,7 @@
  */
 import { create } from "zustand";
 import {
-  inTauri,
+  inTauri, inServer,
   storageImport,
   storageLoad,
   storageWrite,
@@ -452,7 +452,7 @@ export async function loadFromDb(): Promise<Persisted> {
 
 /** Restores the stores before the first render and starts persisting their changes. */
 export async function hydrate() {
-  if (!inTauri) {
+  if (!(inTauri || inServer)) {
     useStorageStatus.setState({ mode: "legacy", error: null });
     apply(readLegacy(localStorage));
   } else {
@@ -469,7 +469,7 @@ export async function hydrate() {
   }
   last = capture();
   subscribe();
-  if(inTauri){
+  if((inTauri || inServer)){
     const {restoreExistingDirectSessions}=await import("./directRecovery");
     await restoreExistingDirectSessions();
   }

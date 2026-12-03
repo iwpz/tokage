@@ -1,7 +1,7 @@
 import { humanEffortSeconds } from "../../lib/accountingDisplay";
 import { useModelLabel } from "../../lib/useModelLabel";
 import { SlidersHorizontal, Info, ShieldCheck, Play, Square, RotateCcw, RefreshCw, SearchCheck, GitMerge, GitBranch, Download, Save, FilePlus, Terminal } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../../lib/ipc/transport";
 import type { Plan } from "../../lib/ipc";
 import { runtimeRecovery } from "../../lib/runtimeRecovery";
 import { RuntimeRecoveryPanel } from "./RuntimeRecoveryPanel";

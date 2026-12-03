@@ -1,11 +1,11 @@
 /** Git, worktree, filesystem, and shell IPC wrappers. */
 
-import { inTauri, invoke } from "./transport";
+import { hasBackend, inTauri, invoke } from "./transport";
 import { MOCK_FILES } from "./mock";
 import type { BuildInfo, CheckoutIdentity, FileText, GitBranchInfo, GitFileDiff, GitInfo, GitStatusFile, OpenTarget, OrphanWorktreeEntry, SavedPlan, ScopeSnapshot, StagedUpdateInfo, TaskItem, Worktree, WorktreeMergeOutcome } from "./types";
 
 export async function gitInfo(path: string): Promise<GitInfo> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const wt = path.includes("/worktrees/");
     return {
       isRepo: true,
@@ -30,7 +30,7 @@ export async function gitInfo(path: string): Promise<GitInfo> {
 }
 
 export async function gitListBranches(path: string): Promise<GitBranchInfo[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [
       { name: "main", current: true },
       { name: "feature/demo", current: false },
@@ -41,18 +41,18 @@ export async function gitListBranches(path: string): Promise<GitBranchInfo[]> {
 
 /** Throws `"DIRTY"` when the working tree has uncommitted changes. */
 export async function gitCheckoutBranch(path: string, branch: string): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("git_checkout_branch", { path, branch });
 }
 
 /** Throws `"DIRTY"` when the working tree has uncommitted changes. */
 export async function gitCreateBranch(path: string, branch: string): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("git_create_branch", { path, branch });
 }
 
 export async function gitStatusFiles(path: string): Promise<GitStatusFile[]> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return [
       { path: "src/App.tsx", change: "modified", insertions: 12, deletions: 3 },
       { path: "README.md", change: "modified", insertions: 8, deletions: 2 },
@@ -63,7 +63,7 @@ export async function gitStatusFiles(path: string): Promise<GitStatusFile[]> {
 }
 
 export async function gitFileDiff(path: string, file: string): Promise<GitFileDiff> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       path: file,
       change: "modified",
@@ -81,7 +81,7 @@ export async function createSessionWorktree(
   name: string,
   baseRef?: string | null,
 ): Promise<Worktree> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const root = `~/Library/Application Support/dev.tokage.app/worktrees/mock/${name}`;
     return { root, cwd: root, branch: `tokage/${name}` };
   }
@@ -102,7 +102,7 @@ export async function removeSessionWorktree(
   force: boolean,
   keepBranch = false,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("remove_session_worktree", { root, branch, force, keepBranch });
 }
 
@@ -113,7 +113,7 @@ export async function commitTaskWorktree(
   expectedScope: ScopeSnapshot,
   coAuthor = false,
 ): Promise<boolean> {
-  if (!inTauri) return false;
+  if (!hasBackend) return false;
   return invoke<boolean>("commit_task_worktree", { root, message, expectedScope, coAuthor });
 }
 
@@ -126,7 +126,7 @@ export async function mergeTaskWorktree(
   expectedCommit: string,
   coAuthor = false,
 ): Promise<WorktreeMergeOutcome> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return { success: { mergedBranch: integrationBranch } };
   }
   return invoke<WorktreeMergeOutcome>("merge_task_worktree_cmd", {
@@ -149,7 +149,7 @@ export async function prepareIntegrationWorktree(
   expectedCommit: string,
   expectedConflicts: string[],
 ): Promise<Worktree> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const root = `~/Library/Application Support/dev.tokage.app/worktrees/mock/${name}`;
     return { root, cwd: root, branch: `tokage/${name}` };
   }
@@ -172,33 +172,33 @@ export async function removeTaskWorktree(
   force = false,
   expectedCommit?: string,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("remove_task_worktree", { root, branch, keepBranch, force, expectedCommit: expectedCommit ?? null });
 }
 
 export async function gitRevParse(path: string, rev?: string | null): Promise<string> {
-  if (!inTauri) return "mock-sha";
+  if (!hasBackend) return "mock-sha";
   return invoke<string>("git_rev_parse", { path, rev: rev ?? null });
 }
 
 export async function gitCheckoutIdentity(path: string): Promise<CheckoutIdentity> {
-  if (!inTauri) return { head: await gitRevParse(path, "HEAD"), reference: "refs/heads/main" };
+  if (!hasBackend) return { head: await gitRevParse(path, "HEAD"), reference: "refs/heads/main" };
   return invoke<CheckoutIdentity>("git_checkout_identity", { path });
 }
 
 export async function gitScopeSnapshot(workdir: string): Promise<ScopeSnapshot> {
-  if (!inTauri) return { root: workdir, workdir, prefix: "", clean: true, head: "mock-sha", files: {} };
+  if (!hasBackend) return { root: workdir, workdir, prefix: "", clean: true, head: "mock-sha", files: {} };
   return invoke<ScopeSnapshot>("git_scope_snapshot", { workdir });
 }
 
 /** Content backup must complete before launching any pipeline CLI. */
 export async function gitCaptureRollback(workdir: string, turnId: string, expected: ScopeSnapshot): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   await invoke("git_capture_rollback", { workdir, turnId, expected });
 }
 
 export async function gitRollbackChanges(workdir: string, turnId: string): Promise<string[]> {
-  if (!inTauri) throw new Error("Rollback requires native content backups");
+  if (!hasBackend) throw new Error("Rollback requires native content backups");
   return invoke<string[]>("git_rollback_changes", { workdir, turnId });
 }
 
@@ -210,7 +210,7 @@ export async function mergeIntegrationToCheckout(
   target?: CheckoutIdentity | null,
   coAuthor = false,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("merge_integration_to_checkout", {
     projectPath,
     branch,
@@ -222,12 +222,12 @@ export async function mergeIntegrationToCheckout(
 
 /** F11.f: write `git diff fromRef..toRef` to outPath. */
 export async function gitContainsCommit(path: string, branch: string, source: string): Promise<boolean> {
-  if (!inTauri) return true;
+  if (!hasBackend) return true;
   return invoke("git_contains_commit", { path, branch, source });
 }
 
 export async function reconcileIntegrationDelivery(path: string, source: string, target: { head: string; reference: string }): Promise<boolean> {
-  if (!inTauri) return false;
+  if (!hasBackend) return false;
   return invoke("reconcile_integration_delivery", { path, source, target });
 }
 
@@ -238,7 +238,7 @@ export async function exportIntegrationPatch(
   outPath: string,
   allowIdentical = false,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("export_integration_patch", {
     projectPath,
     fromRef,
@@ -250,19 +250,19 @@ export async function exportIntegrationPatch(
 
 /** F11.g: `git worktree prune`. */
 export async function pruneProjectWorktrees(projectPath: string): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("prune_project_worktrees", { projectPath });
 }
 
 /** F11.g: scan `{app_data}/worktrees/` for leftover checkouts. */
 export async function listOrphanWorktrees(): Promise<OrphanWorktreeEntry[]> {
-  if (!inTauri) return [];
+  if (!hasBackend) return [];
   return invoke<OrphanWorktreeEntry[]>("list_orphan_worktrees");
 }
 
 /** F11.g: prune stale worktree registrations at app start. */
 export async function reconcileWorktreesOnStartup(): Promise<number> {
-  if (!inTauri) return 0;
+  if (!hasBackend) return 0;
   return invoke<number>("reconcile_worktrees_on_startup");
 }
 
@@ -271,7 +271,7 @@ export async function removeOrphanWorktree(
   root: string,
   branch?: string | null,
 ): Promise<void> {
-  if (!inTauri) return;
+  if (!hasBackend) return;
   return invoke<void>("remove_orphan_worktree", {
     root,
     branch: branch ?? null,
@@ -280,7 +280,7 @@ export async function removeOrphanWorktree(
 
 /** Reads a text file inside `root` for the preview pane. */
 export async function readProjectFile(root: string, path: string): Promise<FileText> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const text = MOCK_FILES[path] ?? MOCK_FILES[`${root}/${path}`] ?? MOCK_FILES[path.split("/").pop() ?? ""] ?? null;
     if (text === null) throw new Error(`File not found: ${path}`);
     return { text, binary: false, size: text.length };
@@ -291,7 +291,7 @@ export async function readProjectFile(root: string, path: string): Promise<FileT
 export const REPO_URL = "https://github.com/iwpz/tokage";
 
 export async function getBuildInfo(): Promise<BuildInfo> {
-  if (!inTauri) {
+  if (!hasBackend) {
     return {
       version: __APP_VERSION__,
       commit: null,
@@ -319,7 +319,7 @@ export async function openExternalUrl(url: string): Promise<void> {
 
 /** Downloads a knowledge pack from a custom URL (https, or http on localhost) as raw text. */
 export async function fetchKnowledgePack(url: string): Promise<string> {
-  if (!inTauri) {
+  if (!hasBackend) {
     const res = await fetch(url.trim());
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.text();
@@ -332,7 +332,7 @@ export async function checkKnowledgePackUpdate(
   currentPackVersion: string,
   metadataUrl?: string
 ): Promise<StagedUpdateInfo | null> {
-  if (!inTauri) return null;
+  if (!hasBackend) return null;
   return invoke<StagedUpdateInfo | null>("check_knowledge_pack_update", {
     currentPackVersion,
     metadataUrl,
@@ -341,23 +341,23 @@ export async function checkKnowledgePackUpdate(
 
 /** Returns info on staged pending knowledge pack if pending.json exists (P8.m4a). */
 export async function getPendingKnowledgeUpdate(): Promise<StagedUpdateInfo | null> {
-  if (!inTauri) return null;
+  if (!hasBackend) return null;
   return invoke<StagedUpdateInfo | null>("get_pending_knowledge_update");
 }
 
 /** Atomically applies the staged pending knowledge pack into SQLite (P8.m4a). */
 export async function applyKnowledgePackUpdate(): Promise<any> {
-  if (!inTauri) return null;
+  if (!hasBackend) return null;
   return invoke<any>("apply_knowledge_pack_update");
 }
 
 export async function listOpenTargets(): Promise<OpenTarget[]> {
-  if (!inTauri) return ["FILE_MANAGER", "VS_CODE", "TERMINAL"];
+  if (!hasBackend) return ["FILE_MANAGER", "VS_CODE", "TERMINAL"];
   return invoke<OpenTarget[]>("list_open_targets");
 }
 
 export async function openPathIn(path: string, target: OpenTarget): Promise<void> {
-  if (!inTauri) {
+  if (!hasBackend) {
     console.info(`[mock] open ${path} in ${target}`);
     return;
   }
@@ -381,35 +381,35 @@ export async function pickProjectDirectory(): Promise<string | null> {
 }
 
 export async function saveSessionPlan(cwd: string, sessionId: string, title: string, text: string): Promise<SavedPlan | null> {
-  if (!inTauri) return null;
+  if (!hasBackend) return null;
   return invoke<SavedPlan>("save_session_plan", { cwd, sessionId, title, text });
 }
 
 /** Ensures `.tokage/context.md` (and main-checkout guidance links) without writing a plan file. */
 export async function ensureProjectContext(cwd: string): Promise<void> {
-  if (inTauri) await invoke("ensure_project_context", { cwd });
+  if (hasBackend) await invoke("ensure_project_context", { cwd });
 }
 
 /** Structured plan path when present, else legacy `.tokage/plans/<id>.md`, else null. */
 export async function resolveSessionPlanFile(cwd: string, sessionId: string): Promise<string | null> {
-  return inTauri ? invoke<string | null>("resolve_session_plan_file", { cwd, sessionId }) : null;
+  return hasBackend ? invoke<string | null>("resolve_session_plan_file", { cwd, sessionId }) : null;
 }
 
 export async function tokageDirExists(cwd: string): Promise<boolean> {
-  return inTauri ? invoke<boolean>("tokage_dir_exists", { cwd }) : true;
+  return hasBackend ? invoke<boolean>("tokage_dir_exists", { cwd }) : true;
 }
 
 /** Whether `path` is an existing directory (always true outside Tauri). */
 export async function pathIsDir(path: string): Promise<boolean> {
-  return inTauri ? invoke<boolean>("path_is_dir", { path }) : true;
+  return hasBackend ? invoke<boolean>("path_is_dir", { path }) : true;
 }
 
 export async function ignoreTokageDir(path: string): Promise<void> {
-  if (inTauri) await invoke("ignore_tokage_dir", { path });
+  if (hasBackend) await invoke("ignore_tokage_dir", { path });
 }
 
 export async function removeTokageDir(path: string): Promise<void> {
-  if (inTauri) await invoke("remove_tokage_dir", { path });
+  if (hasBackend) await invoke("remove_tokage_dir", { path });
 }
 
 /** Yes / no question in a native dialog. */

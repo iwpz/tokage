@@ -1,5 +1,5 @@
 /** Versioned runtime transport. No retries, scheduling or local acceptance decisions. */
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./ipc/transport";
 import type { ChatEventKind, ModelParams, Plan } from "./ipc";
 export interface RuntimeModel {provider:string;requestedModel:string;providerPath:string|null;capabilities:string[];userLocked:boolean;modelParams?:ModelParams|null}
 export interface RuntimeConfig {

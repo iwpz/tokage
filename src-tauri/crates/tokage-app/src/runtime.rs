@@ -1,6 +1,5 @@
-//! Tauri is a transport; the runtime map belongs to the application, never a WebView listener.
+//! The runtime map belongs to the application, never a WebView listener.
 use std::{collections::HashMap, path::PathBuf};
-use tauri::{AppHandle, Manager, State};
 use tokage_runtime::{
     host::{self, NativeRuntime},
     repository::Reader,
@@ -11,20 +10,21 @@ use tokage_runtime::{
 pub struct RuntimeState {
     owners: tokio::sync::Mutex<HashMap<String, NativeRuntime>>,
 }
-fn directory(app: &AppHandle) -> Result<PathBuf, String> {
+fn directory(app: &impl crate::HostRef) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("runtime-v1"))
 }
-#[tauri::command]
-pub async fn runtime_submit(
-    app: AppHandle,
-    state: State<'_, RuntimeState>,
-    native: State<'_, crate::AppState>,
-    request: Request,
-) -> Result<Receipt, String> {
+command! {
+    pub async fn runtime_submit(
+        host,
+        request: Request,
+    ) -> Result<Receipt, String> {
+        let app = std::sync::Arc::clone(&host);
+        let state = host.state::<RuntimeState>();
+        let native = host.state::<crate::AppState>();
     let dir = directory(&app)?;
     // Admission occurs under the same OS lease as legacy writes, before retaining an owner.
     let runtime = {
@@ -53,8 +53,14 @@ pub async fn runtime_submit(
     };
     runtime.submit(&request).await.map_err(|e| e.to_string())
 }
-#[tauri::command]
-pub async fn runtime_snapshot(app: AppHandle, run_id: String) -> Result<Option<Snapshot>, String> {
+}
+
+command! {
+    pub async fn runtime_snapshot(
+        host,
+        run_id: String,
+    ) -> Result<Option<Snapshot>, String> {
+        let app = std::sync::Arc::clone(&host);
     let dir = directory(&app)?;
     if !dir.join("tokage.db").exists() {
         return Ok(None);
@@ -63,11 +69,15 @@ pub async fn runtime_snapshot(app: AppHandle, run_id: String) -> Result<Option<S
         .and_then(|mut r| r.snapshot(&run_id))
         .map_err(|e| e.to_string())
 }
-#[tauri::command]
-pub async fn runtime_list(
-    app: AppHandle,
-    workspace: Option<String>,
-) -> Result<Vec<Snapshot>, String> {
+}
+
+command! {
+    pub async fn runtime_list(
+        host,
+        #[serde(default)]
+        workspace: Option<String>,
+    ) -> Result<Vec<Snapshot>, String> {
+        let app = std::sync::Arc::clone(&host);
     let dir = directory(&app)?;
     if !dir.join("tokage.db").exists() {
         return Ok(vec![]);
@@ -89,29 +99,37 @@ pub async fn runtime_list(
     }
     Ok(rows)
 }
-#[tauri::command]
-pub async fn runtime_events(
-    app: AppHandle,
-    run_id: String,
-    after: u64,
-    limit: u32,
-) -> Result<Vec<Event>, String> {
+}
+
+command! {
+    pub async fn runtime_events(
+        host,
+        run_id: String,
+        after: u64,
+        limit: u32,
+    ) -> Result<Vec<Event>, String> {
+        let app = std::sync::Arc::clone(&host);
     Reader::open(&directory(&app)?)
         .and_then(|mut r| r.events(&run_id, after, limit))
         .map_err(|e| e.to_string())
 }
-#[tauri::command]
-pub async fn runtime_transcript(
-    app: AppHandle,
-    run_id: String,
-    turn_id: String,
-    after: u64,
-    limit: u32,
-) -> Result<Vec<TranscriptEvent>, String> {
+}
+
+command! {
+    pub async fn runtime_transcript(
+        host,
+        run_id: String,
+        turn_id: String,
+        after: u64,
+        limit: u32,
+    ) -> Result<Vec<TranscriptEvent>, String> {
+        let app = std::sync::Arc::clone(&host);
     Reader::open(&directory(&app)?)
         .and_then(|mut r| r.transcript(&run_id, &turn_id, after, limit))
         .map_err(|e| e.to_string())
 }
+}
+
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -132,14 +150,15 @@ pub struct DraftOptions {
     co_author: bool,
     gate_env_allow: Vec<String>,
 }
-/// Snapshot normal desktop settings and knowledge inputs. This is a query, never consent.
-#[tauri::command]
-pub async fn runtime_config(
-    app: AppHandle,
-    native: State<'_, crate::AppState>,
-    db: State<'_, tokage_storage::StorageState>,
-    options: DraftOptions,
-) -> Result<tokage_runtime::EffectiveRunConfig, String> {
+command! {
+    /// Snapshot normal desktop settings and knowledge inputs. This is a query, never consent.
+    pub async fn runtime_config(
+        host,
+        options: DraftOptions,
+    ) -> Result<tokage_runtime::EffectiveRunConfig, String> {
+        let app = std::sync::Arc::clone(&host);
+        let native = host.state::<crate::AppState>();
+        let db = host.state::<tokage_storage::StorageState>();
     use tokage_runtime::{
         digest,
         planning::{LearnedObservation, PlanningPolicy},
@@ -256,9 +275,11 @@ pub async fn runtime_config(
     config.validate().map_err(|e| e.to_string())?;
     Ok(config)
 }
+}
 
-pub fn monitor(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+
+pub fn monitor(app: std::sync::Arc<crate::Host>) {
+    tokio::spawn(async move {
         loop {
             let dir = match directory(&app) {
                 Ok(d) => d,
@@ -279,27 +300,32 @@ pub fn monitor(app: AppHandle) {
         }
     });
 }
-#[tauri::command]
-pub async fn runtime_worker_error(
-    state: State<'_, RuntimeState>,
-    run_id: String,
-) -> Result<Option<String>, String> {
-    Ok(state
+command! {
+    pub async fn runtime_worker_error(
+        host,
+        run_id: String,
+    ) -> Result<Option<String>, String> {
+        let state = host.state::<RuntimeState>();
+    let error = state
         .owners
         .lock()
         .await
         .get(&run_id)
         .and_then(|r| r.worker_error())
-        .map(|e| e.to_string()))
+        .map(|e| e.to_string());
+    Ok(error)
 }
-#[tauri::command]
-pub async fn runtime_inspect_task(
-    app: AppHandle,
-    state: State<'_, RuntimeState>,
-    native: State<'_, crate::AppState>,
-    run_id: String,
-    task_id: String,
-) -> Result<tokage_runtime::manual::Inspection, String> {
+}
+
+command! {
+    pub async fn runtime_inspect_task(
+        host,
+        run_id: String,
+        task_id: String,
+    ) -> Result<tokage_runtime::manual::Inspection, String> {
+        let app = std::sync::Arc::clone(&host);
+        let state = host.state::<RuntimeState>();
+        let native = host.state::<crate::AppState>();
     let dir = directory(&app)?;
     if !dir.join("tokage.db").exists()
         || Reader::open(&dir)
@@ -325,39 +351,59 @@ pub async fn runtime_inspect_task(
         .await
         .map_err(|e| e.to_string())
 }
-#[tauri::command]
-pub fn runtime_render_plan(plan: tokage_core::planning::Plan) -> String {
-    tokage_planning::storage::render_full_plan_markdown(&plan)
 }
 
-#[tauri::command]
-pub async fn runtime_task_context(
-    app: AppHandle,
-    run_id: String,
-    task_id: String,
-    source_turn: String,
-) -> Result<tokage_context::inputs::ResolvedInputs, String> {
+command! {
+    pub fn runtime_render_plan(
+        host,
+        plan: tokage_core::planning::Plan,
+    ) -> String {
+    tokage_planning::storage::render_full_plan_markdown(&plan)
+}
+}
+
+
+command! {
+    pub async fn runtime_task_context(
+        host,
+        run_id: String,
+        task_id: String,
+        source_turn: String,
+    ) -> Result<tokage_context::inputs::ResolvedInputs, String> {
+        let app = std::sync::Arc::clone(&host);
     let s = runtime_snapshot(app, run_id)
         .await?
         .ok_or("Run not found")?;
     tokage_runtime::task_context::preview(&s, &task_id, &source_turn).map_err(|e| e.to_string())
 }
+}
 
-#[tauri::command]
-pub async fn runtime_route_task_message(
-    app: AppHandle,
-    run_id: String,
-    message: String,
-    explicit_task_id: Option<String>,
-) -> Result<tokage_runtime::task_message::Preview, String> {
+
+command! {
+    pub async fn runtime_route_task_message(
+        host,
+        run_id: String,
+        message: String,
+        #[serde(default)]
+        explicit_task_id: Option<String>,
+    ) -> Result<tokage_runtime::task_message::Preview, String> {
+        let app = std::sync::Arc::clone(&host);
     let s = runtime_snapshot(app, run_id)
         .await?
         .ok_or("Run not found")?;
     tokage_runtime::task_message::preview(&s, &message, explicit_task_id.as_deref())
         .map_err(|e| e.to_string())
 }
+}
 
-#[tauri::command]
-pub fn runtime_calibration_status(app:AppHandle,minimum_samples:u32)->Result<tokage_runtime::calibration::Status,String>{
+
+command! {
+    pub fn runtime_calibration_status(
+        host,
+        minimum_samples: u32,
+    ) ->Result<tokage_runtime::calibration::Status,String> {
+        let app = std::sync::Arc::clone(&host);
  tokage_runtime::calibration::read(&directory(&app)?,minimum_samples).map_err(|e|e.to_string())
 }
+}
+

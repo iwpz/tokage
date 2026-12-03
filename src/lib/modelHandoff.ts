@@ -1,5 +1,5 @@
 import i18n from "../i18n";
-import { inTauri, loadPlan, type Plan, type PlanContract } from "./ipc";
+import { inTauri, inServer, loadPlan, type Plan, type PlanContract } from "./ipc";
 import type { ModelRef } from "./models";
 import type { ChatMessage, Conversation, FileChange, ToolPart } from "../stores/chat";
 import { useExecution } from "../stores/execution";
@@ -201,7 +201,7 @@ export async function collectSessionHandoffSnapshot(args: {
   const followUpRequests = userMessages.slice(1).slice(-8).map((u) => clip(u, 600));
 
   let loadedPlan: Plan | null = null;
-  if (cwd && inTauri) {
+  if (cwd && (inTauri || inServer)) {
     try {
       loadedPlan = await loadPlan(cwd, sessionId);
     } catch {

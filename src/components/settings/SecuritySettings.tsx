@@ -5,7 +5,7 @@ import { cn } from "../../lib/cn";
 import {
   authorizeCommand,
   getCommandPolicy,
-  inTauri,
+  inTauri, inServer,
   listApprovals,
   updateCommandRules,
   type ApprovalRecord,
@@ -270,9 +270,9 @@ function Preview() {
       <Card>
         <form onSubmit={run} className="space-y-2 px-4 py-3.5">
           <p className="text-xs leading-relaxed text-muted">{t("settings.security.preview.desc")}</p>
-          {!inTauri || projects.length === 0 ? (
+          {!(inTauri || inServer) || projects.length === 0 ? (
             <p className="text-xs text-subtle">
-              {t(inTauri ? "settings.security.preview.noProject" : "settings.security.preview.desktopOnly")}
+              {t((inTauri || inServer) ? "settings.security.preview.noProject" : "settings.security.preview.desktopOnly")}
             </p>
           ) : (
             <>
@@ -439,7 +439,7 @@ function RuleSettings() {
               placeholder="npm run lint"
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
-              disabled={!inTauri}
+              disabled={!(inTauri || inServer)}
               className="h-8 min-w-40 flex-1 rounded-md border border-border bg-elevated px-2 font-mono text-xs text-fg placeholder:text-subtle"
             />
             <Select<CommandLevel>
@@ -457,7 +457,7 @@ function RuleSettings() {
                 ...projects.map((p) => ({ value: p.id, label: p.name })),
               ]}
             />
-            <Button type="submit" disabled={!inTauri || !pattern.trim()}>
+            <Button type="submit" disabled={!(inTauri || inServer) || !pattern.trim()}>
               <Plus aria-hidden className="size-3.5" />
               {t("settings.security.rules.add")}
             </Button>

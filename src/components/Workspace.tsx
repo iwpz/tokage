@@ -30,7 +30,7 @@ import { useEffect, useMemo, useState, useRef, type SetStateAction } from "react
 import { useTranslation } from "react-i18next";
 import { ArrowUp, ChevronDown, ListPlus, Folder, FolderPlus, GitFork, MessagesSquare, Network, Square, Workflow, ScrollText } from "lucide-react";
 import { cn } from "../lib/cn";
-import { inTauri, createSessionWorktree, pickProjectDirectory, deriveSessionTitleFromSpec, type TurnMode } from "../lib/ipc";
+import { inTauri, inServer, createSessionWorktree, pickProjectDirectory, deriveSessionTitleFromSpec, type TurnMode } from "../lib/ipc";
 import { directBlocked, optionSummary, recommend, refKey, sameRef, selectableGroups, type ModelRef } from "../lib/models";
 import { dispatchAsync } from "../lib/dispatch";
 import { planTurn } from "../lib/turn";
@@ -141,7 +141,7 @@ function ProjectWorkspace() {
   const [runtimeLookup,setRuntimeLookup]=useState<{sessionId:string|null;status:"loading"|"ready"|"error";error?:string}>({sessionId:null,status:"ready"});
   const [lookupRetry,setLookupRetry]=useState(0);
   useEffect(()=>{
-    if(!activeSessionId||isDemo||!inTauri)return;
+    if(!activeSessionId||isDemo||!(inTauri || inServer))return;
     let current=true;setRuntimeLookup({sessionId:activeSessionId,status:"loading"});
     void runtimeSnapshot(activeSessionId).then(async snapshot=>{if(snapshot)await useRuntime.getState().refresh(activeSessionId);if(current)setRuntimeLookup({sessionId:activeSessionId,status:"ready"});}).catch(e=>{if(current)setRuntimeLookup({sessionId:activeSessionId,status:"error",error:String(e)});});
     return()=>{current=false;};
@@ -191,7 +191,7 @@ function ProjectWorkspace() {
         {debugOutput === "mock" ? t("debugProvider.mockBanner") : t("debugProvider.realBanner")}
       </div>}
       {isDemo && activeSessionId && <DemoChecks sessionId={activeSessionId} />}
-      {inTauri&&!isDemo&&activeProjectId&&<DirectRecoveryMenu key={activeProjectId} projectId={activeProjectId} projectPath={useProjects.getState().projects.find(p=>p.id===activeProjectId)?.path??""}/>}
+      {(inTauri || inServer)&&!isDemo&&activeProjectId&&<DirectRecoveryMenu key={activeProjectId} projectId={activeProjectId} projectPath={useProjects.getState().projects.find(p=>p.id===activeProjectId)?.path??""}/>}
 
           {sharedRunError&&<p role="alert" className="p-3 text-warning">{sharedRunError}</p>}
           <Modal open={sharedRuns!==null} onClose={()=>setSharedRuns(null)} title={t("runtime.openRuns")}>
@@ -223,15 +223,15 @@ function ProjectWorkspace() {
                 </button>
               );
             })}
-            {inTauri&&!isDemo&&<Button variant="ghost" className="ml-auto" size="sm" title={t("runtime.openRuns")} aria-label={t("runtime.openRuns")} onClick={()=>{const project=useProjects.getState().projects.find(p=>p.id===activeProjectId);if(project)void runtimeList(project.path).then(rows=>{setSharedRunError("");setSharedRuns(rows);}).catch(e=>setSharedRunError(String(e)));}}><ScrollText className="size-3.5" /></Button>}
+            {(inTauri || inServer)&&!isDemo&&<Button variant="ghost" className="ml-auto" size="sm" title={t("runtime.openRuns")} aria-label={t("runtime.openRuns")} onClick={()=>{const project=useProjects.getState().projects.find(p=>p.id===activeProjectId);if(project)void runtimeList(project.path).then(rows=>{setSharedRunError("");setSharedRuns(rows);}).catch(e=>setSharedRunError(String(e)));}}><ScrollText className="size-3.5" /></Button>}
           </div>
-          {inTauri && !runtimeRun && !isDemo && activeSessionId && <CompactNextTurn key={activeSessionId} sessionId={activeSessionId} inputs={debugOutput==="off" && contextMode!=="off"?contextInputs:null}/>}
-          {inTauri && !runtimeRun && !isDemo && <DirectHistory key={`direct-${activeSessionId}`} sessionId={activeSessionId}/>}
-          {inTauri&&!isDemo&&(runtimeLookup.sessionId!==activeSessionId||runtimeLookup.status==="loading")?<p className="p-5 text-muted">{t("runtime.loading")}</p>:inTauri&&!isDemo&&runtimeLookup.status==="error"?<div className="p-5"><p role="alert">{runtimeLookup.error}</p><Button onClick={()=>setLookupRetry(value=>value+1)}>{t("runtime.retryRead")}</Button></div>:runtimeRun ? <RuntimeView sessionId={activeSessionId} view={workspaceTab} onSwitchTab={setWorkspaceTab}/> : workspaceTab === "chat" ? (
+          {(inTauri || inServer) && !runtimeRun && !isDemo && activeSessionId && <CompactNextTurn key={activeSessionId} sessionId={activeSessionId} inputs={debugOutput==="off" && contextMode!=="off"?contextInputs:null}/>}
+          {(inTauri || inServer) && !runtimeRun && !isDemo && <DirectHistory key={`direct-${activeSessionId}`} sessionId={activeSessionId}/>}
+          {(inTauri || inServer)&&!isDemo&&(runtimeLookup.sessionId!==activeSessionId||runtimeLookup.status==="loading")?<p className="p-5 text-muted">{t("runtime.loading")}</p>:(inTauri || inServer)&&!isDemo&&runtimeLookup.status==="error"?<div className="p-5"><p role="alert">{runtimeLookup.error}</p><Button onClick={()=>setLookupRetry(value=>value+1)}>{t("runtime.retryRead")}</Button></div>:runtimeRun ? <RuntimeView sessionId={activeSessionId} view={workspaceTab} onSwitchTab={setWorkspaceTab}/> : workspaceTab === "chat" ? (
             <Conversation sessionId={activeSessionId} />
           ) : workspaceTab === "plan" ? (
             <>
-            {inTauri && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
+            {(inTauri || inServer) && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
               <div className="flex flex-wrap items-center gap-2 border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
                 <span className="flex-1">{legacyPipelineActive ? t("runtime.legacyFinishOnly") : t("runtime.legacyEngineNotice")}</span>
                 {!legacyPipelineActive && (
@@ -286,7 +286,7 @@ function ProjectWorkspace() {
             </>
           ) : workspaceTab === "pipeline" ? (
             <>
-            {inTauri && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
+            {(inTauri || inServer) && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
               <div className="flex flex-wrap items-center gap-2 border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
                 <span className="flex-1">{legacyPipelineActive ? t("runtime.legacyFinishOnly") : t("runtime.upgradeToRuntimeHelp")}</span>
                 {!legacyPipelineActive && (
@@ -298,13 +298,13 @@ function ProjectWorkspace() {
                 {upgradeError && <p className="w-full text-danger" role="alert">{upgradeError}</p>}
               </div>
             )}
-            {legacyPipelineActive || isDemo || !inTauri || (activeSessionId && !usesSharedTransport(activeSessionId))
+            {legacyPipelineActive || isDemo || !(inTauri || inServer) || (activeSessionId && !usesSharedTransport(activeSessionId))
               ? <PipelineView sessionId={activeSessionId} onSwitchTab={setWorkspaceTab} />
               : <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted">{t("runtime.upgradeToRuntimeHelp")}</div>}
             </>
           ) : (
             <div className="flex flex-1 min-h-0 flex-col">
-              {inTauri && !runtimeRun && !isDemo && activeSessionId && (
+              {(inTauri || inServer) && !runtimeRun && !isDemo && activeSessionId && (
                 <div className="border-b border-line px-4 py-2">
                   <ContextActionHistory key={`history-${activeSessionId}`} sessionId={activeSessionId} />
                 </div>
@@ -361,7 +361,7 @@ function ProjectWorkspace() {
       )}
       {(!activeSessionId || workspaceTab === "chat") && (runtimeRun && activeSessionId
         ? <RuntimeComposer key={activeSessionId} sessionId={activeSessionId}/>
-        : inTauri&&!isDemo&&activeSessionId&&(runtimeLookup.sessionId!==activeSessionId||runtimeLookup.status!=="ready")
+        : (inTauri || inServer)&&!isDemo&&activeSessionId&&(runtimeLookup.sessionId!==activeSessionId||runtimeLookup.status!=="ready")
           ? null : <Composer contextUsage={
             <ContextUsagePopover key={activeSessionId} inputs={contextInputs}>
               <ContextUsageRow
@@ -684,7 +684,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     }catch(e){setError(String(e));}finally{setImportBusy(false);}
   };
   const canSendHandoffOnly = !execActive && mode === "fixed" && !!readyHandoff && !busy;
-  const showDelegation = inTauri && mode === "direct" && !isDemoProject && !pipeline
+  const showDelegation = (inTauri || inServer) && mode === "direct" && !isDemoProject && !pipeline
     && canProposeDelegation(directSelection.ref?.provider) && debugOutput === "off";
   const submitLock = useRef(false);
   const submitRequest = async (proposal: boolean) => {
@@ -1024,7 +1024,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
             </ComposerModePicker>
           )}
           <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-            {inTauri&&!isDemoProject&&!activeSessionId&&<Button variant="ghost" size="sm" title={t("runtime.importOrdinary")} aria-label={t("runtime.importOrdinary")} onClick={()=>{setImportRequirement(text);setImportOpen(true);}}><ListPlus className="size-4" /></Button>}
+            {(inTauri || inServer)&&!isDemoProject&&!activeSessionId&&<Button variant="ghost" size="sm" title={t("runtime.importOrdinary")} aria-label={t("runtime.importOrdinary")} onClick={()=>{setImportRequirement(text);setImportOpen(true);}}><ListPlus className="size-4" /></Button>}
             {execActive && execMode === "supplement" ? (
               <span
                 className="inline-flex h-7 min-w-0 max-w-72 items-center rounded-md px-2 text-xs text-muted"

@@ -27,7 +27,7 @@ import { Badge, Button, Modal } from "../ui";
 import { cn } from "../../lib/cn";
 
 import {
-  inTauri,
+  inTauri, inServer,
   prepareDebugWorkspace,
   deriveSessionTitleFromSpec,
   persistPlan,
@@ -125,7 +125,7 @@ export function PlanReview({
 
   const handleApprove = async () => {
     const sharedDesktop =
-      inTauri && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock";
+      (inTauri || inServer) && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock";
     if (sharedDesktop) {
       if (!plan || !cwd) return;
       if (hasActiveLegacyPipeline(sessionId)) {

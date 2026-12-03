@@ -1,4 +1,4 @@
-import { inTauri } from "./ipc";
+import { inTauri, inServer } from "./ipc";
 import i18n from "../i18n";
 import { demoIdentity } from "./demoIdentity";
 import { createRuntimePlan } from "./runtimeDispatch";
@@ -52,7 +52,7 @@ async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,p
   if (!project) return "noSession";
   if (project.trusted !== true) return "untrusted";
   const cwd = sessionCwd(project, sessionId);
-  if(mode==="direct"&&inTauri&&!demoIdentity(sessionId)&&useSettings.getState().debugProvider.output!=="mock"){
+  if(mode==="direct"&&(inTauri || inServer)&&!demoIdentity(sessionId)&&useSettings.getState().debugProvider.output!=="mock"){
     await restoreDirectSession(project.id,sessionId);
     const recovered=useChat.getState().conversations[sessionId];
     if(recovered?.recoveryUnresolved)throw new Error(i18n.t("workspace.direct.unresolved"));
@@ -70,7 +70,7 @@ async function dispatchTurnAsync(sessionId:string,text:string,mode:RequestMode,p
   if (plan.directSavings) pendingDirectSavings.set(sessionId, plan.directSavings);
   else pendingDirectSavings.delete(sessionId);
   if (plan.mode === "direct") recordLastDirectTurn(sessionId, plan.ref);
-  if(!readyHandoff && inTauri && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output!=="mock" && plan.mode==="plan") {
+  if(!readyHandoff && (inTauri || inServer) && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output!=="mock" && plan.mode==="plan") {
     await createRuntimePlan(sessionId,cwd,text,plan,isFixedMode(mode));
     return "sent";
   }

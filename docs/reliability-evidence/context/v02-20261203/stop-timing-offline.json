@@ -1,0 +1,67 @@
+{
+  "scope": "Offline calibration of the normal Stop path. Real desktop failure recovery remains pending.",
+  "productSource": "5514864b0e7fea6408be9b319b57681bb0d8d920",
+  "originalDesktopEvidence": "desktop.json",
+  "localEvidenceDirectory": "/Users/iwpz/Documents/tokage-validation/v02-stop-offline-Kf5QqsbZ",
+  "replay": {
+    "mode": "offline journal prefix replay",
+    "nativeTurns": 9,
+    "newNativeTurns": 0,
+    "trials": [
+      {
+        "action": 1,
+        "nativeTurn": "64881702-b269-4423-9a3d-71a25b23cdc7",
+        "journalSha256": "c28ce62c4f963aaaf75983fac3bf21a131530355980a62cbef88630744a21133",
+        "sourceSha256": "d04c478a7ba479f364509c05e8f78533729d045188e8ae17dc713f62c5d791ad",
+        "originalTerminal": "completed",
+        "verifiedRunningPrefixLengths": [
+          1,
+          2,
+          3
+        ],
+        "completedTurnsInSessionBeforeCarrier": 2
+      },
+      {
+        "action": 2,
+        "nativeTurn": "52929091-7f02-4363-bbf2-4eca2bdf79e6",
+        "journalSha256": "2ed4c91cf48ffe4bef08b33ae8e5c1f384944491e111102fdb984f1b07d91ba9",
+        "sourceSha256": "423957741e7c9d151fa92e7b83f8040e0981066df04b04fcc02a51fd386ed876",
+        "originalTerminal": "completed",
+        "verifiedRunningPrefixLengths": [
+          1,
+          2,
+          3
+        ],
+        "completedTurnsInSessionBeforeCarrier": 5
+      }
+    ],
+    "ninthHasThreadEvent": false,
+    "currentLiveMatches": 0
+  },
+  "checks": {
+    "frontendPassed": 715,
+    "nativePassed": 437,
+    "nativeIgnored": 32,
+    "contextPassed": 51,
+    "storagePassed": 49
+  },
+  "nextDesktopEstimate": {
+    "basis": "Tokage native Direct turns; no extra report generation",
+    "separateNewSessions": 2,
+    "successfulSetupTurnsPerSession": 2,
+    "boundTurnsToStopPerSession": 1,
+    "additionalTurnsForRecoveryControls": 0,
+    "proposedAdditionalTurnLimit": 6,
+    "actualUsd": null
+  },
+  "sha256": {
+    "carrier_observer.py": "f69221050469af95e3bdff47155bd06838f2ecd45f8ad5a20a929c3b21a26a8f",
+    "replay.py": "ecce0f3d4184421becad3f7d6881dd8fa67c51193524e2d0e80d56c4f7390a79",
+    "replay.json": "0bbc3c572d731040f320bed02e59d5159c083cbf5bd8fea78065fa4a32d10cea",
+    "frontend.log": "306a3696b430da089e6b3c578386dd953d780cf966cc71087d8f5badd5a3cd24",
+    "native.log": "58c1e5475cd1217c8b7d88391c011fc2dcf8c0b64d2576af8e10c5bf39b261ad",
+    "context-storage.log": "72a0ef795f8c11a6353f8254e2827a35fa3276e28078c4b5134ae67607a804e8",
+    "isolation-tests.log": "e6d53e0b2b3dfdd69993cf01f6adb4777972baf404e5c42626026e42a479c26a",
+    "build.log": "0ff76de62a3755e45e5508de96a44ad3a999d09a70def4b2193a8f17ea6bd1ff"
+  }
+}

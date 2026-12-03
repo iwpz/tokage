@@ -80,6 +80,80 @@ async fn baseline_cancel_and_timeout_never_emit_done() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn direct_stop_after_the_journal_thread_event_closes_the_same_turn() {
+    use crate::direct;
+
+    let script = r#"
+case "$1" in
+    --version) echo 'codex-cli 0.172.0' ;;
+    login) echo 'Logged in using ChatGPT' ;;
+    debug) echo '{"models":[]}' ;;
+    exec)
+        echo '{"type":"thread.started","thread_id":"fresh-window"}'
+        exec /bin/sleep 30 ;;
+    *) exit 1 ;;
+esac"#;
+    let provider_id = ProviderId::CodexCli;
+    let (_workspace, env, exe, mut request) = fixture(provider_id, script);
+    let provider = crate::providers::detect_one(&env, provider_id, exe.to_str()).await.unwrap();
+    assert_eq!(provider.path.as_deref(), exe.to_str());
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("direct-v1");
+    let original = "第一行\n保留  空格\n";
+    request.mode = TurnMode::Direct;
+    request.role = None;
+    request.session_id = Some("session".into());
+    request.prompt = format!("retained context\n\n---\n\n{original}");
+    request.conversation = Some(serde_json::json!({
+        "assistantMessageId": "carrier", "userMessageId": "original", "userText": original
+    }));
+    request.idle_timeout_secs = Some(20);
+    request.hard_timeout_secs = Some(30);
+    let turn_id = request.turn_id.clone();
+    let execution = direct::Execution::prepare(&root, &request).unwrap();
+    assert_eq!(direct::list(&root, Some("session")).unwrap()[0].status, "prepared");
+    assert!(direct::events(&root, &turn_id).unwrap().is_empty());
+
+    let registry = TurnRegistry::new();
+    let bus = Bus::new();
+    let mut output = bus.subscribe();
+    assert!(registry.spawn_direct(bus, request, vec![provider], env, None, execution));
+    let observed = tokio::time::timeout(Duration::from_secs(8), async {
+        while let Some(event) = output.recv().await {
+            match event {
+                DomainEvent::ChatOutput { turn_id: id, event: EventKind::Thread { id: window } }
+                    if id == turn_id && window == "fresh-window" => return true,
+                DomainEvent::ChatEnded { .. } => break,
+                _ => {}
+            }
+        }
+        false
+    }).await;
+    // Read the files while the child is alive, before using the desktop Stop backend.
+    let active = direct::list(&root, Some("session")).unwrap().pop().unwrap();
+    let journal = direct::events(&root, &turn_id).unwrap();
+    assert!(registry.cancel(&turn_id).await);
+    assert!(observed.unwrap());
+    assert_eq!(active.turn_id, turn_id);
+    assert_eq!(active.status, "running");
+    assert!(active.finished_at.is_none());
+    assert_eq!(active.request["conversation"]["assistantMessageId"], "carrier");
+    assert_eq!(active.request["conversation"]["userText"], original);
+    assert!(journal.iter().any(|e| matches!(e, EventKind::Thread { id } if id == "fresh-window")));
+    assert!(!journal.iter().any(|e| matches!(e, EventKind::Done { .. } | EventKind::Error { .. })));
+
+    let snapshot = direct::recovery(&root, "session").unwrap();
+    assert!(!snapshot.active);
+    assert_eq!(snapshot.turns.len(), 1);
+    let stopped = &snapshot.turns[0];
+    assert_eq!(stopped.record.turn_id, turn_id);
+    assert_eq!(stopped.record.status, "stopped");
+    assert!(stopped.record.finished_at.is_some());
+    assert!(!stopped.events.iter().any(|e| matches!(e, EventKind::Done { .. })));
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn codex_reconnect_needs_a_completed_turn_and_a_clean_exit() {
     let reconnect = r#"{"type":"error","message":"Reconnecting... 2/5 (stream disconnected before completion: tls handshake eof)"}"#;
     let done = r#"{"type":"turn.completed","usage":{"input_tokens":42,"output_tokens":5}}"#;

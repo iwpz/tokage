@@ -6,6 +6,7 @@ import { useSettings } from "./settings";
 import { useProjects } from "./projects";
 import { IN_WINDOW_CONTEXT_DEFAULTS } from "../lib/contextPlanDefaults";
 import { legacyContextInputRequest, type ResolvedContextInputs } from "../lib/contextInputs";
+import { contextHistorySourceIds } from "../lib/contextActionHistory";
 import type { CompactIntent } from "../lib/ipc";
 const ref={provider:"CODEX_CLI" as const,model:"gpt"};
 function conversation():Conversation {return {thread:{id:"window",ref,mode:"direct"},messages:[{id:"u",role:"user",text:"Implement validation"},{id:"a",role:"assistant",text:"Progress",status:"done",mode:"direct",provider:ref.provider,model:"gpt",variant:{id:"gpt",effort:null,fast:false,tier:null},ref,cwd:"/repo",nativeThreadId:"window",nativeThreadSessionId:"s",endedAt:1000}]};}
@@ -457,15 +458,46 @@ it("failure receipt saves are serialized and restored in-flight receipts stay un
  expect(restored.messages.find(m=>m.id===id)?.compactAction?.state).toBe("failed");
  finish();await vi.waitFor(()=>expect(useChat.getState().conversations.s.messages.find(m=>m.id===id)?.compactAction?.failureReceipt).toBe("saved"));
 });
-it("cancelled carriers can requeue only after their failed receipt is saved",async()=>{
- const inputs=fixture(true);calls.resolve.mockResolvedValue(inputs);
- await useChat.getState().queueCompact("s",inputs.compactIntent!);await useChat.getState().send(args);
- const id=useChat.getState().conversations.s.messages.find(m=>m.compactAction)!.id;
- await useChat.getState().cancel("s");
- await vi.waitFor(()=>expect(useChat.getState().conversations.s.messages.find(m=>m.id===id)?.compactAction?.failureReceipt).toBe("saved"));
- useChat.getState().recoverCompactFailure("s",id,"queue");
- expect(useChat.getState().conversations.s.queue?.[0].text).toBe(args.text);
- await expect(useChat.getState().retryCompactReceipt("s","missing")).rejects.toThrow();
+it.each(["queue", "ignore"] as const)("allows %s once after a bound fresh-window turn is stopped and its failure saved", async (choice) => {
+  const inputs = fixture(true);
+  calls.resolve.mockResolvedValue(inputs);
+  const chat = useChat.getState();
+  const current = () => useChat.getState().conversations.s;
+  const original = "第一行\n保留  空格\n";
+  await chat.queueCompact("s", inputs.compactIntent!);
+  await chat.send({ ...args, text: original });
+  const { turnId, conversation: sent } = calls.start.mock.calls[0][0];
+  const carrierId = sent.assistantMessageId;
+  const action = () => current().messages.find(m => m.id === carrierId)!.compactAction!;
+  expect(action()).toMatchObject({ actionId: 42, state: "running", requestMessageId: sent.userMessageId });
+  expect(sent.userText).toBe(original);
+  calls.handler!({ turnId, kind: "thread", id: "fresh-window" });
+  expect(contextHistorySourceIds(current(), "s")).toEqual([carrierId]);
+
+  chat.enqueue("s", "Already queued", "plan");
+  const priorQueue = current().queue!;
+  let confirmSave!: () => void;
+  const receipt = new Promise<void>(resolve => { confirmSave = resolve; });
+  calls.fail.mockImplementation((_actionId, targetId) => targetId === carrierId ? receipt : Promise.resolve());
+  await chat.cancel("s");
+  expect(calls.cancel).toHaveBeenCalledWith(turnId);
+  expect(calls.fail).toHaveBeenCalledWith(42, carrierId, false);
+  expect(action()).toMatchObject({ state: "cancelled", failureReceipt: "pending" });
+  expect(() => chat.recoverCompactFailure("s", carrierId, choice)).toThrow();
+  confirmSave();
+  await vi.waitFor(() => expect(action().failureReceipt).toBe("saved"));
+
+  chat.recoverCompactFailure("s", carrierId, choice);
+  const expectedQueue = choice === "queue"
+    ? [expect.objectContaining({ text: original, mode: "direct" }), ...priorQueue]
+    : priorQueue;
+  expect(current().queue).toEqual(expectedQueue);
+  expect(action()).toMatchObject({ state: "cancelled", recovery: choice === "queue" ? "queued" : "ignored" });
+  expect(() => chat.recoverCompactFailure("s", carrierId, choice === "queue" ? "ignore" : "queue")).toThrow();
+  expect(contextHistorySourceIds(current(), "s")).toEqual([carrierId]);
+  expect(calls.start).toHaveBeenCalledTimes(1);
+  expect(calls.settle).not.toHaveBeenCalled();
+  await expect(chat.retryCompactReceipt("s", "missing")).rejects.toThrow();
 });
 
 it("keeps the original request queued after stopping a report through the desktop dispatch path", async () => {

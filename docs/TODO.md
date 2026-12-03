@@ -124,6 +124,7 @@
   - 2026-11-25 通过已知费用结算。Aider / DeepSeek Flash 生成热报告后在新窗口完成原始请求。报告 0.00064 USD 与首轮 0.00045 USD 分开记账，结算一次，合计 0.00109 USD。见 [费用结算验收](v01-known-cost-settlement-acceptance.md)。
 
 - [ ] **V02 · 上下文失败恢复与跨重启持久化**｜部分通过。已实测带 132 字节原文的队列、Direct 模式、「建议」设置及当前窗口历史跨重启保留，9 条原生调用未增加。已绑定动作的失败回执、重新排队、忽略和失败历史仍待实测。见 [V02 桌面验收记录](v02-context-recovery-acceptance.md)。
+  - 已离线确认普通「停止」的时机。下一轮桌面验收拟用两个新 Direct 会话，每个先完成 2 轮，再停止 1 轮已绑定的动作，合计需另行授权最多 6 次原生调用。
   - 本次经用户同意，以不同签名标识的两个测试 App 在同一台 Mac 实测 WebKit 存储隔离。早期临时 WebView 的观察仅用于当时的测试。
   - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](05-context-lifecycle-engine/m2e-acceptance.md)。
 

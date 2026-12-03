@@ -75,6 +75,27 @@ it("keeps a failed legacy window current without counting it as CONTINUE",()=>{
  expect(request.observations.map(o=>o.completed)).toEqual([true,false]);
 });
 
+it("keeps history unverified after a stop before thread identification, even after another scoped completion", () => {
+  const completed: ChatMessage = {
+    id: "seed", role: "assistant", text: "ok", status: "done", mode: "direct", endedAt: 1000,
+    provider: "CODEX_CLI", model: "gpt", nativeThreadId: "window", nativeThreadSessionId: "s",
+  };
+  const stopped: ChatMessage = {
+    id: "stopped", role: "assistant", text: "", status: "cancelled", mode: "direct", endedAt: 2000,
+    provider: "CODEX_CLI", model: "gpt",
+  };
+  const next = { ...completed, id: "next", endedAt: 3000 };
+  const request = (messages: ChatMessage[]) => legacyContextInputRequest(
+    { messages, thread: { id: "window", ref: { provider: "CODEX_CLI", model: "gpt" }, mode: "direct" } },
+    true, .15, "s",
+  )!;
+  expect(request([completed, stopped]).historyComplete).toBe(false);
+  expect(request([completed, stopped, next]).historyComplete).toBe(false);
+  const clean = request([completed, next]);
+  expect(clean.historyComplete).toBe(true);
+  expect(clean.observations.map(o => o.completed)).toEqual([true, true]);
+});
+
 it("marks truncated windows incomplete rather than unlocking cooldown from a partial history",()=>{
  const s=structuredClone(runtimeUiSnapshot),base=s.turns!.planner;
  s.turns=Object.fromEntries(Array.from({length:513},(_,i)=>[String(i),{...base,id:String(i),finishedAt:i+1}]));

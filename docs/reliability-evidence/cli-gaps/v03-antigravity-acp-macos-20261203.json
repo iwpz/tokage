@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-03",
+  "platform": "macOS 27.0 arm64",
+  "source": "bc16f5ca522e4e45ccd95bc086e16d1f996b0351",
+  "referenceDocuments": {
+    "antigravityTerms": "https://antigravity.google/terms",
+    "antigravityFaq": "https://antigravity.google/docs/faq?authuser=1",
+    "acp": "https://antigravity.google/docs/ide/extensions/acp/",
+    "headless": "https://antigravity.google/docs/cli/headless/",
+    "usage": "https://antigravity.google/docs/cli/commands/usage/"
+  },
+  "localBinary": {
+    "command": "agy",
+    "version": "1.5.22",
+    "vendorSignatureVerified": true,
+    "sha256": "3c7890dbe3ecd9311ff89a0b68d82acc3438d4cdd1990e5c178b412e5ed0f90d"
+  },
+  "tokageBinary": {
+    "build": "committed detached checkout, cargo build --release --offline --locked",
+    "sha256": "dfb9b96d881c277190170eba2c80c5d7461f6c9a0892b508bb359ec839c418f8"
+  },
+  "offlineOfficialCli": {
+    "isolation": "separate HOME, daily credentials and Keychain access denied, inference restricted to a loopback fixture",
+    "withoutAccount": {
+      "acpProtocolVersion": 1,
+      "sessionNewErrorCode": -32000
+    },
+    "configuredKeyWithLoopback": {
+      "declaredAuthMethods": [
+        "oauth-personal",
+        "oauth-business",
+        "gemini-api-key",
+        "agent-platform"
+      ],
+      "planModeAcknowledged": true,
+      "initialTurn": "end_turn",
+      "persistedConversationMetadata": true,
+      "listedInNativeSessionList": true,
+      "resumedByExactIdInSecondProcess": true,
+      "continuedTurn": "end_turn",
+      "usageFields": [
+        "cachedReadTokens",
+        "cachedWriteTokens",
+        "inputTokens",
+        "outputTokens",
+        "thoughtTokens",
+        "totalTokens"
+      ],
+      "localRequests": 3
+    },
+    "cliManagement": {
+      "list": {
+        "exit": 0,
+        "hasOutput": true,
+        "mentionsConversations": true
+      },
+      "dryRunCompaction": {
+        "exit": 0,
+        "hasOutput": true,
+        "mentionsConversations": true
+      },
+      "usageWithoutAccount": {
+        "exit": 1,
+        "hasOutput": true,
+        "reportedMissingLogin": true
+      }
+    }
+  },
+  "offlineTokage": {
+    "source": "bc16f5ca522e4e45ccd95bc086e16d1f996b0351",
+    "method": "public committed Tokage CLI, offline ACP protocol fixture",
+    "direct": {
+      "workspaceTrustRequired": true,
+      "completed": true,
+      "retainedTaskContext": true,
+      "sameSessionAfterRelaunch": true,
+      "unapprovedToolCancelled": true,
+      "signedOutFailedBeforePrompt": true
+    },
+    "planning": {
+      "state": "AWAITING_APPROVAL",
+      "outsidePlanWritesDenied": true,
+      "initialTrustRequired": true
+    },
+    "task": {
+      "executeRequiresApproval": true,
+      "executionState": "AWAITING_MERGE",
+      "approvedWriteObserved": true,
+      "targetCheckoutUnchanged": true,
+      "completedTaskValidated": true
+    },
+    "credentials": {
+      "ambientCredentialsExcluded": true
+    },
+    "officialModelCalls": 0,
+    "deliveryReviewReadOnly": true
+  },
+  "validation": {
+    "nativePassed": 452,
+    "nativeIgnored": 32,
+    "frontendPassed": 730,
+    "cliIntegrationPassed": 27,
+    "desktopCheck": true,
+    "frontendBuild": true,
+    "isolationCheck": true
+  },
+  "officialModelCalls": 0,
+  "officialAccountQuotaQueries": 0,
+  "unverified": [
+    "positive Google subscription model replies and quota ownership",
+    "signed desktop delegation end-to-end with a real account",
+    "native context compaction through Tokage"
+  ],
+  "evidenceDirectory": "~/Documents/tokage-validation/v03-agy-acp-u8v7hrl0",
+  "earlierFixtureChecks": [
+    "Public continuation requires the previous durable turn ID. The accepted run supplied it.",
+    "Execution without the required task-report sections and review without the required JSON object both blocked. The accepted run supplied the normal report and review contracts."
+  ]
+}

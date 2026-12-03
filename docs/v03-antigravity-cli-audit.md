@@ -14,8 +14,14 @@ Google 登录现可选为桌面对话模型、规划模型、执行模型及其�
 | --- | --- |
 | 安装和认证 | 本机入口为官方 `agy`。无凭据隔离环境中，ACP v1 握手成功，打开会话返回需要认证。 |
 | 模型和对话 | 原版 AGY 的 ACP 回环实测获得模型、思考级别和权限模式选项，并分段返回文本及 token 用量。Tokage 使用现有 ACP 解析和会话请求处理代理任务。 |
-| 会话 | ACP 声明支持加载、续接和列出会话。Tokage 利用 `session/resume` 续接指定会话。原生分支功能未在 Tokage 启用。 |
+| 会话 | ACP 声明支持加载、续接和列出会话。隔离回环实测了本地会话列表，以及第二个进程用同一个 ID 延续会话。原生分支功能未在 Tokage 启用。 |
 | 上下文压缩 | 官方 `/compact` 支持原生终端及官方 headless。另有 `agy conversations compact --dry-run` 预览磁盘整理。Tokage 仍未声明 AGY 原生压缩执行能力。 |
 | 额度 | 本机官方 `agy usage --json` 帮助已确认。Tokage 的在线订阅额度查询等待已登录回执与账号归属验证。 |
 
 [官方 Headless 文档](https://antigravity.google/docs/cli/headless/) · [官方会话管理](https://antigravity.google/docs/cli/conversations/) · [官方 /compact 文档](https://antigravity.google/docs/commands/compact/) · [官方额度说明](https://antigravity.google/docs/cli/commands/usage/)
+
+## 验收
+
+从已提交代码构建公开 Tokage CLI，使用隔离的 ACP 测试程序走正常入口。未信任的工作区拒绝派发，未登录时在提交提示前结束，普通直聊取消了要求进一步确认的工具，并能在重新启动进程后继续原会话。生成计划须确认工作区信任。规划和独立审查均实测禁止写入。确认计划后，执行在独立工作区生成了通过门禁的任务提交，停在等待合并，目标检出仍在原提交。
+
+真实 AGY 1.5.22 使用隔离目录和本机回环模型验证协议。公开 Tokage 流程使用离线测试程序验证授权和派发，两类验证共使用 0 次官方模型调用和 0 次在线账号额度查询。个人订阅的线上回复与真实账号的桌面委派仍待实测。[脱敏验收记录](reliability-evidence/cli-gaps/v03-antigravity-acp-macos-20261203.json)

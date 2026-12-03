@@ -1,3 +1,11 @@
+/**
+ * Runtime session history is SessionHistoryView plus a SessionHistorySource
+ * adapter. runtimeHistoryAttempts and runtimeHistoryLogs map the in-memory
+ * runtime snapshot into attempt and chat-log rows; they do not write history.
+ * historyPoller and historySnapshot stay inside SessionHistoryView and are not
+ * a second history UI. RuntimeView imports this component only. Workspace chat
+ * still mounts SessionHistoryView directly with the default IPC source.
+ */
 import { useMemo } from "react";
 import { SessionHistoryView, type SessionHistorySource } from "../workspace/SessionHistoryView";
 import { useProjects } from "../../stores/projects";

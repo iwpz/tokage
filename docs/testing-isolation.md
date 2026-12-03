@@ -61,7 +61,9 @@
 - `npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run build`，以及与变更相关的 Rust / 原生构建。统一本地入口 `npm run verify:reliability` 包含隔离检查，不自动付费；前端最多两个 worker，Rust 两个编译 job / 测试线程，测试集合和断言不变。真实样本在派发前冻结资源参数。
 - 静态防线只针对已知模式，不能代替人工审查。新增测试设施必须审查“是否进入应用依赖、是否改变业务、是否影响个人配置”，不得通过改名或添加白名单绕过。
 
-旧 `run-m3a-desktop.py`、`run-live-desktop.py/.sh`、`run-m2b-desktop.sh`、`run-m2g-crash.py`、`run-m2g-desktop.sh` 已停用，执行即失败退出；`verify-reliability --mode live` 不再能够通过旧驱动发送模型请求。历史版本可通过 Git 回溯，仅用于审计，不作为未来执行入口。
+旧 `run-m3a-desktop.py`、`run-live-desktop.py/.sh`、`run-m2b-desktop.sh`、`run-m2g-crash.py`、`run-m2g-desktop.sh` 已停用，执行即失败退出；`verify-reliability --mode live` 不再能够通过旧驱动发送模型请求。历史版本可通过 Git 回溯，仅用于审计，不作为未来执行入口。这六个文件仍留在 `scripts/`：`run-live-desktop.py` 的 `CHOICES` 被离线基线核对读取，`run-m2g-crash.py` 的证据读取辅助仍被 `scripts/test_m2g_desktop.py` 导入。
+
+`scripts/seed-m3a-npm-cache.mjs` 只复制旧注入式桌面安装所需的公开 npm 缓存。external-ui-v1 的文档、脚本和 CI 不再引用它，现位于 `scripts/retired/seed-m3a-npm-cache.mjs`。证据目录里的旧路径是当时记录，不改写。
 
 ## 正式 CLI 入口的验收
 

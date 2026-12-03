@@ -1,5 +1,7 @@
-/** Copy only public dependency cache entries needed by the registered requirement.
- * npm's offline metadata reads still require cache writes; never grant HOME writes. */
+/** Retired under external-ui-v1. Docs, scripts, and CI no longer invoke this.
+ * It copied only public dependency cache entries for the old injected desktop
+ * install. npm's offline metadata reads still require cache writes; never grant
+ * HOME writes. Historical evidence keeps the old scripts/seed-m3a-npm-cache.mjs path. */
 import { createRequire } from 'node:module';
 import { readFileSync, realpathSync } from 'node:fs';
 const [npmPath, source, destination, ...locks] = process.argv.slice(2);

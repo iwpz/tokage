@@ -55,7 +55,7 @@ async fn git_workspace_trust_refusal_then_explicit_grant() {
     // acceptEdits / FullAuto modes grant edits for a turn without persistent trust.
     let events = std::sync::Mutex::new(vec![]);
     let emit = |event| events.lock().unwrap().push(event);
-    let mut spec = launch(&req).unwrap();
+    let mut spec = launch(&req, &env).unwrap();
     let permission = spec
         .args
         .iter()
@@ -102,7 +102,7 @@ async fn git_workspace_trust_refusal_then_explicit_grant() {
     req.prompt = "Use write_file to create proof.txt containing TOKAGE_RX_TRUST_OK. Then use Bash to run exactly python3 check.py. Report the actual verification output. Do not change check.py.".into();
     let events = std::sync::Mutex::new(vec![]);
     let emit = |event| events.lock().unwrap().push(event);
-    let mut spec = launch(&req).unwrap();
+    let mut spec = launch(&req, &env).unwrap();
     spec.args.drain(permission..permission + 2);
     let result = run_cli(
         std::path::Path::new(exe),

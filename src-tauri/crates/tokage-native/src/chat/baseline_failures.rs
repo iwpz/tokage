@@ -68,7 +68,7 @@ async fn baseline_cancel_and_timeout_never_emit_done() {
             let events = std::sync::Mutex::new(vec![]);
             let emit = |event| events.lock().unwrap().push(event);
             let (tx, rx) = tokio::sync::watch::channel(false);
-            let run = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, Some(rx));
+            let run = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, Some(rx));
             let trigger = async { if cancel { tokio::time::sleep(Duration::from_millis(150)).await; tx.send(true).unwrap(); } };
             let (result, _) = tokio::join!(run, trigger);
             let error = result.unwrap_err();
@@ -169,7 +169,7 @@ async fn codex_reconnect_needs_a_completed_turn_and_a_clean_exit() {
         req.role = Some(Role::Reviewer);
         let events = std::sync::Mutex::new(Vec::new());
         let emit = |event| events.lock().unwrap().push(event);
-        let result = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await;
+        let result = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, None).await;
         let events = events.lock().unwrap();
         assert!(events.iter().any(|e| matches!(e, EventKind::Warning { message } if message.starts_with("Reconnecting..."))));
         assert_eq!(events.iter().filter(|e| matches!(e, EventKind::Done { .. })).count(), usize::from(expected_error.is_none()));
@@ -193,7 +193,7 @@ async fn provisional_done_cannot_mask_exit_failure_or_later_error() {
             if id == ProviderId::CodexCli { req.role = Some(Role::Reviewer); }
             let events = std::sync::Mutex::new(vec![]);
             let emit = |event| events.lock().unwrap().push(event);
-            assert!(run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await.is_err());
+            assert!(run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, None).await.is_err());
             assert!(!events.lock().unwrap().iter().any(|e| matches!(e, EventKind::Done { .. })));
         }
     }
@@ -217,14 +217,14 @@ async fn m2d_fault_matrix_real_processes_never_emit_success() {
             let (_dir, env, exe, req) = fixture(id, &script);
             let events = std::sync::Mutex::new(vec![]);
             let emit = |e| events.lock().unwrap().push(e);
-            let failure = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await.unwrap_err();
+            let failure = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, None).await.unwrap_err();
             assert!(failure.contains(message), "{id:?}: {failure}");
             assert_eq!(super::error::classify_error(Some(id), &failure, Some(17)), expected);
             assert!(!events.lock().unwrap().iter().any(|e| matches!(e, EventKind::Done { .. })));
         }
         let (_dir, env, exe, req) = fixture(id, "kill -KILL $$");
         let emit = |e| assert!(!matches!(e, EventKind::Done { .. }));
-        assert!(run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await.is_err());
+        assert!(run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, None).await.is_err());
     }
 }
 
@@ -238,7 +238,7 @@ async fn m2d_cancel_is_supervised_during_stdin_and_after_stdout_eof() {
         req.hard_timeout_secs = Some(30);
         let (tx, rx) = tokio::sync::watch::channel(false);
         let emit = |e| assert!(!matches!(e, EventKind::Done { .. }));
-        let run = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, Some(rx));
+        let run = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, Some(rx));
         let trigger = async { tokio::time::sleep(Duration::from_millis(150)).await; tx.send(true).unwrap(); };
         let (result, _) = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(run, trigger) }).await.expect(phase);
         assert_eq!(result.unwrap_err(), TURN_CANCELLED, "{phase}");
@@ -296,7 +296,7 @@ exit 1"#;
     req.prompt = "x".repeat(2 * 1024 * 1024);
     let events = std::sync::Mutex::new(vec![]);
     let emit = |event| events.lock().unwrap().push(event);
-    let failure = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None, &emit, None).await.unwrap_err();
+    let failure = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None, &emit, None).await.unwrap_err();
     assert!(failure.contains("429 quota exceeded"), "{failure}");
     let events = events.lock().unwrap();
     assert!(events.iter().any(|e| matches!(e, EventKind::Quota { .. })));
@@ -373,7 +373,7 @@ printf '%s\n' '{"type":"result","subtype":"success","session_id":"window","usage
     req.context_compact=Some("/compact retain".into());req.prompt="DO_NOT_SEND".into();
     let (stop,rx)=tokio::sync::watch::channel(false);
     let receipts=std::sync::Mutex::new(0);
-    let result=run_with_compact(&exe,&req,launch(&req).unwrap(),&env,None,None,&|event| {
+    let result=run_with_compact(&exe,&req,launch(&req, &env).unwrap(),&env,None,None,&|event| {
         if let EventKind::ContextCompact{confirmed:true,receipt}=event {
             assert_eq!(receipt.usage().unwrap().cost_usd,Some(0.03));
             *receipts.lock().unwrap()+=1;stop.send(true).unwrap();

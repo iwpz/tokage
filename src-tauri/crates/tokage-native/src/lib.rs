@@ -6,6 +6,7 @@ pub mod direct;
 pub mod context;
 pub mod env;
 pub mod git;
+pub mod guidance;
 pub mod file_lease;
 pub mod install;
 pub mod models;

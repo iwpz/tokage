@@ -106,7 +106,7 @@ async fn antigravity_turn_rechecks_key_mode_before_spawn() {
     };
     let mut req = testing::request(ProviderId::AntigravityCli);
     req.cwd = dir.path().display().to_string();
-    let launch = super::launch(&req).unwrap();
+    let launch = super::launch(&req, &env).unwrap();
     assert_eq!(launch.args, ["acp"]);
     let error = run_cli(std::path::Path::new("/must-not-run"), &req, launch, &env, None, None, &|_| {}, None)
         .await.unwrap_err();

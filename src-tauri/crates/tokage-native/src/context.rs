@@ -7,6 +7,8 @@
 //! ```text
 //! .tokage/
 //!   context.md                     constraints and task state, shared by all sessions
+//!   memory/<title>.md              project memories edited in Settings
+//!   skills/<name>/SKILL.md         project skills edited in Settings
 //!   plans/<session-id>/            structured plan (planning::storage); write authority
 //!   plans/<session-id>.md          legacy single-file plan; read-only fallback / historical writes
 //!   plans/history/<session-id>/N.md  earlier single-file versions, N = 1, 2, ...
@@ -32,6 +34,8 @@ const AGENTS_BLOCK: &str = "## Tokage project context
 This project is worked on through Tokage. Shared context lives in `.tokage/`:
 
 - `.tokage/context.md`: constraints and task state. Read it before starting work.
+- `.tokage/memory/`: project memories, when present. Read them before starting work.
+- `.tokage/skills/<name>/SKILL.md`: project skills, when present. If a skill's description matches the task, read that file and follow it.
 - `.tokage/plans/<session-id>.md`: the current plan of each Tokage session. When a prompt names a plan file, follow it.
 
 Do not edit files under `.tokage/` unless asked; Tokage maintains them.";
@@ -318,6 +322,7 @@ mod tests {
         ensure_context(r).unwrap();
         let agents = fs::read_to_string(r.join("AGENTS.md")).unwrap();
         assert!(agents.starts_with("# Rules\n\nUse tabs.\n\n<!-- tokage:begin -->"));
+        assert!(agents.contains(".tokage/memory/") && agents.contains(".tokage/skills/<name>/SKILL.md"));
         assert_eq!(agents.matches(BEGIN).count(), 1);
         assert_eq!(fs::read_to_string(r.join("CLAUDE.md")).unwrap(), "Be brief.\n@AGENTS.md\n");
         // A stale block is replaced in place; text after it stays.

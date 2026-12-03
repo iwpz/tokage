@@ -10,6 +10,7 @@ export type SettingsSection =
   | "security"
   | "proxy"
   | "knowledge"
+  | "guidance"
   | "about";
 
 export type WorkspaceTab = "chat" | "plan" | "pipeline" | "session";

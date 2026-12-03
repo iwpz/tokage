@@ -17,7 +17,7 @@ use std::{collections::HashMap, path::PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokage_core::{Bus, ChatEvent, DomainEvent};
 use tokage_native::{
-    chat, context, env, git, proc,
+    chat, context, env, git, guidance, proc,
     providers::{self, ProviderId, ProviderInfo},
 };
 use tokage_planning::digest::{self as planning_digest, DigestCache, RepoDigest};
@@ -2134,6 +2134,60 @@ async fn save_session_plan(
         .map_err(|e| e.to_string())?
 }
 
+fn guidance_cwd(cwd: Option<String>) -> Option<PathBuf> {
+    cwd.map(PathBuf::from).filter(|path| path.is_dir())
+}
+
+#[tauri::command]
+async fn guidance_home(state: State<'_, AppState>) -> Result<String, String> {
+    let env = state.env().await;
+    guidance::profile_dir(&env).map(|path| path.display().to_string())
+}
+
+#[tauri::command]
+async fn list_guidance(state: State<'_, AppState>, scope: String, cwd: Option<String>, kind: String) -> Result<Vec<guidance::GuidanceEntry>, String> {
+    let env = state.env().await;
+    let scope = guidance::parse_scope(&scope)?;
+    let kind = guidance::parse_kind(&kind)?;
+    let cwd = guidance_cwd(cwd);
+    tokio::task::spawn_blocking(move || guidance::list(&env, scope, cwd.as_deref(), kind))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_guidance(
+    state: State<'_, AppState>,
+    scope: String,
+    cwd: Option<String>,
+    kind: String,
+    id: Option<String>,
+    title: String,
+    description: String,
+    body: String,
+) -> Result<guidance::GuidanceEntry, String> {
+    let env = state.env().await;
+    let scope = guidance::parse_scope(&scope)?;
+    let kind = guidance::parse_kind(&kind)?;
+    let cwd = guidance_cwd(cwd);
+    tokio::task::spawn_blocking(move || {
+        guidance::save(&env, scope, cwd.as_deref(), kind, id.as_deref(), &title, &description, &body)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn delete_guidance(state: State<'_, AppState>, scope: String, cwd: Option<String>, kind: String, id: String) -> Result<(), String> {
+    let env = state.env().await;
+    let scope = guidance::parse_scope(&scope)?;
+    let kind = guidance::parse_kind(&kind)?;
+    let cwd = guidance_cwd(cwd);
+    tokio::task::spawn_blocking(move || guidance::delete(&env, scope, cwd.as_deref(), kind, &id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Bootstraps `.tokage/context.md` and managed guidance links without writing a plan file.
 #[tauri::command]
 async fn ensure_project_context(cwd: String) -> Result<(), String> {
@@ -3301,6 +3355,10 @@ pub fn run() {
             direct_sessions,
             cancel_chat_turn,
             save_session_plan,
+            guidance_home,
+            list_guidance,
+            save_guidance,
+            delete_guidance,
             ensure_project_context,
             resolve_session_plan_file,
             tokage_dir_exists,

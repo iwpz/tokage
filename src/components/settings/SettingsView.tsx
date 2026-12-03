@@ -11,6 +11,7 @@ import {
   PlanningSettings,
 } from "./OtherSettings";
 import { KnowledgeSettings } from "./KnowledgeSettings";
+import { GuidanceSettings } from "./GuidanceSettings";
 import { SecuritySettings } from "./SecuritySettings";
 import { ProxySettings } from "./ProxySettings";
 
@@ -24,6 +25,7 @@ const SECTIONS = {
   security: SecuritySettings,
   proxy: ProxySettings,
   knowledge: KnowledgeSettings,
+  guidance: GuidanceSettings,
   about: AboutSettings,
 };
 

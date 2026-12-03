@@ -8,6 +8,7 @@ export {
   seedDemoBrowserFiles,
 } from "./ipc/mock";
 export * from "./ipc/git";
+export * from "./ipc/guidance";
 export * from "./ipc/chat";
 export * from "./ipc/planning";
 export * from "./ipc/runtime";

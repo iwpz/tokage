@@ -206,7 +206,7 @@ async fn installed_versions_cancel_timeouts_and_deny_shell() {
                 let run = run_cli(
                     &exe,
                     &req,
-                    launch(&req).unwrap(),
+                    launch(&req, &env).unwrap(),
                     &env,
                     Some(app_data.join("files")),
                     None,

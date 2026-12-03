@@ -553,7 +553,12 @@ fn framed_prompt(role: Role, prompt: &str, first_turn: bool) -> String {
     }
 }
 
-fn full_prompt(req: &ChatRequest) -> String {
+fn attach_guidance(guidance: &str, prompt: String) -> String {
+    let guidance = guidance.trim();
+    if guidance.is_empty() { prompt } else { format!("{guidance}\n\n{prompt}") }
+}
+
+fn full_prompt(req: &ChatRequest, guidance: &str) -> String {
     let mut prompt = if req.delegation_read_only {
         req.prompt.clone()
     } else {
@@ -565,6 +570,7 @@ fn full_prompt(req: &ChatRequest) -> String {
     if let Some(f) = &req.plan_file {
         prompt = format!("(This session's current plan is in `{f}`. Read it before continuing.)\n\n{prompt}");
     }
+    let prompt = attach_guidance(guidance, prompt);
     // A fresh session mid-conversation (e.g. the user switched models) carries the prior turns.
     if req.resume.is_some() || req.history.is_empty() {
         return prompt;
@@ -590,11 +596,12 @@ fn vendor_auto_launch(req: &ChatRequest) -> bool {
     }
 }
 
-fn launch(req: &ChatRequest) -> Result<Launch, String> {
+fn launch(req: &ChatRequest, env: &ShellEnv) -> Result<Launch, String> {
     let a = adapter::adapter(req.provider)
         .ok_or_else(|| format!("{:?} can't run conversation turns yet.", req.provider))?;
     if let Some(command)=&req.context_compact {return a.build_compact(req,command);}
-    Ok(a.launch(req, full_prompt(req)))
+    let guidance = crate::guidance::injection(env, std::path::Path::new(&req.cwd));
+    Ok(a.launch(req, full_prompt(req, &guidance)))
 }
 
 fn executable(providers: &[ProviderInfo], req: &ChatRequest) -> Result<PathBuf, String> {
@@ -800,7 +807,7 @@ pub async fn run_turn(
     };
 
     let final_cancel = cancel.clone();
-    let mut result = match (executable(&providers, &req), launch(&req), direct_allowed(&req, &env)) {
+    let mut result = match (executable(&providers, &req), launch(&req, &env), direct_allowed(&req, &env)) {
         (Ok(exe), Ok(l), Ok(())) => {
             if req.context_compact.is_some() && (!providers.iter().any(|p|p.id==req.provider && adapter::native_compact_available(p)) || req.debug.as_ref().is_some_and(|d|d.output!=debug::DebugOutput::Off)) {
                 Err("Native compact capability is not verified for the installed CLI version".into())
@@ -911,7 +918,7 @@ async fn run_with_compact(
     emit(EventKind::ContextCompact{confirmed:true,receipt:Box::new(overhead)});
     if cancel.as_ref().is_some_and(|c|*c.borrow()) {return Err(TURN_CANCELLED.into());}
     let mut carrier=req.clone();carrier.context_compact=None;
-    let next=launch(&carrier)?;
+    let next=launch(&carrier, env)?;
     run_cli(exe,&carrier,next,env,mirror,proxy,emit,cancel).await
 }
 
@@ -1607,7 +1614,7 @@ mod f12_phase_tests {
             req.role = Some(Role::Reviewer);
             req.output_schema = Some(serde_json::json!({"type":"object"}));
             let events = std::sync::Mutex::new(Vec::new());
-            let result = run_cli(&exe, &req, launch(&req).unwrap(), &env, None, None,
+            let result = run_cli(&exe, &req, launch(&req, &env).unwrap(), &env, None, None,
                 &|event| events.lock().unwrap().push(event), None).await;
             assert_eq!(result.is_ok(), expected, "{payload:?}, exit {exit}: {result:?}");
             let events = events.lock().unwrap();
@@ -1800,9 +1807,10 @@ mod tests {
             role: "user".into(),
             text: "first".into(),
         }];
-        assert!(full_prompt(&req).contains("first"));
+        assert!(full_prompt(&req, "").contains("first"));
         req.resume = Some("id".into());
-        assert_eq!(full_prompt(&req), "next");
+        assert_eq!(full_prompt(&req, ""), "next");
+        assert!(full_prompt(&req, "Remember this.").starts_with("Remember this.\n\nnext"));
     }
 }
 
@@ -1858,7 +1866,7 @@ mod live {
         let r = run_cli(
             &exe,
             &req,
-            launch(&req).unwrap(),
+            launch(&req, &env).unwrap(),
             &env,
             None,
             None,
@@ -1910,7 +1918,7 @@ mod live {
                     run_cli(
                         &exe,
                         &req,
-                        launch(&req).unwrap(),
+                        launch(&req, &env).unwrap(),
                         &env,
                         None,
                         None,
@@ -1966,7 +1974,7 @@ mod live {
                     run_cli(
                         &exe,
                         &req,
-                        launch(&req).unwrap(),
+                        launch(&req, &env).unwrap(),
                         &env,
                         None,
                         None,

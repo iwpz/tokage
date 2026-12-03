@@ -18,6 +18,7 @@ import {
   Gauge,
   Play,
   Package,
+  Library,
   Info,
   Loader2,
   Plus,
@@ -450,6 +451,7 @@ const SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   security: <ShieldCheck className="size-4" />,
   proxy: <Globe className="size-4" />,
   knowledge: <Package className="size-4" />,
+  guidance: <Library className="size-4" />,
   about: <Info className="size-4" />,
 };
 

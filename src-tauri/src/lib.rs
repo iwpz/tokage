@@ -2428,11 +2428,16 @@ async fn storage_load(db: State<'_, storage::StorageState>) -> Result<storage::S
     db.get()?.load()
 }
 
-/// Queues store changes for the batched writer.
+/// Queues ordinary store changes, or waits for the complete batch to commit.
 #[tauri::command]
-async fn storage_write(db: State<'_, storage::StorageState>, service: State<'_, std::sync::Arc<tokage_native::usage_query::UsageQueryService>>, batch: storage::WriteBatch) -> Result<(), String> {
+async fn storage_write(db: State<'_, storage::StorageState>, service: State<'_, std::sync::Arc<tokage_native::usage_query::UsageQueryService>>, batch: storage::WriteBatch, wait_for_commit: Option<bool>) -> Result<(), String> {
     for setting in &batch.settings { service.update_routing(&setting.key,&setting.value)?; }
-    db.get()?.write(batch)
+    let storage = db.get()?;
+    if wait_for_commit.unwrap_or(false) {
+        storage.write_committed(batch).await
+    } else {
+        storage.write(batch)
+    }
 }
 
 /// One-time import of the localStorage data (P1.m3d). Resolves once committed.

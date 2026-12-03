@@ -408,14 +408,46 @@ function subscribe() {
   });
 }
 
-/** Imports localStorage into SQLite if that hasn't happened, then loads from SQLite. */
-async function loadFromDb(): Promise<Persisted> {
-  const snap = await storageLoad();
+/** Restore from SQLite, including any pending legacy import and one-time settings migration. */
+export async function loadFromDb(): Promise<Persisted> {
+  let snap = await storageLoad();
   const dirty = localStorage.getItem(LEGACY_DIRTY) !== null;
-  if ((snap.settings[LEGACY_IMPORTED] === true && !dirty) || !hasLegacy(localStorage)) return fromSnapshot(snap);
-  await storageImport(diff(null, readLegacy(localStorage)));
-  localStorage.removeItem(LEGACY_DIRTY);
-  return fromSnapshot(await storageLoad());
+  if ((snap.settings[LEGACY_IMPORTED] !== true || dirty) && hasLegacy(localStorage)) {
+    await storageImport(diff(null, readLegacy(localStorage)));
+    localStorage.removeItem(LEGACY_DIRTY);
+    snap = await storageLoad();
+  }
+
+  const state = fromSnapshot(snap);
+  const stored = Object.fromEntries(Object.entries(state.values)
+    .filter(([key]) => key.startsWith("settings."))
+    .map(([key, value]) => [key.slice("settings.".length), value])) as Partial<SettingsData>;
+  const migrated = migrateSettings(stored);
+  if (stored.settingsVersion === migrated.settingsVersion) return state;
+
+  // Native profiles used to write only changed preferences, omitting the version.
+  // A saved suggestion was an explicit choice. Historical auto required manual confirmation.
+  if (stored.settingsVersion === undefined && snap.settings[LEGACY_IMPORTED] !== true &&
+      (stored.contextMode === "suggest" || stored.contextMode === "auto")) {
+    migrated.contextMode = "suggest";
+  }
+  const batch = emptyBatch();
+  for (const [name, value] of Object.entries(migrated)) {
+    const key = `settings.${name}`;
+    if (state.values[key] !== value) {
+      batch.settings.push({ key, value });
+      state.values[key] = value;
+    }
+  }
+  // The ordinary diff starts from the hydrated state. It cannot detect this migration.
+  // Commit its version and changed rows together before any new preference can be saved.
+  try {
+    await storageWrite(batch, true);
+  } catch (error) {
+    // Keep the readable DB snapshot, including its conversations. The old version retries on reopen.
+    console.error("Settings migration could not be saved:", error);
+  }
+  return state;
 }
 
 /** Restores the stores before the first render and starts persisting their changes. */

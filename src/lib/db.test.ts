@@ -1,6 +1,8 @@
 import { useChat } from "../stores/chat";
-import { describe, expect, it } from "vitest";
-import { capture, diff, hasLegacy, readLegacy, restoreSessionResources, writeLegacy, type Persisted } from "./db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SETTINGS_VERSION } from "../stores/settings";
+import * as ipc from "./ipc";
+import { capture, diff, hasLegacy, LEGACY_IMPORTED, loadFromDb, readLegacy, restoreSessionResources, writeLegacy, type Persisted } from "./db";
 
 it("persists session resource choices outside the thread/queue-only conversation rows",()=>{
   const original=useChat.getState().conversations;
@@ -28,6 +30,62 @@ class MemStore {
     this.map.delete(k);
   }
 }
+
+describe("settings across database reloads", () => {
+  function database(settings: Record<string, unknown> = {}) {
+    vi.stubGlobal("localStorage", new MemStore());
+    vi.spyOn(ipc, "storageLoad").mockImplementation(async () => ({
+      projects: [], conversations: {}, settings: { ...settings }, providers: [], customPack: null,
+    }));
+    return vi.spyOn(ipc, "storageWrite").mockImplementation(async (batch, waitForCommit) => {
+      expect(waitForCommit).toBe(true);
+      for (const row of batch.settings) settings[row.key] = row.value;
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("records the version on first launch and keeps later explicit preferences", async () => {
+    const rows: Record<string, unknown> = {};
+    const write = database(rows);
+    await loadFromDb();
+    expect(rows["settings.settingsVersion"]).toBe(SETTINGS_VERSION);
+    expect(rows[LEGACY_IMPORTED]).toBeUndefined();
+    rows["settings.contextMode"] = "auto";
+    expect((await loadFromDb()).values["settings.contextMode"]).toBe("auto");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{ "settings.contextMode": "suggest" }, "suggest"],
+    [{ "settings.contextMode": "auto" }, "suggest"],
+    [{ [LEGACY_IMPORTED]: true, "settings.contextMode": "suggest" }, "off"],
+    [{ "settings.settingsVersion": 4, "settings.contextMode": "suggest" }, "off"],
+  ] as const)("migrates the saved preference once for %j", async (original, expected) => {
+    const rows: Record<string, unknown> = { ...original };
+    const write = database(rows);
+    expect((await loadFromDb()).values["settings.contextMode"]).toBe(expected);
+    expect(rows["settings.contextMode"]).toBe(expected);
+    rows["settings.contextMode"] = "suggest";
+    expect((await loadFromDb()).values["settings.contextMode"]).toBe("suggest");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains the readable snapshot and retries a rejected migration on reopen", async () => {
+    const rows: Record<string, unknown> = { "ui.sidebarWidth": 301, "settings.contextMode": "suggest" };
+    const write = database(rows);
+    write.mockRejectedValueOnce(new Error("read only"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await loadFromDb()).values["ui.sidebarWidth"]).toBe(301);
+    expect(rows["settings.settingsVersion"]).toBeUndefined();
+    await loadFromDb();
+    expect(rows["settings.settingsVersion"]).toBe(SETTINGS_VERSION);
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+});
 
 const legacy = () => {
   const s = new MemStore();

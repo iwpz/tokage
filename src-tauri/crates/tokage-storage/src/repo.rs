@@ -724,15 +724,18 @@ pub fn jobs(b: WriteBatch) -> Vec<Job> {
     out
 }
 
+pub fn apply_batch(c: &Connection, batch: WriteBatch) -> rusqlite::Result<()> {
+    for job in jobs(batch) {
+        job(c)?;
+    }
+    Ok(())
+}
+
 /// The whole legacy import as one job: all of it lands, plus the done flag, or none of it.
 /// Rows are only upserted, so retrying after a failure starts from a consistent state.
 pub fn import_job(b: WriteBatch) -> Job {
     Box::new(move |c| {
-        let mut parts = Vec::new();
-        apply_each(b, |j| parts.push(j));
-        for j in parts {
-            j(c)?;
-        }
+        apply_batch(c, b)?;
         set_setting(
             c,
             &SettingRow {

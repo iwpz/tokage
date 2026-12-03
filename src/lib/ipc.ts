@@ -1500,7 +1500,8 @@ export interface StoredSnapshot {
 }
 
 export const storageLoad = () => invoke<StoredSnapshot>("storage_load");
-export const storageWrite = (batch: WriteBatch) => invoke<void>("storage_write", { batch });
+export const storageWrite = (batch: WriteBatch, waitForCommit = false) =>
+  invoke<void>("storage_write", { batch, waitForCommit });
 export const storageImport = (batch: WriteBatch) => invoke<void>("storage_import", { batch });
 
 // Command lists (docs/11 §3). Mirrors `tokage_core::command_policy`.

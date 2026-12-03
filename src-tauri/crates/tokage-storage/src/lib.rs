@@ -144,6 +144,11 @@ impl Storage {
         Ok(())
     }
 
+    /// Commits the whole batch in a single writer job and reports the transaction result.
+    pub async fn write_committed(&self, batch: WriteBatch) -> Result<(), String> {
+        self.writer.call(Box::new(move |c| repo::apply_batch(c, batch))).await
+    }
+
     /// One-time import of the localStorage data: one transaction, sets `meta.legacyImported`
     /// on success. Never deletes rows, so a retry after a partial session is safe.
     pub async fn import(&self, batch: WriteBatch) -> Result<(), String> {
@@ -1084,6 +1089,33 @@ fn prune_backups(dir: &Path) {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn committed_settings_roll_back_together_and_are_visible_on_return() {
+        use super::{SettingRow, Storage, WriteBatch};
+        use serde_json::json;
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = Storage::open(dir.path()).unwrap();
+        let conn = db.get_conn().unwrap();
+        conn.execute_batch("CREATE TRIGGER reject_mode BEFORE INSERT ON settings
+            WHEN NEW.key = 'settings.contextMode' BEGIN SELECT RAISE(ABORT, 'read only'); END;").unwrap();
+        let batch = WriteBatch {
+            settings: vec![
+                SettingRow { key: "settings.settingsVersion".into(), value: json!(8) },
+                SettingRow { key: "settings.contextMode".into(), value: json!("suggest") },
+            ],
+            ..Default::default()
+        };
+        assert!(db.write_committed(batch.clone()).await.is_err());
+        assert!(!db.load().unwrap().settings.contains_key("settings.settingsVersion"));
+        conn.execute_batch("DROP TRIGGER reject_mode").unwrap();
+        db.write_committed(batch).await.unwrap();
+        let rows = db.load().unwrap().settings;
+        assert_eq!(rows["settings.contextMode"], json!("suggest"));
+        assert_eq!(rows["settings.settingsVersion"], json!(8));
+        assert!(!rows.contains_key(super::repo::LEGACY_IMPORTED));
+    }
+
     #[tokio::test]
     async fn account_change_recovers_only_soft_quota_fault() {
         let dir = tempfile::tempdir().unwrap();

@@ -34,6 +34,8 @@ it("SA4 sends a reviewed handoff in a fresh window without replaying the full hi
  expect(calls.resolve).not.toHaveBeenCalled();
  expect(calls.start).toHaveBeenCalledWith(expect.objectContaining({provider:"AIDER",model:"other",resume:null,history:[],prompt:`Reviewed goal and existing changes\n\n## Current user request\n${args.text}`}));
  expect(useChat.getState().conversations.s.directHandoff).toBeUndefined();
+ expect(useChat.getState().conversations.s.messages.at(-1)?.handoffFrom).toEqual(args.ref);
+ expect(calls.start.mock.calls.at(-1)?.[0].conversation.handoffFrom).toEqual(args.ref);
  expect(useChat.getState().conversations.s.messages.find(m=>m.id==="a")?.text).toBe("Progress");
 });
 

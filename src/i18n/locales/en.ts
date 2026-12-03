@@ -187,7 +187,6 @@ const en = {
     emptyTitleBefore: "What should we build in ",
     emptyTitleAfter: "?",
     switchProject: "Switch project",
-    emptyBody: "Describe a requirement. Tokage will triage it, draft a plan, and match models to each task.",
     git: {
       branch: "Current branch",
       detached: "Detached HEAD",
@@ -322,6 +321,7 @@ const en = {
       handoffQueued: "Handoff confirmed. The next send will continue with the new resource in a fresh window.",
       handoffStale: "The session changed or is waiting for execution, approval or a context action. Resolve it and review the handoff again.",
       upgradeTitle: "Switch to orchestration mode",
+      continuedFrom: "Handoff from {{model}}",
       upgradeHint: "Keep the original conversation and pass the goal and progress below to a linked plan. Existing changes must first be committed or reconciled through the normal workflow. Nothing is committed, repeated or executed automatically. Generating a plan calls the current planning resource.",
       createLinkedPlan: "Generate linked plan for review",
       upgradeUnavailable: "Check workspace trust and provide a goal and handoff.",
@@ -338,7 +338,7 @@ const en = {
       states: {awaiting_approval: "Awaiting approval", prepared: "Prepared", running: "Running or unresolved", completed: "Turn completed", failed: "Failed", stopped: "Stopped", unknown: "Unknown outcome"},
     },
     composer: {
-      placeholder: "Describe what you want to build or fix…",
+      placeholder: "Ask a question or describe a task…",
       send: "Send",
       mode: "Mode",
       modes: { auto: "Auto", plan: "Orchestration mode", direct: "Chat mode", fixed: "Orchestration · fixed model" },
@@ -395,7 +395,7 @@ const en = {
       picker: {
         label: { auto: "Model", plan: "Planning model", direct: "Execution model", fixed: "Locked model" },
         auto: "Model picked automatically",
-        autoHint: "In Auto, Tokage picks the model. Switch to Plan first, Just do it, or Single model to choose one yourself.",
+        autoHint: "Tokage picks the model automatically. You can choose one in chat or orchestration mode.",
         none: "No models available",
         recommended: "Recommended",
         manual: "Manual",
@@ -1398,7 +1398,7 @@ const en = {
     review: {
       loading: "Loading plan specification…",
       emptyTitle: "No plan specification found",
-      emptyBody: "This session has no standard technical plan yet. Send a request in Plan-first mode in chat, or use the button below to repair an existing reply into plan format with an economical model.",
+      emptyBody: "This session has no standard technical plan yet. Send a request in orchestration mode, or use the button below to repair an existing reply into plan format with an economical model.",
       reload: "Reload",
       repairing: "Repairing format with model…",
       repairFormat: "Repair format with economical model",

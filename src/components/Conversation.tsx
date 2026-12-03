@@ -394,6 +394,9 @@ export function AssistantReply({ m, sessionId }: { m: ChatMessage; sessionId: st
           {t("debugProvider.route", { source: displayModel({ provider: m.debugRoute.actualProvider, requestedModel: m.debugRoute.actualModel }).label })}
         </span>}
         {m.mode && <span className="rounded bg-accent-soft px-1.5 text-accent">{t(`workspace.composer.modes.${m.mode}`)}</span>}
+        {m.handoffFrom && <span>{t("workspace.direct.continuedFrom", {
+          model: displayModel({ provider: m.handoffFrom.provider, requestedModel: m.handoffFrom.model }).label,
+        })}</span>}
         {m.auto && <span className="rounded bg-hover px-1.5">{t("workspace.composer.modes.auto")}</span>}
       </header>
 

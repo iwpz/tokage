@@ -51,6 +51,7 @@ export function projectDirectRecovery(original:Conversation|undefined,snapshot:D
     let message:ChatMessage={...prior,
       id:assistantId,turnId:record.turnId,recovered:true,role:"assistant",text:"",mode:"direct",auto:false,
       provider:ref.provider,ref,model:record.request.model,modelName:prior?.modelName??record.request.model,variant,
+      handoffFrom:metadata?.handoffFrom??prior?.handoffFrom,
       cwd:record.request.cwd??record.cwd,contextReport:metadata?.contextReport??prior?.contextReport,parts:[],files:[],error:undefined,
       startedAt:localTiming?prior!.startedAt:record.createdAt*1000,
       endedAt:record.finishedAt==null?undefined:localTiming?prior!.endedAt:record.finishedAt*1000,

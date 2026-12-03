@@ -186,7 +186,6 @@ const zh: Resources = {
     emptyTitleBefore: "想在 ",
     emptyTitleAfter: " 里做点什么？",
     switchProject: "切换项目",
-    emptyBody: "描述一个需求。Tokage 会先分流，起草计划，再为每个任务匹配模型。",
     git: {
       branch: "当前分支",
       detached: "游离 HEAD",
@@ -321,6 +320,7 @@ const zh: Resources = {
       handoffQueued: "交接已确认，下一次发送将由新资源在新窗口接续。",
       handoffStale: "会话状态已改变或仍在等待执行、审批或上下文操作。请先处理，再重新审阅交接。",
       upgradeTitle: "切换到编排模式",
+      continuedFrom: "接续自 {{model}}",
       upgradeHint: "保留原会话，并将目标与下方进展交给新的关联计划。已有改动需先按正常流程提交或整理为干净工作区；不会自动提交、重做或启动执行。生成计划会调用当前规划资源。",
       createLinkedPlan: "生成关联计划，随后审阅",
       upgradeUnavailable: "请检查工作区信任，并提供目标和交接内容。",
@@ -337,7 +337,7 @@ const zh: Resources = {
       states: {awaiting_approval: "等待审批", prepared: "待执行", running: "执行中或待核实", completed: "本轮完成", failed: "失败", stopped: "已停止", unknown: "结果未知"},
     },
     composer: {
-      placeholder: "描述你想构建或修复的内容…",
+      placeholder: "输入问题或任务…",
       send: "发送",
       mode: "模式",
       modes: { auto: "自动判断", plan: "编排模式", direct: "对话模式", fixed: "编排 · 固定模型" },
@@ -394,7 +394,7 @@ const zh: Resources = {
       picker: {
         label: { auto: "模型", plan: "规划模型", direct: "执行模型", fixed: "指定模型" },
         auto: "自动选择模型",
-        autoHint: "自动判断模式下由 Tokage 选择模型。切换到「先规划」「直接执行」或「单模型」可手动指定。",
+        autoHint: "Tokage 会自动选择模型。可以在对话模式或编排模式中手动指定。",
         none: "无可用模型",
         recommended: "推荐",
         manual: "手动",
@@ -1389,7 +1389,7 @@ const zh: Resources = {
     review: {
       loading: "正在加载计划规约…",
       emptyTitle: "未检测到计划规约",
-      emptyBody: "当前会话尚未生成标准技术计划。可在对话中以「先规划」模式发送需求，或在下方点击调用便宜模型对已有回复进行规约格式修复。",
+      emptyBody: "当前会话尚未生成标准技术计划。可在「编排模式」中发送需求，或在下方点击调用便宜模型对已有回复进行规约格式修复。",
       reload: "重新载入",
       repairing: "模型修复格式中…",
       repairFormat: "调用便宜模型修复格式",

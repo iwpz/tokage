@@ -320,7 +320,6 @@ function ProjectWorkspace() {
               <ProjectSwitcher />
               {t("workspace.emptyTitleAfter")}
             </h1>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted">{t("workspace.emptyBody")}</p>
           </div>
         </div>
       )}
@@ -551,7 +550,10 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
       : null;
   };
   const directSelection = selectDirectResource(groupsFor.direct,conversation,picks.direct,{modelProviderPreferences,modelChannelAccess});
-  const pickFor = (m: TurnMode | "fixed") => m === "direct" ? directSelection.ref : m === "plan" ? planTurn(text||"Plan","plan",null,"plan",activeSessionId??undefined)?.ref??null : valid(m,picks[m])??recommended[m];
+  const previewSession = activeSessionId ?? (isDemoProject ? "tokage-demo-success-en-preview" : undefined);
+  const pickFor = (m: ComposerMode) => m === "direct"
+    ? directSelection.ref
+    : planTurn(text || "Plan", m, null, "plan", previewSession)?.ref ?? null;
   const openHandoff=(kind:"resource"|"plan",ref?:ModelRef)=>{
     if(!conversation||!activeSessionId||!project||busy)return;
     setError(null);
@@ -700,7 +702,6 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
       }
     }
 
-    const previewSession = activeSessionId ?? (isDemoProject ? "tokage-demo-success-en-preview" : undefined);
     const selected = planTurn(prompt, mode, null, null, previewSession);
     if (!selected) {
       setError(t("workspace.composer.noModels"));
@@ -871,7 +872,9 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   const missingModel = !execActive && !busy && !selectedModel && (!!text.trim() || modelUnavailable);
   const modelProblem = missingModel || error === t("workspace.composer.noModels");
   const modalOpen = !!handoffDialog || importOpen;
-  const notice = !modalOpen && (error || (missingModel && t(modelUnavailable
+  const trustError = error === t("settings.cli.trust.blocked");
+  const visibleError = trustError && project?.trusted ? null : error;
+  const notice = !modalOpen && (visibleError || (missingModel && t(modelUnavailable
     ? "workspace.composer.modelUnavailable" : "workspace.composer.noModels")));
   const modelDetails = direct ? <>
     <p>{t(`workspace.direct.routing.${directSelection.reason}`)}</p>
@@ -906,7 +909,10 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
       </Modal>
       {notice && <div role="alert" className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1 text-xs text-warning">
         <span>{notice}</span>
-        {modelProblem && (!error || error === t("workspace.composer.noModels")) &&
+        {trustError && visibleError && <button type="button" className="font-medium underline" onClick={() => openTrustPrompt()}>
+          {t("taskMessage.reviewTrust")}
+        </button>}
+        {modelProblem && (!visibleError || visibleError === t("workspace.composer.noModels")) &&
           <button type="button" className="font-medium underline" onClick={() => {
             if (groups.length) {
               modelTrigger.current?.focus();
@@ -1014,7 +1020,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
                 title={t("delegation.proposeHint")}
                 onClick={() => void submit(true)}>{t("delegation.propose")}</Button>
             )}
-            {activeSessionId && <MessageQueue sessionId={activeSessionId} onRestore={value =>
+            {activeSessionId && <MessageQueue sessionId={activeSessionId} onError={setError} onRestore={value =>
               setText(current => current.trim() ? `${current.trimEnd()}\n\n${value}` : value)} />}
             {busy && (
               <button

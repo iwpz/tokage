@@ -14,6 +14,7 @@ export interface DirectConversationMetadata {
   worktree?:SessionWorktree;
   isolated?:boolean;
   contextReport?:ChatMessage["contextReport"];
+  handoffFrom?:ModelRef;
 }
 
 export interface DirectRecord {

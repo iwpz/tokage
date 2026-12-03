@@ -27,22 +27,22 @@ Instead of throwing a single frontier model at every edit, test run, and retry, 
 
 ---
 
-## Two Work Styles: Direct Work & Planned Orchestration
+## Chat mode and orchestration mode
 
-Tokage adapts to the complexity of your task with two first-class modes in the composer:
+Choose a mode from the menu below your message.
 
-### 1. Direct Work (`Direct work`)
+### Chat mode
 
-New sessions default to **Direct work** for everyday coding, debugging, and repository Q&A with zero planning ceremony:
+New sessions start in **Chat mode**. One agent follows your conversation as you code, debug, or ask questions about the repository.
 
 - **Local Model Recommendation or Manual Choice** — Pick any ready CLI and model (including reasoning effort and context window variants), or let Tokage recommend the best fit for your prompt.
 - **Strict Session Continuity** — Follow-up turns stay on your chosen CLI session without silent failover. If a session is interrupted by an app restart, Tokage surfaces recoverable native transcripts directly in the workspace.
 - **Smart Model Handoff** — When you switch models mid-conversation, Tokage lets you switch immediately or generate an editable **Smart Handoff** brief (summarizing goals, completed changes, key decisions, and open items) to seed a clean context window on the new model.
-- **Upgrade to Plan** — When a direct conversation grows into a larger multi-file change, you can promote it into a linked **Plan & orchestrate** session while preserving the original conversation history.
+- **Switch to orchestration** — If a conversation grows into a larger change, review a handoff and create a linked orchestration session. The original conversation stays available.
 
-### 2. Plan & Orchestrate (`Plan & orchestrate`)
+### Orchestration mode
 
-For new features, cross-module refactors, and multi-file work, **Plan & orchestrate** separates architectural design from parallel implementation:
+In **Orchestration mode**, review a plan before executing its tasks. Open the mode menu to assign models per task or use one fixed model.
 
 - **Assign per task** — A strong planner produces the specification, shared contracts, and task DAG; Tokage's Bayesian matching engine assigns each task to the model with the lowest expected total cost that clears the first-pass confidence threshold.
 - **Single model** — Keep the full structured workflow (Specification, Shared Contracts, isolated Git worktrees, and zero-token local acceptance gates) while pinning a single model across all tasks.
@@ -142,7 +142,7 @@ Long sessions degrade both model accuracy and token economics. Tokage's **Contex
 - **Live Health State Machine** — Tracks each provider across `READY`, `MELTED` (circuit-broken), and `HALF_OPEN` states. Rate limits (`429`), quota exhaustion, or authentication errors automatically trip a cooldown timer and re-route pending tasks to healthy providers.
 - **Headless CLI & Shared Runtime** — The `tokage` command-line binary shares the exact same Rust orchestration and direct-execution runtime as the desktop app, enabling terminal workflows, scripts, and CI automation.
 - **Built-in Offline Demo Mode** — Explore the entire planning, contract review, parallel DAG execution, repair ladder, and branch delivery workflow offline at zero token cost via **Settings → Planning & models → Demo mode**.
-- **Antigravity CLI** connects through official ACP. For desktop Direct work, sign in with `agy acp --login` and verify your Google sign-in in CLI management. For automation, set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`, export `GEMINI_API_KEY`, and verify the key in CLI management.
+- **Antigravity CLI** connects through official ACP. For desktop chat mode, sign in with `agy acp --login` and verify your Google sign-in in CLI management. For automation, set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`, export `GEMINI_API_KEY`, and verify the key in CLI management.
 
 ---
 
@@ -159,7 +159,7 @@ Tokage is a **local orchestrator**, not a cloud proxy or man-in-the-middle for v
 ## Documentation
 
 - **Headless CLI Guide**: [CLI Commands & Workflows](docs/cli.md)
-- **Single-Agent & Direct Mode**: [Direct Work Architecture & Boundaries](docs/single-agent.md)
+- **Chat mode** · [Single-agent architecture and boundaries](docs/single-agent.md)
 - **CLI Compliance**: [CLI Compliance Statement](docs/cli-compliance.md)
 - **Usage & Quota Support Matrix**: [CLI Usage Support Audit](docs/cli-usage-support-audit.md)
 

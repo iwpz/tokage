@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, ChevronRight, Info, RotateCcw, Sparkles } from "lucide-react";
 import { cn } from "../lib/cn";
@@ -65,12 +65,12 @@ export function ModelPicker({
   placement?: "up" | "down";
   /** Bordered, small trigger for dense UIs. */
   compact?: boolean;
-  triggerRef?: Ref<HTMLButtonElement>;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   status?: string;
   description?: React.ReactNode;
 }) {
   const { t } = useTranslation();
-  const { open, setOpen, ref: rootRef } = usePopover<HTMLDivElement>();
+  const { open, setOpen, ref: rootRef, triggerRef: toggleRef } = usePopover<HTMLDivElement>({ trigger: triggerRef });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Model whose submenu is showing.
   const [sub, setSub] = useState<ModelRef | null>(null);
@@ -220,7 +220,7 @@ export function ModelPicker({
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        ref={triggerRef}
+        ref={toggleRef}
         aria-haspopup="tree"
         aria-expanded={open}
         aria-label={[`${label}: ${triggerText}`, status].filter(Boolean).join(" · ")}

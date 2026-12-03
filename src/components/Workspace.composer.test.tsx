@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import i18n from "../i18n";
 import { builtinDebugCatalog } from "../lib/debugProvider";
 import { updateComposerDraft } from "../lib/composerDraft";
@@ -111,4 +111,20 @@ it("keeps queued messages folded, editable and retrievable beside the draft", as
   expect(host.querySelector("textarea")?.value).toBe("Draft\n\nFirst");
   await click(button('button[aria-label="Delete"]'));
   expect(host.querySelector('section[aria-label="Queued messages"]')).toBeNull();
+});
+
+it("preserves the last queued message and surfaces a send-now failure outside the closed queue", async () => {
+  const cancel = vi.spyOn(useChat.getState(), "cancel").mockRejectedValueOnce(new Error("Could not stop the running turn"));
+  try {
+    useChat.setState({ conversations: { s: {
+      thread: null, directModel: model, messages: [{ id: "turn", role: "assistant", text: "", status: "streaming" }],
+    } } });
+    useChat.getState().enqueue("s", "Keep this message", "direct");
+    await render();
+    const toggle = [...host.querySelectorAll("button")].find(b => b.textContent === "1 queued")!;
+    await click(toggle);
+    await click(button('button[aria-label^="Send now"]'));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not stop the running turn");
+    expect(useChat.getState().conversations.s.queue?.map(item => item.text)).toEqual(["Keep this message"]);
+  } finally { cancel.mockRestore(); }
 });

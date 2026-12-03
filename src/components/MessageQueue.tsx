@@ -11,21 +11,23 @@ import { IconButton } from "./ui";
  * Messages waiting behind the running turn. Each can be edited in
  * place, pulled back into the composer, deleted, or sent now (interrupting the current turn).
  */
-export function MessageQueue({ sessionId, onRestore }: { sessionId: string; onRestore: (text: string) => void }) {
-  const queue = useChat((s) => queueOf(s.conversations[sessionId]));
-  if (!queue.length) return null;
-  return <QueuePopover key={sessionId} sessionId={sessionId} queue={queue} onRestore={onRestore} />;
+interface QueueProps {
+  sessionId: string;
+  onRestore: (text: string) => void;
+  onError: (message: string | null) => void;
 }
 
-function QueuePopover({ sessionId, queue, onRestore }: {
-  sessionId: string;
-  queue: QueuedMessage[];
-  onRestore: (text: string) => void;
-}) {
+export function MessageQueue(props: QueueProps) {
+  const { sessionId } = props;
+  const queue = useChat((s) => queueOf(s.conversations[sessionId]));
+  if (!queue.length) return null;
+  return <QueuePopover key={sessionId} queue={queue} {...props} />;
+}
+
+function QueuePopover({ sessionId, queue, onRestore, onError }: QueueProps & { queue: QueuedMessage[] }) {
   const { t } = useTranslation();
   const { open, setOpen, ref, triggerRef } = usePopover<HTMLDivElement>({ captureEscape: false });
   const id = useId();
-  const [error, setError] = useState<string | null>(null);
 
   return (
     <div ref={ref} className="shrink-0">
@@ -44,15 +46,10 @@ function QueuePopover({ sessionId, queue, onRestore }: {
               item={q}
               index={i}
               onRestore={onRestore}
-              onError={setError}
+              onError={onError}
             />
           ))}
         </ol>
-        {error && (
-          <p role="alert" className="border-t border-border px-3 py-1.5 text-xs text-warning">
-            {error}
-          </p>
-        )}
       </section>
     </div>
   );
@@ -79,11 +76,15 @@ function QueueItem({
 
   const sendNow = async () => {
     onError(null);
-    const r = await sendQueuedNow(sessionId, item.id);
-    if (r === "untrusted") {
-      onError(t("settings.cli.trust.blocked"));
-      openTrustPrompt();
-    } else if (r === "noModel") onError(t("workspace.composer.noModels"));
+    try {
+      const result = await sendQueuedNow(sessionId, item.id);
+      if (result === "untrusted") {
+        onError(t("settings.cli.trust.blocked"));
+        openTrustPrompt();
+      } else if (result === "noModel") onError(t("workspace.composer.noModels"));
+    } catch (cause) {
+      onError(String(cause));
+    }
   };
 
   if (editing) {

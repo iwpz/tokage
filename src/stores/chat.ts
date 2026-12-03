@@ -129,6 +129,8 @@ export interface ChatMessage {
   compactAction?: { actionId:number; method:"instruction"|"fresh"|"native"; state:"starting"|"running"|"completed"|"failed"|"cancelled"|"unknown"; preparedPayload?:string;nativeCostUsd?:number|null;nativeConfirmed?:boolean;requestMessageId?:string;failureReceipt?:"pending"|"saved"|"error";recovery?:"queued"|"ignored" };
   /** Single-model switch notice and optional smart handoff data. */
   modelSwitch?: ModelSwitchInfo;
+  /** Previous model for a reviewed direct handoff on this turn. */
+  handoffFrom?: ModelRef;
   /** ID of the smart handoff message carried by this assistant turn. */
   handoffCarrierMessageId?: string;
   /** Model the CLI reported running (resolved alias, or the pick of its auto router). */
@@ -1240,9 +1242,11 @@ export const useChat = create<ChatState>()(
         // Later turns, on any CLI, are pointed at the saved plan.
         const planFile = [...conv.messages].reverse().find((m) => m.plan && m.cwd === cwd)?.plan?.path ?? null;
         const userMessageId=uid();
+        const handoffFrom = handoff ? conv.messages.find(m => m.id === handoff.sourceMessageId)?.ref : undefined;
         const assistant: ChatMessage = {
           turnId,
           id: assistantId,
+          handoffFrom,
           role: "assistant",
           text: "",
           mode,
@@ -1344,7 +1348,7 @@ export const useChat = create<ChatState>()(
               projectPath:project?.path??cwd,
               sessionTitle:project?.sessions.find(s=>s.id===sessionId)?.title??text.split("\n")[0].slice(0,60),
               worktree:project?.sessions.find(s=>s.id===sessionId)?.worktree,
-              isolated,contextReport,
+              isolated,contextReport,handoffFrom,
             }:undefined,
             turnId,
             cwd,

@@ -6,7 +6,7 @@ import { useExecution } from "../stores/execution";
 import { sessionCwd, useProjects } from "../stores/projects";
 import { useChat } from "../stores/chat";
 import { useRuntime } from "../stores/runtime";
-import { loadPlan } from "./ipc";
+import { loadPlan, type Plan } from "./ipc";
 import { createRuntimePlan } from "./runtimeDispatch";
 import { planTurn } from "./turn";
 
@@ -27,8 +27,55 @@ export function mayExecuteLegacyPipeline(sessionId: string): boolean {
   return hasActiveLegacyPipeline(sessionId);
 }
 
-/** Import the on-disk plan into shared runtime under the same session id. */
-export async function upgradeSessionToRuntime(sessionId: string): Promise<void> {
+/**
+ * Import a plan into a fresh shared runtime session.
+ * Legacy run IDs are reserved by admission; the source session stays for history.
+ */
+export async function startRuntimeFromPlan(sourceSessionId: string, plan: Plan, requirementText?: string): Promise<string> {
+  if (!usesSharedTransport(sourceSessionId)) {
+    throw new Error(i18n.t("runtimeErr.upgradeSharedOnly"));
+  }
+  if (hasActiveLegacyPipeline(sourceSessionId)) {
+    throw new Error(i18n.t("runtimeErr.finishLegacyFirst"));
+  }
+  if (!plan?.tasks?.length) throw new Error(i18n.t("runtimeErr.upgradeNoPlan"));
+  const project = useProjects.getState().projects.find((p) => p.sessions.some((s) => s.id === sourceSessionId));
+  if (!project) throw new Error(i18n.t("runtimeErr.upgradeNoProject"));
+  const source = project.sessions.find((s) => s.id === sourceSessionId);
+  if (!source) throw new Error(i18n.t("runtimeErr.upgradeNoProject"));
+  const cwd = sessionCwd(project, sourceSessionId);
+  const conv = useChat.getState().conversations[sourceSessionId];
+  const requirement =
+    requirementText?.trim() ||
+    conv?.messages.find((m) => m.role === "user")?.text ||
+    plan.spec.goal;
+  const locked = conv?.lockedModel;
+  const selected = planTurn(
+    requirement,
+    locked ? "fixed" : "plan",
+    locked ? { ref: locked, mode: "plan" } : null,
+    "plan",
+    sourceSessionId,
+  );
+  if (!selected) throw new Error(i18n.t("workspace.composer.noModels"));
+  const id = useProjects.getState().createSession(
+    project.id,
+    requirement.split("\n")[0].slice(0, 60),
+    source.worktree,
+  );
+  useChat.setState((s) => ({
+    conversations: {
+      ...s.conversations,
+      [id]: { messages: [], thread: null, linkedFrom: { sessionId: sourceSessionId, kind: "plan-upgrade" } },
+    },
+  }));
+  if (locked) useChat.getState().setLockedModel(id, locked);
+  await createRuntimePlan(id, cwd, requirement, selected, !!locked, plan);
+  return id;
+}
+
+/** Load the on-disk plan and open it as a fresh shared runtime session. */
+export async function upgradeSessionToRuntime(sessionId: string): Promise<string> {
   if (!usesSharedTransport(sessionId)) {
     throw new Error(i18n.t("runtimeErr.upgradeSharedOnly"));
   }
@@ -43,10 +90,5 @@ export async function upgradeSessionToRuntime(sessionId: string): Promise<void> 
   const cwd = sessionCwd(project, sessionId);
   const plan = await loadPlan(cwd, sessionId);
   if (!plan?.tasks?.length) throw new Error(i18n.t("runtimeErr.upgradeNoPlan"));
-  const conv = useChat.getState().conversations[sessionId];
-  const requirement = conv?.messages.find((m) => m.role === "user")?.text ?? plan.spec.goal;
-  const locked = conv?.lockedModel;
-  const selected = planTurn(requirement, locked ? "fixed" : "plan", locked ? { ref: locked, mode: "plan" } : null, "plan", sessionId);
-  if (!selected) throw new Error(i18n.t("workspace.composer.noModels"));
-  await createRuntimePlan(sessionId, cwd, requirement, selected, !!locked, plan);
+  return startRuntimeFromPlan(sessionId, plan);
 }

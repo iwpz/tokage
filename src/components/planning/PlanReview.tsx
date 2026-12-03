@@ -1,7 +1,6 @@
-import { createRuntimePlan } from "../../lib/runtimeDispatch";
-import { planTurn } from "../../lib/turn";
 import { planIdentity } from "../../lib/planIdentity";
 import { demoIdentity } from "../../lib/demoIdentity";
+import { hasActiveLegacyPipeline, startRuntimeFromPlan } from "../../lib/legacySunset";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import i18n from "../../i18n";
@@ -42,7 +41,6 @@ import { useExecution } from "../../stores/execution";
 import { useProjects } from "../../stores/projects";
 import { useSettings } from "../../stores/settings";
 import { dispatchReadyTasks, syncMainSessionState } from "../../lib/taskRunner";
-import { hasActiveLegacyPipeline } from "../../lib/legacySunset";
 import { localizeIssue } from "../../lib/planIssue";
 
 type PlanSubTab = "spec" | "contracts" | "tasks";
@@ -136,18 +134,8 @@ export function PlanReview({
       }
       setApproving(true);
       try {
-        const conv = useChat.getState().conversations[sessionId];
-        const requirement = conv?.messages.find((m) => m.role === "user")?.text ?? plan.spec.goal;
-        const locked = conv?.lockedModel;
-        const selected = planTurn(
-          requirement,
-          locked ? "fixed" : "plan",
-          locked ? { ref: locked, mode: "plan" } : null,
-          "plan",
-          sessionId,
-        );
-        if (!selected) throw new Error(t("workspace.composer.noModels"));
-        await createRuntimePlan(sessionId, cwd, requirement, selected, !!locked, plan);
+        // Fresh run id: legacy session ids are reserved by runtime admission.
+        await startRuntimeFromPlan(sessionId, plan);
         onSwitchTab?.("pipeline");
       } catch (e) {
         setAutoApproveHint(String(e));

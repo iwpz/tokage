@@ -27,6 +27,7 @@ import { useUi } from "../../stores/ui";
 import { cn } from "../../lib/cn";
 import { Badge, Card, IconButton } from "../ui";
 import { ProviderLogo } from "../ProviderLogo";
+import { providerLabel } from "../../lib/providerLabel";
 
 interface TooltipState {
   rect: DOMRect;
@@ -1148,26 +1149,4 @@ function TokenSeriesChart({ points }: { points: UsageDashboard["tokenSeries"] })
   );
 }
 
-function providerLabel(id: ProviderId | string): string {
-  switch (id) {
-    case "CLAUDE_CODE":
-      return "Claude Code";
-    case "CODEX_CLI":
-      return "Codex CLI";
-    case "CURSOR_CLI":
-      return "Cursor CLI";
-    case "COPILOT_CLI":
-      return "GitHub Copilot";
-    case "ANTIGRAVITY_CLI":
-      return "Antigravity";
-    case "AIDER":
-      return "Aider";
-    case "OPENCODE":
-      return "OpenCode";
-    case "REASONIX":
-      return "Reasonix";
-    default:
-      return id;
-  }
-}
 

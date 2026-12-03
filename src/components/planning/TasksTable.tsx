@@ -20,28 +20,8 @@ import type { ModelParams, ProviderId, TaskAssignment, TaskItem, TaskSize, Valid
 import { ProviderLogo } from "../ProviderLogo";
 import { localizeIssue } from "../../lib/planIssue";
 
-export function providerLabel(id: ProviderId | string): string {
-  switch (id) {
-    case "CLAUDE_CODE":
-      return "Claude Code";
-    case "CODEX_CLI":
-      return "Codex CLI";
-    case "CURSOR_CLI":
-      return "Cursor CLI";
-    case "COPILOT_CLI":
-      return "GitHub Copilot";
-    case "ANTIGRAVITY_CLI":
-      return "Antigravity";
-    case "AIDER":
-      return "Aider";
-    case "OPENCODE":
-      return "OpenCode";
-    case "REASONIX":
-      return "Reasonix";
-    default:
-      return id;
-  }
-}
+import { providerLabel } from "../../lib/providerLabel";
+export { providerLabel };
 
 import { TaskModelPicker } from "./TaskModelPicker";
 export { TaskModelPicker, type TaskModelChoice } from "./TaskModelPicker";

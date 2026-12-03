@@ -7,12 +7,14 @@ vi.mock("../../stores/runtime",()=>({useRuntime:Object.assign((select:(state:any
 vi.mock("../../stores/projects",()=>({useProjects:{getState:()=>({projects:[{trusted:mocks.trusted,sessions:[{id:"run"}]}]})}}));
 vi.mock("../../lib/runtime",async original=>({...await original<object>(),runtimeRouteTaskMessage:mocks.route,runtimeSubmit:mocks.submit,runtimeTaskContext:mocks.taskContext}));
 import {RuntimeComposer} from "./RuntimeComposer";
+import {updateComposerDraft} from "../../lib/composerDraft";
 import {taskContextInputs,taskContextSnapshot} from "../../../tests/fixtures/runtime-context";
 import i18n from "../../i18n";
 let host:HTMLDivElement,root:Root;
 const preview={revision:7,configHash:"hash",planDigest:"digest",route:{type:"TASK_EXECUTION_WINDOW",task_id:"T1",reason:"Matched task T1"},taskId:"T1",sourceTurn:"a",unavailableReason:null};
 beforeEach(async()=>{
  (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;vi.useFakeTimers();vi.clearAllMocks();mocks.trusted=true;
+ updateComposerDraft("followup:run", "");updateComposerDraft("followup-target:run", "");
  await i18n.changeLanguage("en");mocks.route.mockResolvedValue(preview);mocks.submit.mockResolvedValue({revision:8});mocks.refresh.mockResolvedValue(undefined);mocks.taskContext.mockResolvedValue(null);
  mocks.state={runs:{run:{snapshot:taskContextSnapshot()}},readErrors:{},errors:{},command:mocks.command,refresh:mocks.refresh};
  host=document.createElement("div");document.body.append(host);root=createRoot(host);
@@ -20,9 +22,11 @@ beforeEach(async()=>{
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();});
 async function render(){await act(async()=>root.render(<RuntimeComposer sessionId="run"/>));}
 async function type(text:string){await act(async()=>{const input=host.querySelector("textarea")!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(input,text);input.dispatchEvent(new Event("input",{bubbles:true}));input.dispatchEvent(new Event("change",{bubbles:true}));});await act(async()=>{await vi.advanceTimersByTimeAsync(210);});}
-const send=()=>[...host.querySelectorAll("button")].find(b=>b.textContent==="Send to task")!;
+const send=()=>[...host.querySelectorAll("button")].find(b=>b.textContent?.startsWith("Send to "))!;
 it("previews auto routing before context and sends the exact message with the reviewed source and revision",async()=>{
- await render();expect(mocks.route).not.toHaveBeenCalled();await type("  T1: repair this\n ");
+ await render();expect(mocks.route).not.toHaveBeenCalled();expect(host.querySelector('[role="alert"]')).toBeNull();
+ expect(host.textContent).not.toContain("existing approval");await type("  T1: repair this\n ");
+ expect(send().textContent).toBe("Send to T1");expect(send().title).toBe("Matched task T1");
  expect(mocks.route).toHaveBeenLastCalledWith("run","  T1: repair this\n ",null);expect(mocks.submit).not.toHaveBeenCalled();expect(send().disabled).toBe(false);
  await act(async()=>{send().click();send().click();});
  expect(mocks.submit).toHaveBeenCalledTimes(1);expect(mocks.submit).toHaveBeenCalledWith(expect.objectContaining({runId:"run",expectedRevision:7,command:{type:"AppendRoutedTaskMessage",payload:{message:"  T1: repair this\n ",explicitTaskId:null,targetTaskId:"T1",sourceTurn:"a",configHash:"hash",confirmationDigest:"digest"}}}));
@@ -46,6 +50,30 @@ it("late routing cannot replace a newer explicit target preview",async()=>{
 it("a rejected target or lost submit acknowledgement keeps the draft and never dispatches through a fallback",async()=>{
  await render();await type("T1 follow-up");mocks.submit.mockRejectedValue(new Error("revision conflict"));await act(async()=>send().click());
  expect(host.querySelector("textarea")!.value).toBe("T1 follow-up");expect(host.textContent).toContain("revision conflict");expect(mocks.submit).toHaveBeenCalledTimes(1);expect(mocks.command).not.toHaveBeenCalled();
+});
+it("keeps a completed target explicit and restores both the target and draft after visiting another tab",async()=>{
+ await render();
+ await act(async()=>{const select=host.querySelector("select")!;select.value="T1";select.dispatchEvent(new Event("change",{bubbles:true}));});
+ mocks.state.runs.run.snapshot.execution.tasks.T1.state="DONE";
+ mocks.route.mockResolvedValue({...preview,unavailableReason:"Task finished"});
+ await type("unfinished draft");
+ expect(send().disabled).toBe(true);
+ const notice=host.querySelector<HTMLElement>('[role="alert"]')!;
+ expect(notice.textContent).toContain("T1 is complete.");
+ await act(async()=>notice.querySelector("button")!.click());
+ expect(document.activeElement).toBe(host.querySelector("select"));
+ await act(async()=>root.render(null));await render();
+ expect(host.querySelector("textarea")?.value).toBe("unfinished draft");expect(host.querySelector("select")?.value).toBe("T1");
+ expect(send().disabled).toBe(true);expect(mocks.submit).not.toHaveBeenCalled();
+});
+it("prioritizes a read error and retries without submitting or losing the draft",async()=>{
+ await render();mocks.state.readErrors.run="Lost connection";
+ mocks.route.mockResolvedValue({...preview,unavailableReason:"Task finished"});await type("wait for reconnection");
+ expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+ expect(host.querySelector('[role="alert"]')?.textContent).toContain("Lost connection");
+ await act(async()=>host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+ expect(mocks.refresh).toHaveBeenCalledWith("run");expect(mocks.submit).not.toHaveBeenCalled();
+ expect(host.querySelector("textarea")!.value).toBe("wait for reconnection");
 });
 it("trust is checked at send time and plan/direct routes remain explanatory",async()=>{
  await render();await type("T1");mocks.trusted=false;await act(async()=>send().click());expect(mocks.submit).not.toHaveBeenCalled();

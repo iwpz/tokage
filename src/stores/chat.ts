@@ -26,6 +26,7 @@ import {
   type ChatEvent,
   type FileChangeKind,
   type ProviderId,
+  type TodoItem,
   type ToolKind,
   type TurnMode,
   type UserDecision,
@@ -146,6 +147,8 @@ export interface ChatMessage {
   parts?: Part[];
   /** Latest change per path; diffs are cumulative over the turn. */
   files?: FileChange[];
+  /** Latest checklist for this turn. A new event replaces the list. */
+  todos?: TodoItem[];
   status?: "streaming" | "done" | "error" | "cancelled" | "waiting_approval";
   /** Plan turns: where Tokage saved the plan (relative to `cwd`) and its version. */
   plan?: { path: string; version: number } | null;
@@ -352,6 +355,8 @@ export function reduceChatMessage(m: ChatMessage, e: ChatEvent, sessionId?: stri
         ...m,
         parts: parts.map((p) => (p.type === "tool" && p.id === e.id ? { ...p, ok: e.ok, done: true, output: e.output } : p)),
       };
+    case "todoList":
+      return { ...m, todos: e.items };
     case "fileChange": {
       const change: FileChange = {
         path: e.path,

@@ -279,6 +279,16 @@ impl Codex {
                     out.tool_end(&id, ok, None);
                 }
             }
+            "todo_list" | "todo" | "todoList" | "plan" | "function_call" | "tool_call"
+            | "custom_tool_call" | "dynamic_tool_call" | "dynamicToolCall"
+                if super::todo::is_codex_plan_item(item) =>
+            {
+                if done {
+                    if let Some(items) = super::todo::todos_from_codex_item(item) {
+                        out.todos(items);
+                    }
+                }
+            }
             "web_search" => {
                 if !done {
                     out.tool_start(&id, ToolKind::Web, s(item, "query").unwrap_or_default(), None);
@@ -356,6 +366,31 @@ mod tests {
         out.evs.clear();
         parser.line(&serde_json::json!({"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":20,"cache_write_input_tokens":-1,"output_tokens":30}}),&mut out);
         assert!(out.evs.iter().any(|e|matches!(e,Ev::Emit(EventKind::UsageAccounting{snapshot}) if snapshot.total.is_none())));
+    }
+
+    #[test]
+    fn update_plan_becomes_a_checklist_without_a_tool_row() {
+        let mut parser = Codex::default();
+        let mut out = Out::default();
+        parser.line(&serde_json::json!({
+            "type": "item.completed",
+            "item": {
+                "id": "plan1",
+                "type": "function_call",
+                "name": "update_plan",
+                "arguments": {"plan": [
+                    {"step": "Inspect", "status": "completed"},
+                    {"step": "Patch", "status": "in_progress"},
+                    {"step": "Verify", "completed": false}
+                ]}
+            }
+        }), &mut out);
+        assert!(out.evs.iter().any(|event| matches!(event, Ev::Emit(EventKind::TodoList { items })
+            if items.len() == 3
+                && items[0].status == tokage_core::TodoStatus::Completed
+                && items[1].status == tokage_core::TodoStatus::InProgress
+                && items[2].status == tokage_core::TodoStatus::Pending)));
+        assert!(out.evs.iter().all(|event| !matches!(event, Ev::Emit(EventKind::ToolStart { .. } | EventKind::ToolEnd { .. }))));
     }
     #[test]
     fn fixture() {

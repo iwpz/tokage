@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use regex::Regex;
-use tokage_core::EventKind;
+use tokage_core::{EventKind, TodoItem};
 
 use super::child_env::{is_credential, CREDENTIAL_ENV};
 use crate::env::ShellEnv;
@@ -176,6 +176,12 @@ impl Redactor {
                 recoverable,
             },
             EventKind::StructuredOutput { json } => EventKind::StructuredOutput { json: self.redact_text(&json) },
+            EventKind::TodoList { items } => EventKind::TodoList {
+                items: items
+                    .into_iter()
+                    .map(|item| TodoItem { text: self.redact_text(&item.text), ..item })
+                    .collect(),
+            },
             EventKind::Warning{message}=>EventKind::Warning{message:self.redact_text(&message)},
             EventKind::Quota{raw,reset_at,retrying}=>EventKind::Quota{raw:self.redact_text(&raw),reset_at:reset_at.map(|s|self.redact_text(&s)),retrying},
             other => other,

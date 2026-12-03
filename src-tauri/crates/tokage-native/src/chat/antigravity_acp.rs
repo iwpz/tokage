@@ -2,7 +2,7 @@
 use super::{ChatRequest, EventKind, Launch, Out, Parser, Role, ToolKind};
 use crate::{env::ShellEnv, providers::ModelInfo};
 use serde_json::{json, Value};
-use std::{collections::HashSet, path::Path, process::Stdio, time::Duration};
+use std::{collections::{HashMap, HashSet}, path::Path, process::Stdio, time::Duration};
 use tokage_core::{AuthMode, ProviderId, UsageSource};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -136,6 +136,8 @@ struct Acp {
     models: Vec<ModelInfo>,
     pending_option: Option<(String, String)>,
     tools: HashSet<String>,
+    /// `update_steps` input, kept until the call settles. A failed call never replaces the list.
+    pending_steps: HashMap<String, Value>,
     context_tokens: Option<u64>,
     saw_text: bool,
 }
@@ -156,6 +158,7 @@ impl Acp {
             models: vec![],
             pending_option: None,
             tools: HashSet::new(),
+            pending_steps: HashMap::new(),
             context_tokens: None,
             saw_text: false,
         }
@@ -430,6 +433,9 @@ impl Acp {
                 let Some(id) = update["toolCallId"].as_str() else {
                     return;
                 };
+                if self.capture_steps(id, update, out) {
+                    return;
+                }
                 if self.tools.insert(id.into()) {
                     let tool = match update["kind"].as_str() {
                         Some("read") => ToolKind::Read,
@@ -456,6 +462,44 @@ impl Acp {
             }
             _ => {}
         }
+    }
+
+    /// `update_steps` is the checklist, not a generic tool row. A rejected or empty call
+    /// leaves the list already on screen.
+    fn capture_steps(&mut self, id: &str, update: &Value, out: &mut Out) -> bool {
+        if update
+            .get("_meta")
+            .and_then(|meta| meta.get("is_mcp_tool_call"))
+            .and_then(|value| value.as_bool())
+            == Some(true)
+        {
+            return false;
+        }
+        let known = self.pending_steps.contains_key(id);
+        if !known && !super::todo::is_update_steps(update) {
+            return false;
+        }
+        if self.tools.contains(id) && !known {
+            return false;
+        }
+        if let Some(input) = super::todo::steps_input(update) {
+            self.pending_steps.insert(id.into(), input);
+        }
+        match update["status"].as_str() {
+            Some("completed") => {
+                let input = self.pending_steps.remove(id);
+                if let Some(items) = input.as_ref().and_then(super::todo::todos_from_steps) {
+                    if !items.is_empty() {
+                        out.todos(items);
+                    }
+                }
+            }
+            Some("failed") => {
+                self.pending_steps.remove(id);
+            }
+            _ => {}
+        }
+        true
     }
 }
 
@@ -870,5 +914,41 @@ mod tests {
             parser.take_input()[0]["result"]["outcome"]["outcome"],
             "cancelled"
         );
+    }
+
+    #[test]
+    fn update_steps_shows_the_list_only_when_the_call_succeeds() {
+        let mut parser = Acp::new("/workspace", None, Auth::Google, Some(turn("accept-edits")));
+        parser.step = Step::Prompt;
+        parser.session = Some("ag1".into());
+        let mut out = Out::default();
+        let frame = |id: &str, status: &str, steps: Value| {
+            json!({"jsonrpc":"2.0","method":"session/update","params":{
+                "sessionId":"ag1",
+                "update":{
+                    "sessionUpdate":"tool_call",
+                    "toolCallId": id,
+                    "title": "Run update_steps",
+                    "status": status,
+                    "rawInput": {"steps": steps}
+                }
+            }})
+        };
+        parser.line(&frame("steps-1", "in_progress", json!([
+            {"title":"Inspect","status":"done"},
+            {"title":"Patch","status":"in_progress"},
+            {"title":"Verify","status":"pending"}
+        ])), &mut out);
+        assert!(out.evs.is_empty());
+        parser.line(&json!({"jsonrpc":"2.0","method":"session/update","params":{
+            "sessionId":"ag1",
+            "update":{"sessionUpdate":"tool_call_update","toolCallId":"steps-1","status":"completed"}
+        }}), &mut out);
+        assert!(out.evs.iter().any(|event| matches!(event, Ev::Emit(EventKind::TodoList { items })
+            if items.len() == 3 && items[1].status == tokage_core::TodoStatus::InProgress)));
+        assert!(out.evs.iter().all(|event| !matches!(event, Ev::Emit(EventKind::ToolStart { .. }))));
+        let before = out.evs.len();
+        parser.line(&frame("steps-2", "completed", json!([])), &mut out);
+        assert_eq!(out.evs.len(), before);
     }
 }

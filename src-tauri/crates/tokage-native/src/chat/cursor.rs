@@ -129,6 +129,8 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
 
 use std::collections::HashSet;
 
+use super::TodoItem;
+
 const REJECTED: &str = "Not run: the command isn't on Cursor CLI's allowlist.";
 
 #[derive(Default)]
@@ -138,6 +140,7 @@ pub struct Cursor {
     /// Text streamed for the current block, to recognise its repeat.
     pub pending: String,
     pub model_calls: HashSet<String>,
+    todos: Vec<TodoItem>,
 }
 
 impl Parser for Cursor {
@@ -234,7 +237,7 @@ impl Parser for Cursor {
 }
 
 impl Cursor {
-    fn tool(&self, v: &serde_json::Value, out: &mut Out) {
+    fn tool(&mut self, v: &serde_json::Value, out: &mut Out) {
         let id = s(v, "call_id").unwrap_or_default();
         let Some((name, call)) = v["tool_call"]
             .as_object()
@@ -243,6 +246,14 @@ impl Cursor {
             return;
         };
         let a = &call["args"];
+        if super::todo::cursor_todo_tool(name) {
+            let result = &call["result"];
+            let source = if a.get("todos").is_some() || a.get("plan").is_some() { a } else { result };
+            if super::todo::apply_cursor_todos(source, &mut self.todos) {
+                out.todos(self.todos.clone());
+            }
+            return;
+        }
         let path = |k: &str| s(a, k).map(|p| rel(&self.cwd, &p)).unwrap_or_default();
         if v["subtype"] == "started" {
             let (kind, title) = match name.as_str() {
@@ -597,5 +608,33 @@ mod grok_tests {
         }
         std::fs::write(root.join("config.toml"), "[ui]\nyolo=true").unwrap();
         assert!(grok_direct_limit(&env, None).is_some());
+    }
+
+    #[test]
+    fn todo_tool_call_merges_into_one_list() {
+        let mut parser = Cursor::default();
+        let mut out = Out::default();
+        let call = |merge: bool, todos: serde_json::Value| {
+            serde_json::json!({
+                "type": "tool_call",
+                "subtype": "started",
+                "call_id": "todo",
+                "tool_call": {"todoWriteToolCall": {"args": {"merge": merge, "todos": todos}}}
+            })
+        };
+        parser.line(&call(false, serde_json::json!([
+            {"id": "1", "content": "Scaffold", "status": "completed"},
+            {"id": "2", "content": "Auth", "status": "pending"}
+        ])), &mut out);
+        parser.line(&call(true, serde_json::json!([
+            {"id": "2", "content": "Auth", "status": "in_progress"}
+        ])), &mut out);
+        let list = out.evs.iter().rev().find_map(|event| match event {
+            Ev::Emit(EventKind::TodoList { items }) => Some(items.clone()),
+            _ => None,
+        }).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[1].status, tokage_core::TodoStatus::InProgress);
+        assert!(out.evs.iter().all(|event| !matches!(event, Ev::Emit(EventKind::ToolStart { .. }))));
     }
 }

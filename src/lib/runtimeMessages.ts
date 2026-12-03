@@ -8,6 +8,7 @@ export function runtimeMessage(snapshot: RuntimeSnapshot, turn: RuntimeTurn, row
   const files: NonNullable<ChatMessage["files"]> = [];
   let text = "";
   let usage: ChatMessage["usage"];
+  let todos: ChatMessage["todos"];
   let error = turn.error ?? undefined;
   const append = (type: "text" | "reasoning", value: string) => {
     const last = parts.at(-1);
@@ -33,6 +34,7 @@ export function runtimeMessage(snapshot: RuntimeSnapshot, turn: RuntimeTurn, row
         if (tool && !tool.files.includes(file.path)) tool.files.push(file.path);
         break;
       }
+      case "todoList": todos = e.items; break;
       case "warning": parts.push({ type: "warning", message: e.message }); break;
       case "quota": parts.push({ type: "quota", raw: e.raw, resetAt: e.resetAt, retrying: e.retrying }); break;
       case "error": error = e.message; break;
@@ -45,6 +47,7 @@ export function runtimeMessage(snapshot: RuntimeSnapshot, turn: RuntimeTurn, row
     id: turn.id, role: "assistant", text, parts, files, cwd: snapshot.config.workspace,
     provider: turn.requested.provider as ProviderId, model: turn.requested.requestedModel,
     reportedModel: turn.observedModel ?? undefined, mode: turn.role === "planner" ? "plan" : "direct",
+    todos,
     status: error ? "error" : turn.approval && !turn.approval.decision ? "waiting_approval" : !turn.ended ? "streaming" : (turn.status === "Stopped" || turn.status.toLowerCase().includes("cancel")) ? "cancelled" : "done",
     error, usage: usage ?? (turn.costUsd == null ? undefined : { input: 0, output: 0, costUsd: turn.costUsd }),
   };

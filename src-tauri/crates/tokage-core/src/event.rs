@@ -125,6 +125,25 @@ pub enum Change {
     Deleted,
 }
 
+/// One row in Tokage's checklist. Vendor tools are normalized before they reach the UI.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TodoItem {
+    pub id: String,
+    pub text: String,
+    pub status: TodoStatus,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TodoStatus {
+    Pending,
+    InProgress,
+    Completed,
+    Skipped,
+    Failed,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(
     tag = "kind",
@@ -157,6 +176,9 @@ pub enum EventKind {
         ok: Option<bool>,
         output: Option<String>,
     },
+    /// Replaces the turn's checklist. Vendors send a full list or a merged one; adapters
+    /// always publish the list to show.
+    TodoList { items: Vec<TodoItem> },
     /// A file the turn created, edited or deleted. `diff` is unified, `None` when the
     /// previous content is unknown (outside git) or the file is too large.
     FileChange {

@@ -138,6 +138,16 @@ impl Stream {
             }
             // Planning never permits file writes, including a protocol that claims they succeeded.
             "fileChange" => self.fail(out, "Read-only Codex planner reported a file modification"),
+            "todoList" | "todo" | "plan" | "functionCall" | "toolCall" | "mcpToolCall"
+            | "dynamicToolCall"
+                if super::todo::is_codex_plan_item(item) =>
+            {
+                if done {
+                    if let Some(items) = super::todo::todos_from_codex_item(item) {
+                        out.todos(items);
+                    }
+                }
+            }
             "mcpToolCall" | "dynamicToolCall" | "webSearch" => {
                 if done {
                     out.tool_end(id, Some(item["status"] != "failed"), None);

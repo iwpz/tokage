@@ -216,6 +216,15 @@ export interface ChatRequest {
 
 export type ToolKind = "command" | "read" | "search" | "edit" | "web" | "agent" | "other";
 
+export type TodoStatus = "pending" | "in_progress" | "completed" | "skipped" | "failed";
+
+/** One row of Tokage's checklist. Adapters already merged the vendor list. */
+export interface TodoItem {
+  id: string;
+  text: string;
+  status: TodoStatus;
+}
+
 export type FileChangeKind = "added" | "modified" | "deleted";
 
 export type NativeUsageSnapshot = {protocol:string;total:{inputIncludingCache:number;cacheRead:number;cacheWrite:number;output:number}|null};
@@ -233,6 +242,8 @@ export type ChatEventKind =
   | { kind: "text"; text: string }
   | { kind: "toolStart"; id: string; tool: ToolKind; title: string; detail: string | null }
   | { kind: "toolEnd"; id: string; ok: boolean | null; output: string | null }
+  /** Replaces the turn's checklist. */
+  | { kind: "todoList"; items: TodoItem[] }
   | {
       kind: "fileChange";
       toolId: string | null;

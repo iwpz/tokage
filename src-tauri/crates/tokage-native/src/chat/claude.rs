@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{rel, s, ChatRequest, EventKind, FileTouch, Launch, Out, Parser, ToolKind, READONLY_SHELL};
+use super::{rel, s, ChatRequest, EventKind, FileTouch, Launch, Out, Parser, TodoItem, ToolKind, READONLY_SHELL};
 use crate::providers::{trust_args, ProviderId};
 
 /// Set when Claude Code runs inside another Claude session; a child that sees them tries to
@@ -109,6 +109,9 @@ pub struct Claude {
     structured_seen: bool,
     /// Tool name and optional command per tool_use id.
     tools: HashMap<String, (String, Option<String>)>,
+    todos: Vec<TodoItem>,
+    /// List before a checklist call, restored when that call fails.
+    todo_snapshots: HashMap<String, Vec<TodoItem>>,
     /// Accumulated steps and outputs of subagents keyed by parent tool id.
     subagent_logs: HashMap<String, Vec<String>>,
     last_context_tokens: Option<u64>,
@@ -233,6 +236,19 @@ impl Parser for Claude {
                 for b in blocks.iter().filter(|b| b["type"] == "tool_result") {
                     let id = s(b, "tool_use_id").unwrap_or_default();
                     let ok = !b["is_error"].as_bool().unwrap_or(false);
+                    if self.tools.get(&id).is_some_and(|(name, _)| super::todo::is_claude_checklist(name)) {
+                        if ok {
+                            if let Some(items) = super::todo::claude_result_todos(&v["tool_use_result"]) {
+                                self.todos = items;
+                                out.todos(self.todos.clone());
+                            }
+                            self.todo_snapshots.remove(&id);
+                        } else if let Some(previous) = self.todo_snapshots.remove(&id) {
+                            self.todos = previous;
+                            out.todos(self.todos.clone());
+                        }
+                        continue;
+                    }
                     let text = result_text(&b["content"]);
 
                     // If this tool was an Agent or has collected subagent logs, assemble rich report
@@ -363,6 +379,14 @@ impl Claude {
         let id = s(b, "id").unwrap_or_default();
         let name = s(b, "name").unwrap_or_default();
         let i = &b["input"];
+        if super::todo::is_claude_checklist(&name) {
+            let previous = self.todos.clone();
+            super::todo::apply_claude_checklist(&name, i, &mut self.todos);
+            out.todos(self.todos.clone());
+            self.todo_snapshots.insert(id.clone(), previous);
+            self.tools.insert(id, (name, None));
+            return;
+        }
         let path = |k: &str| s(i, k).map(|p| rel(&self.cwd, &p)).unwrap_or_default();
         let (kind, title, detail, cmd) = match name.as_str() {
             "Bash" => {
@@ -564,5 +588,34 @@ mod tests {
                 reason: "disallowed_tool".into(),
             })
         );
+    }
+
+    #[test]
+    fn todo_write_is_a_checklist_and_a_rejected_call_restores_it() {
+        let mut parser = Claude::default();
+        let mut out = Out::default();
+        let write = |id: &str, todos: serde_json::Value| {
+            serde_json::json!({
+                "type": "assistant",
+                "message": {"content": [{"type": "tool_use", "id": id, "name": "TodoWrite", "input": {"todos": todos}}]}
+            })
+        };
+        parser.line(&write("todo1", serde_json::json!([
+            {"content": "Read", "status": "completed"},
+            {"content": "Edit", "status": "in_progress"},
+            {"content": "Test", "status": "pending"}
+        ])), &mut out);
+        assert!(out.evs.iter().any(|event| matches!(event, Ev::Emit(EventKind::TodoList { items }) if items.len() == 3 && items[1].status == tokage_core::TodoStatus::InProgress)));
+        assert!(out.evs.iter().all(|event| !matches!(event, Ev::Emit(EventKind::ToolStart { .. }))));
+        parser.line(&write("todo2", serde_json::json!([{"content": "Only this", "status": "pending"}])), &mut out);
+        parser.line(&serde_json::json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "todo2", "is_error": true, "content": "rejected"}]}
+        }), &mut out);
+        let restored = out.evs.iter().rev().find_map(|event| match event {
+            Ev::Emit(EventKind::TodoList { items }) => Some(items.clone()),
+            _ => None,
+        }).unwrap();
+        assert_eq!(restored.iter().map(|item| item.text.as_str()).collect::<Vec<_>>(), ["Read", "Edit", "Test"]);
     }
 }

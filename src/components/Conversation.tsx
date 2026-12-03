@@ -6,8 +6,10 @@ import {
   Bot,
   Brain,
   ChevronRight,
+  Circle,
   CircleAlert,
   CircleCheck,
+  CircleMinus,
   CircleX,
   Clock,
   ExternalLink,
@@ -424,6 +426,8 @@ export function AssistantReply({ m, sessionId }: { m: ChatMessage; sessionId: st
         <Process parts={process} m={m} live={streaming && !answer} onOpenFile={openFile} sessionId={sessionId} />
       )}
 
+      {m.todos && m.todos.length > 0 && <TodoList items={m.todos} />}
+
       {answer && <Markdown streaming={streaming} text={answer} onOpenFile={(p) => openFile(p)} className="text-[14px]" />}
 
       {pendingApproval && (
@@ -488,6 +492,47 @@ function Footer({ m, hasBodyStreaming }: { m: ChatMessage; hasBodyStreaming?: bo
   ].filter(Boolean);
   if (bits.length === 0) return null;
   return <p className="mt-2 text-xs text-subtle tabular-nums">{bits.join(" · ")}</p>;
+}
+
+const TODO_ICONS = {
+  pending: Circle,
+  in_progress: Loader2,
+  completed: CircleCheck,
+  skipped: CircleMinus,
+  failed: CircleX,
+} as const;
+
+const TODO_TONE = {
+  pending: "text-subtle",
+  in_progress: "text-accent",
+  completed: "text-success",
+  skipped: "text-subtle",
+  failed: "text-danger",
+} as const;
+
+function TodoList({ items }: { items: NonNullable<ChatMessage["todos"]> }) {
+  const { t } = useTranslation();
+  const done = items.filter((item) => item.status === "completed").length;
+  return (
+    <section data-testid="todo-list" aria-label={t("workspace.chat.todos.label")} className="my-3 overflow-hidden rounded-xl surface-card">
+      <header className="flex items-center justify-between border-b border-line bg-hover/40 px-3.5 py-2 text-xs text-muted">
+        <span>{t("workspace.chat.todos.label")}</span>
+        <span className="tabular-nums">{t("workspace.chat.todos.progress", { done, total: items.length })}</span>
+      </header>
+      <ul className="divide-y divide-line">
+        {items.map((item) => {
+          const Icon = TODO_ICONS[item.status];
+          return (
+            <li key={item.id} data-status={item.status} className="flex items-start gap-2 px-3 py-2 text-[13px]">
+              <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", TODO_TONE[item.status], item.status === "in_progress" && "animate-spin")} />
+              <span className={cn("min-w-0 flex-1", (item.status === "completed" || item.status === "skipped") && "text-muted line-through")}>{item.text}</span>
+              <span className={cn("shrink-0 text-xs", TODO_TONE[item.status])}>{t(`workspace.chat.todos.${item.status}`)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /** Reasoning, narration and tool steps leading up to the answer. Collapsed by default. */

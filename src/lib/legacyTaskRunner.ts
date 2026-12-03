@@ -2246,6 +2246,9 @@ export async function handleSubAgentChatEvent(e: ChatEvent): Promise<void> {
       break;
     }
 
+    case "todoList":
+      break;
+
     case "warning":
       if (!isCancellablePipelineState(liveState())) break;
       executionStore.appendTaskLog(ctx.sessionId, ctx.taskId, lm("taskLog.event.warning", { message: e.message }));

@@ -13,7 +13,7 @@
 use std::collections::HashSet;
 
 use regex::Regex;
-use tokage_core::EventKind;
+use tokage_core::{EventKind, TodoItem};
 
 use super::redact::Redactor;
 use crate::env::ShellEnv;
@@ -223,6 +223,12 @@ impl OutputFilter {
             },
             EventKind::Reasoning { text } => EventKind::Reasoning {
                 text: Self::truncate_64k(&text),
+            },
+            EventKind::TodoList { items } => EventKind::TodoList {
+                items: items
+                    .into_iter()
+                    .map(|item| TodoItem { text: Self::truncate_64k(&item.text), ..item })
+                    .collect(),
             },
             EventKind::ToolEnd { id, ok, output } => EventKind::ToolEnd {
                 id,

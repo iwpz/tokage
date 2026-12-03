@@ -31,6 +31,7 @@ pub mod demo;
 #[cfg(any(test, feature = "test-harness"))]
 pub mod fake;
 mod files;
+mod todo;
 pub mod filter;
 mod opencode;
 #[cfg(test)]
@@ -52,7 +53,7 @@ use std::{path::PathBuf, process::Stdio, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokage_core::{Bus, DomainEvent, ProviderId, ProviderStatus};
-pub use tokage_core::{AuthMode, Change, EventKind, Role, ToolKind};
+pub use tokage_core::{AuthMode, Change, EventKind, Role, TodoItem, TodoStatus, ToolKind};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::{env::ShellEnv, providers::ProviderInfo};
@@ -428,6 +429,9 @@ impl Out {
             title,
             detail,
         });
+    }
+    pub fn todos(&mut self, items: Vec<TodoItem>) {
+        self.emit(EventKind::TodoList { items });
     }
     pub fn tool_end(&mut self, id: &str, ok: Option<bool>, output: Option<String>) {
         self.emit(EventKind::ToolEnd {

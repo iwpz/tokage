@@ -12,7 +12,9 @@ pub mod session;
 
 pub use auth::{AuthMode, Role};
 pub use bus::{Bus, DomainEvent};
-pub use event::{Change, ChatEvent, EventKind, ToolKind, TurnErrorKind, TurnUsage, UsageSource};
+pub use event::{
+    Change, ChatEvent, EventKind, TodoItem, TodoStatus, ToolKind, TurnErrorKind, TurnUsage, UsageSource,
+};
 pub use planning::{HotspotItem, ManifestSummary, ProjectCommands, RepoDigest};
 pub use provider::{ProviderId, ProviderStatus};
 pub use proxy::{

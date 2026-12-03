@@ -51,8 +51,8 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         "read-only"
     };
     let mut args: Vec<String> = vec!["exec".into()];
-    // `exec resume` does not expose --output-schema. A schema-bound review uses
-    // a fresh native turn with the complete service-owned candidate prompt.
+    // Tokage runs schema-bound reviews in a fresh native turn with the complete
+    // service-owned candidate prompt, including on versions that support schema on resume.
     if let Some(id) = req.resume.as_ref().filter(|_| req.output_schema.is_none()) {
         args.extend(["resume".into(), id.clone()]);
     }

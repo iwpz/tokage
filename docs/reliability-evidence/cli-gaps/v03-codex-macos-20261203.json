@@ -1,0 +1,244 @@
+{
+  "date": "2026-12-03",
+  "scope": "V03, installed Codex on this Mac, default file-backed ChatGPT login, Tokage session and compaction capabilities.",
+  "protocol": "external-ui-v1",
+  "platform": "macOS 27.0 arm64",
+  "source": "4465153aaa807dce3f3b38dd2112b0bf328cdf11",
+  "desktopSource": "1d534c951772572eff1d5ba44da5109e4813052f",
+  "desktopBundleId": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8",
+  "desktopBinarySha256": "e76cc1816eec28c9850c679605380dbe871138e3724c73be085c1e49edda8fa2",
+  "localEvidenceDirectory": "~/Documents/tokage-validation/v03-codex-mac-WtJN2sZc",
+  "installation": {
+    "cliVersion": "0.172.0",
+    "commandOutput": "codex-cli 0.172.0",
+    "path": "~/.local/bin/codex",
+    "binary": "~/.codex/packages/standalone/releases/0.172.0-aarch64-apple-darwin/bin/codex",
+    "binarySha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6",
+    "testedParserFixture": "0.160.0",
+    "declaredParserRange": ">= 0.160.0, < 1",
+    "installedVersionInParserRange": true
+  },
+  "login": {
+    "cliStatus": "Logged in using ChatGPT",
+    "exit": 0,
+    "accountReadType": "chatgpt",
+    "refreshTokenRequested": false,
+    "credentialStoreFromEffectiveConfig": "file",
+    "authFile": "~/.codex/auth.json",
+    "authFileMode": "chatgpt",
+    "defaultHome": true,
+    "effectiveProvider": "default",
+    "selectedProfile": false,
+    "activeApiKeyEnv": false,
+    "storedApiKeyPresent": false,
+    "userBaseUrlOverride": false,
+    "effectiveHosts": {
+      "openai_base_url": "unset",
+      "chatgpt_base_url": "official"
+    },
+    "defaultOpenaiProviderRedefined": false,
+    "tokageDisplay": [
+      "ChatGPT",
+      "Subscription"
+    ]
+  },
+  "desktop": {
+    "view": "Settings > CLI management > Codex CLI",
+    "status": "Ready",
+    "registeredCaps": [
+      "STRUCTURED_OUTPUT",
+      "RESUME",
+      "MODEL_SELECT",
+      "READ_ONLY_MODE",
+      "USAGE_QUERY",
+      "NATIVE_SESSIONS",
+      "DENIAL_EVENT",
+      "SHELL_WRAP",
+      "OWN_SANDBOX",
+      "NATIVE_WORKSPACE_SANDBOX"
+    ],
+    "visibleLabels": [
+      "Structured Stream",
+      "Session Resume",
+      "Model Selection",
+      "Read-only Guard",
+      "Zero-token Quota Query",
+      "Native Session Inspection",
+      "Denial Reporting",
+      "Shell Wrapping",
+      "Native Sandbox",
+      "Native workspace execution"
+    ],
+    "sessionMenu": "Fork",
+    "menuForkExecuted": false,
+    "visibleCurrentWindowHistory": "#4 FAILED COMPACT · USER · fresh 121d619a-1d64-47fb-9806-7db31201cccc → 0e42cfba-7d6e-447e-bec4-b44f042b0e5c 2026-12-03T03:21:03.851Z",
+    "onlineQuotaPermission": false,
+    "nativeTurnsBeforeAndAfter": [
+      15,
+      15
+    ],
+    "newModelCalls": 0
+  },
+  "sessions": {
+    "terminalResumeFromAdapter": [
+      "codex",
+      "resume",
+      "01a239e6-15d4-72f3-9d0a-cc05ef15b73e"
+    ],
+    "headlessResumeHelp": "Usage: codex exec resume [OPTIONS] [SESSION_ID] [PROMPT]",
+    "headlessForkHelp": "Usage: codex exec fork [OPTIONS] <SESSION_ID> [PROMPT]",
+    "interactiveForkHelp": "Usage: codex fork [OPTIONS] [SESSION_ID] [PROMPT]",
+    "tokageFork": "Copies non-streaming Tokage messages. Native thread is cleared for Codex. Source inspected, no new fork turn.",
+    "syntheticProjectFilter": true,
+    "testThreadCount": 4,
+    "nativeReaderIds": [
+      "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+      "01a239ea-347d-7e43-8ff4-4dde07161164",
+      "01a239ec-2e4e-7193-b8ac-c62e157a589e"
+    ],
+    "officialLocalReadMetadata": [
+      {
+        "id": "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+        "listed": true,
+        "readMetadata": true,
+        "errorCode": null
+      },
+      {
+        "id": "01a239e9-889b-77c3-81e5-76d66680722d",
+        "listed": false,
+        "readMetadata": false,
+        "errorCode": -32600
+      },
+      {
+        "id": "01a239ea-347d-7e43-8ff4-4dde07161164",
+        "listed": true,
+        "readMetadata": true,
+        "errorCode": null
+      },
+      {
+        "id": "01a239ec-2e4e-7193-b8ac-c62e157a589e",
+        "listed": false,
+        "readMetadata": true,
+        "errorCode": null
+      }
+    ],
+    "listScope": "Exact fixture cwd, four synthetic IDs, exec source only. Listing returned two. Direct metadata reads returned three.",
+    "readCoverage": "The three on-disk active JSONL records matched both the production file reader and thread/read. One stopped thread had no matching JSONL and thread/read returned -32600.",
+    "fileReaderScope": "Enumerates ~/.codex/sessions JSONL in the audited implementation. Tested here with default HOME. Caller restricted corpus file reads to the three fixture rollouts."
+  },
+  "compaction": {
+    "interactiveCommand": "/compact",
+    "localAppServerMethod": "thread/compact/start",
+    "methodFoundInGeneratedSchema": true,
+    "cliNativeCompactionInvoked": false,
+    "tokageTransport": "SYNTHESIZED_FRESH_BRIEF",
+    "tokenReductionMeasured": false,
+    "archivedRequests": [
+      {
+        "turnNumber": 11,
+        "turnStatus": "completed",
+        "sessionAction": 3,
+        "nativeThread": "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+        "resume": "01a239e6-15d4-72f3-9d0a-cc05ef15b73e",
+        "fork": false,
+        "historyEntries": 2,
+        "contextCompact": null
+      },
+      {
+        "turnNumber": 12,
+        "turnStatus": "stopped",
+        "sessionAction": 3,
+        "nativeThread": "01a239e9-889b-77c3-81e5-76d66680722d",
+        "resume": null,
+        "fork": false,
+        "historyEntries": 0,
+        "contextCompact": null
+      },
+      {
+        "turnNumber": 14,
+        "turnStatus": "completed",
+        "sessionAction": 4,
+        "nativeThread": "01a239ea-347d-7e43-8ff4-4dde07161164",
+        "resume": "01a239ea-347d-7e43-8ff4-4dde07161164",
+        "fork": false,
+        "historyEntries": 2,
+        "contextCompact": null
+      },
+      {
+        "turnNumber": 15,
+        "turnStatus": "stopped",
+        "sessionAction": 4,
+        "nativeThread": "01a239ec-2e4e-7193-b8ac-c62e157a589e",
+        "resume": null,
+        "fork": false,
+        "historyEntries": 0,
+        "contextCompact": null
+      }
+    ],
+    "previousDesktopEvidence": "../context/v02-20261203/recovery-desktop.json"
+  },
+  "versionDifference": {
+    "execResumeAdvertisesOutputSchema": true,
+    "tokageSchemaBoundReview": "fresh native turn with full service-owned candidate prompt"
+  },
+  "diagnostics": {
+    "appServerMethods": [
+      "account/read",
+      "config/read",
+      "initialize",
+      "thread/list",
+      "thread/read"
+    ],
+    "accountAndMetadataProbeRuns": 2,
+    "quotaQueries": 0,
+    "normalUi": "Existing signed test App B, filtered macOS accessibility controls, no injected app driver.",
+    "priorRealTurnsRechecked": 6,
+    "newTokageNativeTurns": 0,
+    "nativeTestsPassed": 437,
+    "nativeTestsIgnored": 32,
+    "contextTestsPassed": 51,
+    "targetedFrontendTestsPassed": 24,
+    "testIsolation": "passed",
+    "outsideLiveScope": [
+      "real login with a custom profile, third-party provider or keyring",
+      "new inference for native fork, terminal takeover or native compact",
+      "quota and billing validation"
+    ]
+  },
+  "codeMatchingDesktopAndAuditSourceSha256": {
+    "src/components/settings/CliSettings.tsx": "a8119abcf39d3f13a4de87e3e76c5c6405d31b947f66de515fb97275eef147e9",
+    "src/components/SessionActions.tsx": "bc6237bae00817141a1eb8ab8f7882178079a1683562275b31580cffcfbbd507",
+    "src/lib/nativeSessionResume.ts": "4825b985b7db97be0d93c157b77df10401284b2e410b84a80fb3fabe381a2cff",
+    "src-tauri/crates/tokage-native/src/chat/adapter.rs": "ba02b293f404fe29a3e45785095627e66a1381481233e422f6354d42e054e6b1",
+    "src-tauri/crates/tokage-native/src/chat/codex.rs": "d815438771c74eea3f48fe81254b1415e4d970ccb99e1a6aa17f99fe2ed98d49",
+    "src-tauri/crates/tokage-native/src/session.rs": "ee46d01f0f685e849848b173f85bbf3180c50c95dcbc24dd7af72eff0904e957",
+    "src-tauri/crates/tokage-native/src/providers.rs": "ab8282adcfaf62f2a91ab92053cce00d6f71b480c8fc317f72a3baa3bc43cbbf",
+    "src-tauri/crates/tokage-native/src/usage.rs": "85e56d748d0364585670598e723effae035c33630e0b62d0ed1a7cf1cf55273b",
+    "src-tauri/crates/tokage-context/src/compact.rs": "995b15e93c1bf2ee8b8333a08f6d415c1ea3329bb282fd6a9f56ff0348099048"
+  },
+  "generatedProtocolSchemaSha256": "84e65e42389d5b084664b18ddeedf30db7375a9d466787ff6efabd102f98ea65",
+  "rawSha256": {
+    "request.json": "0b6b95482090d16d54af63527def7d425be57de4385cf25e921d6c09346f9ef5",
+    "installation.json": "bc319a74acfc065ca564811796b612856cccc95b11ff63687f79982067ec318f",
+    "cli-surface.json": "58a49260c9f98b16f2960059c79b3645a9cea57a2a739d96992dc647cd5df3ec",
+    "local-protocol.json": "74cc337940df32995d1825779a0a9a58c8f1ec2be66101079f84077e83c97cff",
+    "settings-card.json": "2f49b29a1bd26fe2e22244917805f768f77cd20764f77cec2ce465574e358b26",
+    "session-ui.json": "ea5d23c8c69d28aef21e5f27ff672cd6e8b2a202b66954f43d432e8c0dd644c3",
+    "desktop-final.json": "e8a566ec4f080d020574bcfb5dbf7ab74be39931d2a30c44e34392e56b02b01b",
+    "rollouts.json": "57506bfd749eb3bb8d02578676d739713fde02adf64181af1d4c229f9f2ff7f1",
+    "native-reader.json": "e20a14e5d55f3ccd987d7c5c3cb47cec18150c0b3c3a7d76e6e0cb72eec7e1c2",
+    "v02-requests.json": "6e0396ef6abe5bd5385a2c5da40b14076c7b23c0bee69a922b248d47cf65d669",
+    "rust-regression.log": "b6215b8061518349d795c392dece833a2b0d6657e3dcbee51e8c8802e0f76d61",
+    "frontend-regression.log": "4c96df4f2846a48f1672bc3dc4f7d44b290668081acd5763b4433c9afef185a2",
+    "reader.sb": "08afa0a37e4acfbdf52e46a165574d980b980185a511b13e4b2fa1451223fb0e",
+    "read_sessions.rs": "537df36841c1b3c3c5549c6ff17a426293981e7ff4ddc9f690c2f0cb2d205bd3",
+    "check_cli.py": "9256474e7cb46c104966fe563bc95083c0e20017503b069aff0758f67724320a",
+    "read_protocol.py": "fab0837afe16b74094a4d7616040809ed88d517eb1526628c820e4b4768ab5ac",
+    "settings-observer.swift": "85f9afedfa2da1435a4e3d8c7c2696ae43f76bd58a84d88e1ba5dbbd77661671",
+    "settings_card.py": "b60224a1a99b2114f229571a185c5539a1c4811da18ffa4279b72890d449d0f7",
+    "session_ui.py": "5ac739b183b769d2b466ef4490476e769e42c825cba934082a738d81d6463512",
+    "view_ui.py": "999939a5f3534f87a575912ab2644db7a41f300c741bc91bb1831ea6fea291a7",
+    "summarize.py": "56e0d6320fd4b42af32d04c1ec981a07a714cc9028b11739a2f4cb3e19473420",
+    "isolation.log": "3c0a2d6057d23948507fdaf156b821bd0f17c5af18cecbf33e184c80833f2793"
+  }
+}

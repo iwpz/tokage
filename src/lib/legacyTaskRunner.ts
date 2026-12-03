@@ -1033,10 +1033,11 @@ export async function applyRepairLadder(
     void recordAttemptEnd(ctx.turnId, "FAILED");
     void recordOutcomeForTask(sessionId, task, "BLOCKED", ctx.turnId, null);
     const { terminalResumeCommand, reason } = effective.markBlocked;
-    let cmd = terminalResumeCommand;
+    let cmd = provider === "CURSOR_CLI" ? lm("taskLog.resumeHint.noThreadId") : terminalResumeCommand;
     try {
       const got = await getTaskTerminalResumeCommand(sessionId, taskId);
       if (got.command) cmd = got.command;
+      else if (provider === "CURSOR_CLI" && got.hint) cmd = got.hint;
     } catch {
       /* keep ladder command */
     }

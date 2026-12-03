@@ -170,7 +170,7 @@ impl SourceLogin {
         provider.auth_method = self.auth_method.clone(); provider.account = account;
         provider.guidance.retain(|g| !matches!(g.code, GuidanceCode::Login | GuidanceCode::VerifyLogin));
         if matches!(self.status, SourceLoginStatus::NeedsLogin) {
-            provider.guidance.push(crate::providers::Guidance { code: GuidanceCode::Login, command: Some("cursor-agent login".into()) });
+            provider.guidance.push(crate::providers::Guidance { code: GuidanceCode::Login, command: Some(format!("{} login",crate::chat::adapter::shell_single_quote(&self.path))) });
         }
     }
 }

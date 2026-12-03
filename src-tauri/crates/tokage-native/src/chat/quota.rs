@@ -394,6 +394,111 @@ async fn query_cursor_quota(
     parse_cursor_quota(&frame)
 }
 
+/// Only the no-session form returns account limits. Session usage is a different ledger.
+async fn query_grok_plan(
+    exe: &Path,
+    env: &ShellEnv,
+    cwd: &Path,
+    proxy: Option<&crate::proxy::PreparedTurnProxy>,
+) -> Result<CliQueryOutput, String> {
+    let account =
+        crate::usage::cursor_account_for(crate::providers::CursorFamily::Unified, env, None);
+    if !account.official || account.billing != crate::usage::Billing::Subscription {
+        return Err("Grok plan usage requires subscription authentication".into());
+    }
+    let args = ["usage".into(), "--json".into()];
+    let mut cmd = crate::sandbox::grok_command(
+        exe,
+        &args,
+        &cwd.to_string_lossy(),
+        env,
+        None,
+        None,
+        crate::sandbox::GrokAccess::Management,
+    )?;
+    super::apply_env(&mut cmd, ProviderId::GrokCli, env, &[], proxy);
+    cmd.current_dir(cwd)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(std::time::Duration::from_secs(20), cmd.output())
+        .await
+        .map_err(|_| "Grok usage query timed out")?
+        .map_err(|_| "Could not run Grok usage query")?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).to_ascii_lowercase();
+        return Err(
+            if err.contains("not signed in") || err.contains("not logged in") {
+                "Grok is not signed in"
+            } else {
+                "Grok usage query failed"
+            }
+            .into(),
+        );
+    }
+    parse_grok_plan(&out.stdout)
+}
+
+fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
+    use crate::usage_query::contract::{QueryOutput, QuerySource, QuotaWindow};
+    let value: serde_json::Value =
+        serde_json::from_slice(raw).map_err(|_| "Invalid Grok usage JSON")?;
+    if value["status"] != "ok" {
+        return Err("Grok did not report a personal plan limit".into());
+    }
+    let limit = value
+        .get("limit")
+        .or_else(|| value.get("usageLimit"))
+        .unwrap_or(&value);
+    let period = limit["period"]
+        .as_str()
+        .filter(|p| matches!(*p, "weekly" | "monthly"))
+        .ok_or("Missing Grok plan period")?;
+    let used = limit["usedPercent"]
+        .as_f64()
+        .filter(|p| (0.0..=100.0).contains(p))
+        .ok_or("Missing Grok plan percentage")?;
+    let reset = limit["resetsAtMs"]
+        .as_i64()
+        .filter(|ms| *ms > 0)
+        .map(|ms| ms / 1000)
+        .or_else(|| {
+            limit["resetsAt"]
+                .as_str()
+                .and_then(|s| parse_utc_iso_to_unix(s).ok())
+        });
+    let minutes = (period == "weekly").then_some(7 * 24 * 60);
+    let window = UsageWindow {
+        window_minutes: minutes.unwrap_or(0),
+        used_percent: used,
+        resets_at: reset,
+    };
+    let snapshot = UsageSnapshot {
+        windows: vec![window],
+        observed_at: Some(format_unix_to_utc_iso(crate::usage_query::now())),
+        details: None,
+        source: UsageSource::CliOutput,
+    };
+    let scoped = QueryOutput {
+        available: None,
+        source: QuerySource::Cli,
+        quantities: vec![],
+        display: Some(snapshot.clone()),
+        windows: vec![QuotaWindow {
+            id: "included".into(),
+            scope: "account".into(),
+            period: period.into(),
+            window_minutes: minutes,
+            used_percent: Some(used),
+            resets_at: reset,
+        }],
+    };
+    Ok(CliQueryOutput {
+        snapshot: Some(snapshot),
+        balance: None,
+        scoped: Some(scoped),
+    })
+}
+
 fn parse_cursor_quota(text: &str) -> Result<UsageSnapshot, String> {
     let lines: Vec<_> = text.lines().map(str::trim).collect();
     let headers: Vec<_> = lines.iter().enumerate().filter_map(|(i,line)| line.strip_prefix("Usage • ").or_else(|| line.strip_prefix("Usage · ")).map(|h|(i,h))).collect();
@@ -512,6 +617,9 @@ pub(crate) async fn query_with_permit(
         let mut scoped = None;
         let (snapshot, balance) = match provider {
             ProviderId::CursorCli => {
+                if crate::providers::cursor_cli::process_for(provider, exe, env).await == ProviderId::GrokCli {
+                    return query_grok_plan(exe, env, &cwd, proxy).await;
+                }
                 let snapshot = query_cursor_quota(exe, env, &cwd, proxy).await?;
                 scoped = Some(crate::usage_query::scoped::cursor(snapshot.clone()));
                 (Some(snapshot), None)
@@ -982,5 +1090,28 @@ mod cursor_quota_tests {
             assert!(error.contains("API key or gateway"));
             assert!(!error.contains(value));
         }
+    }
+}
+
+#[cfg(test)]
+mod grok_plan_tests {
+    use super::*;
+    #[test]
+    fn only_personal_plan_limits_have_account_scope() {
+        for raw in [
+            r#"{"status":"modelEndpoint"}"#,
+            r#"{"status":"apiKey"}"#,
+            r#"{"status":"managedByTeam"}"#,
+            r#"{"usage":{"total_tokens":100}}"#,
+            r#"{"status":"ok","usedPercent":101,"period":"weekly"}"#,
+        ] {
+            assert!(parse_grok_plan(raw.as_bytes()).is_err());
+        }
+        let out=parse_grok_plan(br#"{"status":"ok","limit":{"period":"weekly","usedPercent":0,"resetsAtMs":1796280000000}}"#).unwrap();
+        let w = &out.scoped.unwrap().windows[0];
+        assert_eq!(
+            (w.scope.as_str(), w.used_percent, w.resets_at),
+            ("account", Some(0.0), Some(1796280000))
+        );
     }
 }

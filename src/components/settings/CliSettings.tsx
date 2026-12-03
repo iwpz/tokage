@@ -240,7 +240,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
             <dd className="font-mono" data-selectable>{p.version ?? "—"}</dd>
             <dt className="text-subtle">{t("settings.cli.path")}</dt>
             <dd className="truncate font-mono" data-selectable>{p.path ?? "—"}</dd>
-            {p.id === "CODEX_CLI" ? <CodexAccountRows provider={p} /> : <>
+            {p.id === "CODEX_CLI" ? <CodexAccountRows provider={p} /> : p.cursorFamily === "unified" ? <GrokAccountRows provider={p} /> : <>
               <dt className="text-subtle">{t("settings.cli.auth")}</dt>
               <dd data-selectable><AccountLine authMethod={p.authMethod} account={p.account} /></dd>
             </>}
@@ -541,6 +541,24 @@ function CodexAccountRows({ provider }: { provider: ProviderInfo }) {
   </>;
 }
 
+function GrokAccountRows({ provider }: { provider: ProviderInfo }) {
+  const { t } = useTranslation();
+  const unknown = t("settings.cli.codexSource.unknown");
+  const method = provider.authMethod;
+  const login = method?.endsWith("_API_KEY")
+    ? t("settings.cli.grokKeyConfigured", { key: method })
+    : method || (provider.status === "NEEDS_LOGIN" ? t("settings.cli.codexSource.state.SIGNED_OUT") : unknown);
+  const account = provider.account;
+  return <>
+    <dt className="text-subtle">{t("settings.cli.codexSource.login")}</dt>
+    <dd data-selectable>{login}</dd>
+    <dt className="text-subtle">{t("settings.cli.codexSource.gateway")}</dt>
+    <dd data-selectable>{account?.endpoint || (account?.official ? "Grok Build" : unknown)}</dd>
+    <dt className="text-subtle">{t("settings.cli.codexSource.plan")}</dt>
+    <dd data-selectable>{account?.official && account.billing === "SUBSCRIPTION" && account.plan || unknown}</dd>
+  </>;
+}
+
 /** Auth method plus billing channel: subscription / pay-as-you-go, plan, custom endpoint. */
 function AccountLine({ authMethod, account: a }: { authMethod: string | null; account: Account | null }) {
   const { t } = useTranslation();
@@ -764,6 +782,7 @@ const GUIDANCE_TONE: Record<Guidance["code"], "warn" | "info"> = {
   LOGIN: "warn",
   SET_API_KEY: "warn",
   ANTIGRAVITY_API_KEY_REQUIRED: "warn",
+  VERIFY_EXECUTABLE: "info",
   VERIFY_LOGIN: "info",
   MODEL_VERIFICATION_REQUIRED: "info",
   MODEL_VERIFICATION_EXPIRED: "info",

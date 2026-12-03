@@ -307,7 +307,7 @@ async fn query_provider_quota(
                     .map(String::from)
             };
             let custom = service.path(provider, custom);
-            let exe = providers::usage_executable(provider, &env, custom.as_deref())
+            let exe = providers::usage_executable(provider, &env, custom.as_deref()).await
                 .ok_or("CLI not installed")?;
             let proxy = get_proxy_config(state.clone(), db).await?;
             let cli_version = state.providers.read().await.iter().find(|p| p.id == provider && p.path.as_deref() == exe.to_str()).and_then(|p| p.version.clone());
@@ -536,15 +536,17 @@ async fn save_pipeline_state_cmd(
 
 /// Process and native-session evidence is separate from the persisted UI state.
 #[tauri::command]
-async fn task_recovery_evidence(app: AppHandle, turns: State<'_, chat::TurnRegistry>, db: State<'_, storage::StorageState>, turn_id: String,
+async fn task_recovery_evidence(app: AppHandle, state: State<'_, AppState>, turns: State<'_, chat::TurnRegistry>, db: State<'_, storage::StorageState>, turn_id: String,
     cwd: String, provider: Option<String>, thread_id: Option<String>) -> Result<serde_json::Value, String> {
     let runtime_idle = !turns.has_active() && tokage_native::recovery::runtime_idle(proc::get_run_dir().as_deref()).map_err(|e| e.to_string())?;
     let receipts = app.path().app_data_dir().map_err(|e| e.to_string())?.join("turn-receipts");
     let launch_recorded = tokage_native::recovery::verify_launch(&receipts, &turn_id, &cwd).map_err(|e| e.to_string())?;
     if runtime_idle && launch_recorded { db.get()?.record_recovery_usage_gap(turn_id.clone()).await?; }
+    let env = state.env().await;
     let native = provider.as_deref().and_then(|id| serde_json::from_value::<ProviderId>(serde_json::Value::String(id.to_string())).ok())
         .filter(|id| matches!(id, ProviderId::ClaudeCode | ProviderId::CodexCli | ProviderId::CursorCli | ProviderId::CopilotCli | ProviderId::Reasonix | ProviderId::AntigravityCli | ProviderId::KiroCli))
-        .map(|id| tokage_native::session::read_native_sessions(id, Some(std::path::Path::new(&cwd)))
+        .map(|id| if id == ProviderId::CursorCli { tokage_native::session::cursor_sessions_in(&env, Some(std::path::Path::new(&cwd))) } else { tokage_native::session::read_native_sessions(id, Some(std::path::Path::new(&cwd))) })
+        .map(|rows| rows
             .iter().any(|session| Some(&session.id) == thread_id.as_ref()));
     Ok(serde_json::json!({ "runtimeIdle": runtime_idle, "launchRecorded": launch_recorded, "nativeSessionPresent": native }))
 }
@@ -971,20 +973,24 @@ async fn revert_out_of_scope_files_cmd(
 /// Returns `null` when thread id is missing or the CLI cannot resume by id (e.g. Aider).
 #[tauri::command]
 async fn terminal_resume_command(
+    state: State<'_, AppState>,
     provider: ProviderId,
     thread_id: Option<String>,
     cwd: String,
 ) -> Result<Option<String>, String> {
-    if let Some(id) = thread_id.as_deref().filter(|id| id.starts_with("tokage-debug:")) {
-        return Ok(chat::debug::terminal_target(id).and_then(|(target, native_id)| {
-            chat::adapter::terminal_resume_command_line(target, Some(&native_id), &cwd)
-        }));
+    let (target, id) = match thread_id {
+        Some(id) if id.starts_with("tokage-debug:") => match chat::debug::terminal_target(&id) {
+            Some(pair) => pair, None => return Ok(None),
+        },
+        Some(id) => (provider,id),
+        None => return Ok(None),
+    };
+    if target == ProviderId::CursorCli {
+        let rows = state.providers_or_scan().await;
+        let Some(info) = rows.iter().find(|p|p.id==target) else { return Ok(None); };
+        return Ok(chat::adapter::cursor_terminal_resume(info, &id, &cwd, &state.env().await));
     }
-    Ok(tokage_native::chat::adapter::terminal_resume_command_line(
-        provider,
-        thread_id.as_deref(),
-        &cwd,
-    ))
+    Ok(chat::adapter::terminal_resume_command_line(target, Some(&id), &cwd))
 }
 
 /// Computes repair action according to 3-step ladder (docs/03 §8, P7.m4a / F13.c).
@@ -2746,16 +2752,18 @@ async fn get_all_provider_proxy_statuses(
 
 #[tauri::command]
 async fn list_native_sessions(
+    state: State<'_, AppState>,
     provider: Option<ProviderId>,
     project_path: Option<String>,
 ) -> Result<Vec<tokage_core::NativeSession>, String> {
+    let env = state.env().await;
     let p_path = project_path.map(std::path::PathBuf::from);
     tokio::task::spawn_blocking(move || {
         let p_ref = p_path.as_deref();
-        if let Some(pid) = provider {
-            tokage_native::session::read_native_sessions(pid, p_ref)
-        } else {
-            tokage_native::session::read_all_native_sessions(p_ref)
+        match provider {
+            Some(ProviderId::CursorCli) => tokage_native::session::cursor_sessions_in(&env,p_ref),
+            Some(pid) => tokage_native::session::read_native_sessions(pid, p_ref),
+            None => tokage_native::session::all_sessions(p_ref,tokage_native::session::cursor_sessions_in(&env,p_ref)),
         }
     })
     .await

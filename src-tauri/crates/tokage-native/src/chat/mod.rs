@@ -24,6 +24,7 @@ mod copilot;
 #[cfg(test)]
 mod copilot_live;
 mod cursor;
+pub(crate) use cursor::grok_direct_limit;
 pub mod error;
 pub mod debug;
 pub mod demo;
@@ -296,6 +297,9 @@ pub struct ChatRequest {
     /// Resolved by the native adapter from the CLI configuration at dispatch.
     #[serde(skip)]
     antigravity_auth: Option<antigravity_acp::Auth>,
+    /// Derived from the selected binary. Never supplied by a client or restored from a request.
+    #[serde(skip)]
+    cursor_unified: bool,
     /// Service-owned output contract; never accepted from transport input.
     #[serde(skip)]
     pub output_schema: Option<serde_json::Value>,
@@ -651,6 +655,17 @@ pub async fn run_turn(
     mirror: Option<PathBuf>,
     cancel: Option<tokio::sync::watch::Receiver<bool>>,
 ) -> bool {
+    if let Some(info) = providers.iter().find(|p|p.id==req.provider && p.id==ProviderId::CursorCli) {
+        if let (Some(expected), Some(path)) = (info.cursor_family, &info.path) {
+            let observed = crate::providers::cursor_cli::identify(std::path::Path::new(path), &env).await;
+            if observed.map(|r|r.family) != Some(expected) {
+                bus.publish(DomainEvent::ChatOutput {turn_id:req.turn_id.clone(),event:EventKind::Error{
+                    message:"The selected Cursor CLI installation changed. Refresh it in CLI management.".into()}});
+                return false;
+            }
+            req.cursor_unified = expected == crate::providers::CursorFamily::Unified;
+        }
+    }
     if req.provider == ProviderId::AntigravityCli {
         let configured = providers.iter().find(|p| p.id == req.provider).ok_or("Antigravity CLI is unavailable")
             .map_err(str::to_string).and_then(|p| antigravity_acp::configure(&mut req, &env, p));
@@ -878,10 +893,16 @@ async fn run_with_compact(
 
 /// Re-checked at launch: the CLI's config may have changed since detection.
 fn direct_allowed(req: &ChatRequest, env: &ShellEnv) -> Result<(), String> {
-    if req.mode != TurnMode::Direct {
-        return Ok(());
+    if req.provider == ProviderId::CursorCli {
+        let family = if req.cursor_unified { crate::providers::CursorFamily::Unified } else { crate::providers::CursorFamily::Legacy };
+        if req.resume.as_deref().is_some_and(|id|crate::providers::cursor_cli::resume_id(family,id,env).is_none()) {
+            return Err("Select the Cursor or Grok Build installation that owns this session to resume it.".into());
+        }
     }
-    match direct_limit(req.provider, env, Some(&req.cwd)) {
+    if req.mode != TurnMode::Direct { return Ok(()); }
+    let limit = if req.cursor_unified { cursor::grok_direct_limit(env, Some(&req.cwd)) }
+        else { direct_limit(req.provider, env, Some(&req.cwd)) };
+    match limit {
         Some(DirectLimit::CursorUnsafePermissions { detail }) => Err(format!(
             "Cursor CLI's permission settings let commands run without asking ({}), so Tokage \
              won't use it in Direct mode. See Settings → CLI management.",
@@ -939,6 +960,7 @@ async fn run_cli(
     if req.provider == ProviderId::AntigravityCli && req.antigravity_auth != Some(antigravity_acp::Auth::Google) {
         crate::providers::require_antigravity_api_key(env)?;
     }
+    let process = if req.cursor_unified { ProviderId::GrokCli } else { req.provider };
     crate::usage_query::guard_dispatch(req.provider,exe,env,proxy).await?;
     let Launch {
         mut args,
@@ -977,6 +999,11 @@ async fn run_cli(
     let reasonix_command: Option<tokio::process::Command> = None;
 
     let mut cmd = if let Some(cmd) = reasonix_command { cmd }
+    else if req.cursor_unified {
+        let app_data = mirror.as_ref().and_then(|m|m.parent()).and_then(|p|p.to_str());
+        let access = if req.effective_role().is_read_only() { crate::sandbox::GrokAccess::ReadOnly } else { crate::sandbox::GrokAccess::Workspace };
+        crate::sandbox::grok_command(exe, &args, &req.cwd, env, app_data, forced_port, access)?
+    }
     else if req.provider == ProviderId::AntigravityCli && req.effective_role().is_read_only() {
         if !use_os_sandbox { return Err("Antigravity read-only roles require the OS sandbox".into()); }
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
@@ -988,14 +1015,14 @@ async fn run_cli(
     {
         if !use_os_sandbox { return Err("Read-only roles require an OS sandbox".into()); }
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
-        crate::sandbox::create_read_only_command(req.provider, exe, &args, &req.cwd,
+        crate::sandbox::create_read_only_command(process, exe, &args, &req.cwd,
             env.vars.get("HOME").map(String::as_str), app_data.as_deref(), forced_port)?
     } else if use_os_sandbox {
         let app_data = mirror
             .as_ref()
             .and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
         crate::sandbox::create_sandboxed_command(
-            req.provider,
+            process,
             exe,
             &args,
             &req.cwd,
@@ -1009,7 +1036,12 @@ async fn run_cli(
         c
     };
 
-    apply_env(&mut cmd, req.provider, env, &env_remove, proxy);
+    apply_env(&mut cmd, process, env, &env_remove, proxy);
+    if req.cursor_unified {
+        // Headless creates a per-process socket by default. Do not attach a
+        // workspace-scoped turn to an independently launched, more privileged host.
+        cmd.env_remove("GROK_AGENT_HOST_SOCKET").env_remove("GROK_LEADER_SOCKET");
+    }
     if req.provider == ProviderId::Aider { cmd.env("PYTHONUNBUFFERED", "1"); }
     if req.provider == ProviderId::Opencode {
         cmd.env("OPENCODE_CONFIG_CONTENT", opencode::runtime_config(req, env)?).env("PWD", &req.cwd);
@@ -1656,6 +1688,7 @@ pub mod testing {
             desktop_user_turn: false,
             delegation_read_only: false,
             antigravity_auth: None,
+            cursor_unified: false,
             output_schema: None,
         }
     }

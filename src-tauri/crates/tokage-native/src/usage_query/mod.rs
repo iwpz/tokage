@@ -559,9 +559,10 @@ impl UsageQueryService {
                 crate::proxy::prepare_turn_proxy(&request.proxy, request.provider, &request.env)
                     .await
                     .map_err(|_| "Query network preparation failed".to_string())?;
+            let process = crate::providers::cursor_cli::process_for(request.provider, &request.exe, &request.env).await;
             let query_env = ShellEnv {
                 vars: crate::chat::child_env::assemble_with_proxy(
-                    request.provider,
+                    process,
                     &request.env,
                     &[],
                     Some(&proxy),
@@ -630,7 +631,7 @@ impl UsageQueryService {
             let current_env = crate::env::capture().await;
             let current_env = ShellEnv {
                 vars: crate::chat::child_env::assemble_with_proxy(
-                    request.provider,
+                    process,
                     &current_env,
                     &[],
                     Some(&proxy),
@@ -952,11 +953,12 @@ pub async fn guard_dispatch(
     };
     let salt = service.salt.ok_or("Usage identity unavailable")?;
     let fresh = crate::env::capture().await;
+    let process = crate::providers::cursor_cli::process_for(provider, exe, env).await;
     let fresh = ShellEnv {
-        vars: crate::chat::child_env::assemble_with_proxy(provider, &fresh, &[], proxy),
+        vars: crate::chat::child_env::assemble_with_proxy(process, &fresh, &[], proxy),
     };
     let actual = ShellEnv {
-        vars: crate::chat::child_env::assemble_with_proxy(provider, env, &[], proxy),
+        vars: crate::chat::child_env::assemble_with_proxy(process, env, &[], proxy),
     };
     let (current, actual) = tokio::join!(
         identity::resolve(provider, exe, &fresh, &salt),

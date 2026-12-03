@@ -30,10 +30,12 @@ pub fn read_native_sessions(
 
 /// Read all native sessions across all supported providers, sorted by updated_at descending.
 pub fn read_all_native_sessions(project_filter: Option<&Path>) -> Vec<NativeSession> {
-    let mut sessions = Vec::new();
+    all_sessions(project_filter, read_cursor_sessions(project_filter))
+}
+
+pub fn all_sessions(project_filter: Option<&Path>, mut sessions: Vec<NativeSession>) -> Vec<NativeSession> {
     sessions.extend(read_claude_sessions(project_filter));
     sessions.extend(read_codex_sessions(project_filter));
-    sessions.extend(read_cursor_sessions(project_filter));
     sessions.extend(read_copilot_sessions(project_filter));
     sessions.extend(read_reasonix_sessions(project_filter));
     sessions.extend(read_antigravity_sessions(project_filter));
@@ -421,7 +423,97 @@ fn read_cursor_sessions(project_filter: Option<&Path>) -> Vec<NativeSession> {
         Some(h) => h,
         None => return Vec::new(),
     };
-    let chats_dir = home.join(".cursor").join("chats");
+    let mut rows = legacy_cursor_sessions(&home.join(".cursor/chats"), project_filter);
+    let root = std::env::var_os("GROK_HOME").filter(|v|!v.is_empty()).map(PathBuf::from).unwrap_or_else(||home.join(".grok"));
+    rows.extend(grok_sessions(&root, project_filter));
+    rows.sort_by(|a,b| b.updated_at.cmp(&a.updated_at));
+    rows
+}
+
+pub fn cursor_sessions_in(
+    env: &crate::env::ShellEnv,
+    project: Option<&Path>,
+) -> Vec<NativeSession> {
+    let mut rows = env
+        .vars
+        .get("CURSOR_DATA_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env.vars.get("HOME").map(|v| Path::new(v).join(".cursor")))
+        .map(|root| legacy_cursor_sessions(&root.join("chats"), project))
+        .unwrap_or_default();
+    if let Some(root) = crate::providers::cursor_cli::grok_home(env) {
+        rows.extend(grok_sessions(&root, project));
+    }
+    rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    rows
+}
+
+// Unified 2.x persists resumable state in agent-host/sessions. The separate
+// sessions/<encoded-workspace>/prompt_history.jsonl contains prompt history only.
+fn grok_sessions(root: &Path, project: Option<&Path>) -> Vec<NativeSession> {
+    let Ok(dirs) = root.join("agent-host/sessions").read_dir() else {
+        return Vec::new();
+    };
+    dirs.flatten()
+        .filter_map(|entry| {
+            if !entry.file_type().ok()?.is_dir() {
+                return None;
+            }
+            let path = entry.path();
+            let meta = path.join("meta.json");
+            let stat = meta.symlink_metadata().ok()?;
+            if !stat.is_file() || stat.len() > 1024 * 1024 {
+                return None;
+            }
+            let value: serde_json::Value =
+                serde_json::from_reader(File::open(&meta).ok()?.take(1024 * 1024)).ok()?;
+            let id = value["sessionId"].as_str()?;
+            if value["schemaVersion"] != 1
+                || value["isArchived"] == true
+                || id.is_empty()
+                || entry.file_name().to_str() != Some(id)
+                || !crate::providers::cursor_cli::valid_id(id)
+            {
+                return None;
+            }
+            let cwd = value["workspacePaths"]
+                .as_array()?
+                .iter()
+                .filter_map(|s| s.as_str())
+                .find(|s| {
+                    Path::new(s).is_absolute()
+                        && project.is_none_or(|p| paths_match(Path::new(s), p))
+                })?;
+            let updated_at = value["updatedAtMs"]
+                .as_i64()
+                .filter(|ms| *ms > 0)
+                .map(|ms| format_unix_to_utc_iso(ms / 1000))
+                .or_else(|| stat.modified().ok().map(format_system_time))?;
+            Some(NativeSession {
+                id: format!("grok:{id}"),
+                provider_id: ProviderId::CursorCli,
+                cwd: cwd.into(),
+                title: value["title"]
+                    .as_str()
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or(id)
+                    .into(),
+                updated_at,
+                path: path.to_string_lossy().into(),
+                file_size: stat.len()
+                    + path
+                        .join("session.sqlite")
+                        .symlink_metadata()
+                        .ok()
+                        .filter(|m| m.is_file())
+                        .map_or(0, |m| m.len()),
+            })
+        })
+        .collect()
+}
+
+fn legacy_cursor_sessions(chats_dir: &Path, project_filter: Option<&Path>) -> Vec<NativeSession> {
     if !chats_dir.is_dir() {
         return Vec::new();
     }
@@ -968,5 +1060,42 @@ mod antigravity_tests {
         assert!(!dir.path().join("missing.db").exists());
         assert!(file_uri_path("file:///tmp/%zz").is_none());
         assert!(file_uri_path("https://example.test/project").is_none());
+    }
+}
+
+#[cfg(test)]
+mod grok_session_tests {
+    use super::*;
+    #[test]
+    fn native_store_filters_workspaces_rejects_archives_and_does_not_require_legacy_cursor() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("custom");
+        let env = crate::env::ShellEnv {
+            vars: [
+                ("HOME".into(), home.path().display().to_string()),
+                ("GROK_HOME".into(), root.display().to_string()),
+            ]
+            .into(),
+        };
+        let dir = root.join("agent-host/sessions/abc-012");
+        fs::create_dir_all(&dir).unwrap();
+        let mut meta = serde_json::json!({"schemaVersion":1,"sessionId":"abc-012","workspacePaths":["/project","/second"],"title":"CLI title","updatedAtMs":1796280835148_i64,"isArchived":false});
+        let write =
+            |meta: &serde_json::Value| fs::write(dir.join("meta.json"), meta.to_string()).unwrap();
+        write(&meta);
+        let rows = cursor_sessions_in(&env, Some(Path::new("/second")));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (&*rows[0].id, &*rows[0].cwd, &*rows[0].title),
+            ("grok:abc-012", "/second", "CLI title")
+        );
+        assert!(cursor_sessions_in(&env, Some(Path::new("/other"))).is_empty());
+        meta["isArchived"] = true.into();
+        write(&meta);
+        assert!(cursor_sessions_in(&env, None).is_empty());
+        meta["isArchived"] = false.into();
+        meta["sessionId"] = "wrong".into();
+        write(&meta);
+        assert!(cursor_sessions_in(&env, None).is_empty());
     }
 }

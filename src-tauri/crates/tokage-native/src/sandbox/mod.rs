@@ -757,10 +757,14 @@ pub fn create_read_only_command(
     provider: ProviderId, exe: &Path, args: &[String], worktree: &str, home: Option<&str>,
     app_data: Option<&str>, forced_port: Option<u16>,
 ) -> Result<tokio::process::Command, String> {
-    let profile = provider_profile(provider);
+    read_only_with_profile(provider, &provider_profile(provider), exe, args, worktree, home, app_data, forced_port)
+}
+
+fn read_only_with_profile(provider: ProviderId, profile: &SandboxProfile, exe: &Path, args: &[String], worktree: &str,
+    home: Option<&str>, app_data: Option<&str>, forced_port: Option<u16>) -> Result<tokio::process::Command, String> {
     #[cfg(target_os = "macos")]
     {
-        let mut sbpl = build_sbpl_for_turn(provider, &profile, worktree, None, home, app_data, forced_port)?;
+        let mut sbpl = build_sbpl_for_turn(provider, profile, worktree, None, home, app_data, forced_port)?;
         let path = Path::new(worktree).canonicalize().map_err(|e| e.to_string())?;
         let paths = [worktree.to_string(), path.to_string_lossy().into_owned()];
         for path in paths {
@@ -800,6 +804,89 @@ pub fn create_read_only_command(
     let _ = (provider, profile, exe, args, worktree, home, app_data, forced_port);
     #[allow(unreachable_code)]
     Err(format!("{provider:?} read-only roles require an available OS sandbox"))
+}
+
+pub(crate) enum GrokAccess { Management, ReadOnly, Workspace }
+
+/// Use Grok's own credential and state policy only for an identified unified executable.
+pub(crate) fn grok_command(
+    exe: &Path,
+    args: &[String],
+    cwd: &str,
+    env: &crate::env::ShellEnv,
+    app_data: Option<&str>,
+    port: Option<u16>,
+    access: GrokAccess,
+) -> Result<tokio::process::Command, String> {
+    let id = ProviderId::GrokCli;
+    let home = env.vars.get("HOME").map(String::as_str);
+    let mut profile = provider_profile(id);
+    if let Some(custom) = env.vars.get("GROK_HOME").filter(|v| !v.is_empty()) {
+        let root = Path::new(custom)
+            .canonicalize()
+            .map_err(|_| "GROK_HOME must be an existing directory")?;
+        let config = SandboxConfig::new(cwd, None, home.map(Path::new), app_data.map(Path::new));
+        let overlap = |p: &Path| root.starts_with(p) || p.starts_with(&root);
+        let expanded = expand_pattern("{forbidden_paths}", &profile, &config);
+        if !Path::new(custom).is_absolute()
+            || !root.is_dir()
+            || config.home.starts_with(&root)
+            || root.to_string_lossy().contains(['*', '?', '{', '}'])
+            || overlap(&config.app_data)
+            || expanded
+                .iter()
+                .any(|p| overlap(Path::new(p.trim_end_matches("/**").trim_end_matches('*'))))
+        {
+            return Err(
+                "GROK_HOME overlaps a protected directory or is not a dedicated state directory"
+                    .into(),
+            );
+        }
+        // The CLI may keep state on a separate volume. A custom location only
+        // grants these native state entries, never the custom directory as a whole.
+        for dir in [
+            "agent-host",
+            "sessions",
+            "logs",
+            "runtime",
+            "bundled",
+            "cache",
+            "memory",
+            "tmp",
+        ] {
+            profile.write.push(format!("{}/{dir}/**", root.display()));
+        }
+        for file in [
+            "agent_id",
+            "trusted_folders.toml",
+            "trusted_folders.toml.lock",
+            "managed_config.lock",
+        ] {
+            profile.write.push(root.join(file).to_string_lossy().into());
+        }
+        profile
+            .read
+            .push(root.join("config.toml").to_string_lossy().into());
+    }
+    if matches!(access, GrokAccess::ReadOnly) {
+        return read_only_with_profile(id, &profile, exe, args, cwd, home, app_data, port);
+    }
+    #[cfg(target_os = "macos")]
+    if matches!(access, GrokAccess::Management) {
+        let mut sbpl = build_sbpl_for_turn(id, &profile, cwd, None, home, app_data, port)?;
+        sbpl.push_str("\n(deny process-exec (literal \"/usr/bin/open\"))\n");
+        let mut cmd = tokio::process::Command::new("/usr/bin/sandbox-exec");
+        cmd.arg("-p").arg(sbpl).arg(exe).args(args);
+        return Ok(cmd);
+    }
+    if let Some(cmd) =
+        wrap_command_with_profile(id, &profile, exe, args, cwd, home, app_data, port)?
+    {
+        return Ok(cmd);
+    }
+    let mut cmd = tokio::process::Command::new(exe);
+    cmd.args(args);
+    Ok(cmd)
 }
 
 /// Like [`create_sandboxed_command`] but using [`gate_profile`] (docs/fix-todo F5.f).

@@ -156,6 +156,7 @@ export type GuidanceCode =
   | "LOGIN"
   | "SET_API_KEY"
   | "ANTIGRAVITY_API_KEY_REQUIRED"
+  | "VERIFY_EXECUTABLE"
   | "VERIFY_LOGIN"
   | "MODEL_VERIFICATION_REQUIRED"
   | "MODEL_VERIFICATION_EXPIRED"
@@ -186,6 +187,7 @@ export interface CodexSource {
 
 export interface ProviderInfo {
   /** Older cached detections have no source proof. */
+  cursorFamily?: "legacy" | "unified";
   codexSource?: CodexSource | null;
   id: ProviderId;
   name: string;

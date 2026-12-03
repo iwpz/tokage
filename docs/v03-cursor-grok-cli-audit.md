@@ -27,8 +27,17 @@ Tokage 按命令名先搜索全部 PATH 中的 `cursor-agent`，然后搜索 `ag
 
 统一版的 ACP 入口 `grok agent stdio` 接受真实的 `initialize` 并声明支持加载会话。创建空会话时返回需要认证。Tokage 现有 Cursor 适配器使用 headless CLI 和自己的流解析器，ACP 握手仅证明 CLI 提供该入口。[Tokage 启动参数与解析器](../src-tauri/crates/tokage-native/src/chat/cursor.rs)、[版本范围与终端接管](../src-tauri/crates/tokage-native/src/chat/adapter.rs)、[Tokage 会话读取](../src-tauri/crates/tokage-native/src/session.rs)、[官方会话目录](https://docs.grok.com/build/features/sessions)、[Grok 脚本和 ACP](https://docs.grok.com/build/cli/headless-scripting)
 
-## 下一步
+## 核查时列出的缺口
 
 先让 Tokage 按别名解析出的实际版本区分旧 Cursor、Grok 1.x 和统一版 2.x，处理只装 `grok`、新旧并存及手动指定路径三种情况，并让终端恢复沿用选中的入口。随后补统一版的会话目录和权限读取，在已登录的隔离账号中验证流式任务、工具拒绝、跨进程恢复和额度归属。
 
 核查基线为 `1c30aec`。独立构建的 Tokage CLI 执行了发现测试，桌面使用签名测试 App，对应产品提交 `c036c3f`，两者的应用源码相同。Cursor 原生回归 22 项通过，2 项真实调用测试跳过。模型调用和在线额度查询均为 0，测试 App 原生请求记录前后均为 15 条。[验证记录](reliability-evidence/cli-gaps/v03-cursor-grok-macos-20261203.json)
+
+
+## V03 适配实现
+
+Tokage 读取真实版本横幅识别统一版。在 `grok`、`agent`、`cursor-agent` 中优先选择统一版，显式路径优先。单独发行的 Grok 保留自己的检测项。新版和旧版共用 Cursor 的模型配置及 `stream-json` 协议。统一版使用自己的凭据和沙箱目录，订阅、API key 与自定义网关分别判断，配置 key 时不继承登录账号的套餐。套餐查询走 CLI 的 `usage --json`，沿用已有的在线查询授权。
+
+2.0.9 的实测文件显示，可恢复的会话存在 `$GROK_HOME/agent-host/sessions/<id>/meta.json`。相邻的 `sessions/<工作区>/prompt_history.jsonl` 只记录提示历史。Tokage 按工作区读取会话元数据，分支和续聊都保留原生会话 ID，终端接管引用选中的可执行文件。
+
+在本机用回环服务提供固定响应，由真实 2.0.9 运行文件工具、处理拒绝、分段输出并写入原生会话。通过 Tokage 的 `direct send` 记录到读取成功、受限命令进入待审批、第二个进程续接原 ID 和分支创建新 ID。请求费用与官方订阅的结果单独登记。[Grok 脚本接口](https://docs.grok.com/build/cli/headless-scripting)、[Grok 权限](https://docs.grok.com/build/features/permissions)

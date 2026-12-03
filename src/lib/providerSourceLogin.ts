@@ -11,6 +11,6 @@ export function applySourceLogin(provider: ProviderInfo, result: AccountUsageRes
     usage: result.status === "LATEST" ? result.latestSuccess?.display ?? null : null,
   } : null;
   const guidance = (provider.guidance ?? []).filter((g) => g.code !== "LOGIN" && g.code !== "VERIFY_LOGIN");
-  if (proof.status === "NEEDS_LOGIN") guidance.push({ code: "LOGIN", command: "cursor-agent login" });
+  if (proof.status === "NEEDS_LOGIN") guidance.push({ code: "LOGIN", command: `'${proof.path.replace(/'/g, "'\\''")}' login` });
   return { ...provider, status: proof.status, authMethod: proof.authMethod, account, guidance };
 }

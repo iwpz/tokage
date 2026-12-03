@@ -130,7 +130,7 @@
 
 - [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的版本、默认 ChatGPT 文件登录、会话能力和压缩路径。签名隔离桌面已复测具名 profile、已配置的 API key、两个本机网关，以及空钥匙串和自动存储。登录状态、当前网关和套餐已分开显示，来源不明的套餐显示「未知」。[Codex 核查与实测记录](v03-codex-cli-audit.md)
   - 九个 Adapter 逐项记录已测版本、认证来源、对话/查询/原生会话/压缩/权限能力；核对升级后的 argv、事件 fixture、AdapterMeta 和 UI 提示，skip 单列。
-  - Cursor / Grok Build 已核对旧版和统一版 2.0.9 的实际别名、桌面登录探测及执行参数。新旧并存时 Tokage 会选旧版，只提供 `grok` 时会漏检。待补统一版的版本判断、会话目录和权限适配，再验已登录的流式输出与恢复。[本机核查](v03-cursor-grok-cli-audit.md)
+  - Cursor 旧版和 Grok Build 统一版已按实际可执行文件区分。已接入登录、模型、流式任务、权限拒绝、原生会话、分支和各自的额度命令。本机回环服务已验证两代并存时的选择及统一版的执行协议，官方订阅另行记录。[适配与实测](v03-cursor-grok-cli-audit.md)
   - Codex 待补已登录钥匙串的正例，并核对自定义 `CODEX_HOME` 的会话发现。随后核对 Kiro 企业/IDC/namespace/region、OpenCode V1/V2/多账号/项目覆盖。Cursor、Copilot、AGY、Reasonix、Aider 按实际套餐/后端声明，不把全局钱包当任务账单。无环境组合标阻塞，不借用默认账号。
   - 含旧 Reasonix trust/写入/余额不足/异常网络的剩余组合、Aider 角色链与桌面 DAG、Gateway 真实授权等范围核对：后续已有证据的先销账，不能沿用旧“全部未验”。
   - 验收：每个声明可对应当前生产路径和证据，未支持能力有原因；高级能力按实测，不要求九家同时补齐全部功能。见 [支持审计](cli-usage-support-audit.md)。

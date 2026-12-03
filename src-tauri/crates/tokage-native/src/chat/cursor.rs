@@ -93,8 +93,17 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         // roles in a reply-only mode without Cursor's plan workflow.
         args.extend(["--mode".into(), "ask".into()]);
     }
+    if req.cursor_unified {
+        args.extend(["--permission-mode".into(), "default".into()]);
+        if role.is_read_only() || (req.mode == super::TurnMode::Direct && req.task_code.is_none()) {
+            args.extend(["--no-subagents".into(), "--deny".into(), "Bash".into(), "--deny".into(), "MCPTool(*)".into()]);
+            let tools = if role.is_read_only() { "Read,Glob,Grep" } else { "Read,Glob,Grep,Write,StrReplace,Delete,Shell" };
+            args.extend(["--tools".into(), tools.into()]);
+        }
+    }
     if let Some(id) = &req.resume {
-        args.extend(["--resume".into(), id.clone()]);
+        args.extend(["--resume".into(), id.strip_prefix("grok:").unwrap_or(id).into()]);
+        if req.cursor_unified && req.fork { args.push("--fork-session".into()); }
     }
     args.extend(trust_args(ProviderId::CursorCli, &req.cwd));
     // Cursor takes the prompt as an argument; `--` keeps a leading dash from reading as a flag.
@@ -105,6 +114,7 @@ pub fn launch(req: &ChatRequest, prompt: String) -> Launch {
         env_remove: vec![],
         parser: Box::new(Cursor {
             cwd: req.cwd.clone(),
+            unified: req.cursor_unified,
             ..Default::default()
         }),
     }
@@ -117,6 +127,7 @@ const REJECTED: &str = "Not run: the command isn't on Cursor CLI's allowlist.";
 #[derive(Default)]
 pub struct Cursor {
     pub cwd: String,
+    pub unified: bool,
     /// Text streamed for the current block, to recognise its repeat.
     pub pending: String,
     pub model_calls: HashSet<String>,
@@ -130,6 +141,7 @@ impl Parser for Cursor {
         match v["type"].as_str().unwrap_or("") {
             "system" if v["subtype"] == "init" => {
                 if let Some(id) = s(v, "session_id") {
+                    let id = if self.unified { format!("grok:{id}") } else { id };
                     out.emit(EventKind::Thread { id });
                 }
                 if let Some(name) = s(v, "model") {
@@ -200,7 +212,9 @@ impl Parser for Cursor {
                     output_tokens: out_tok,
                     cache_read_tokens: cr,
                     cache_write_tokens: cw,
-                    api_calls: Some(api_calls),
+                    api_calls: if self.unified {
+                        v.get("num_turns").and_then(|n|n.as_u64()).and_then(|n|u32::try_from(n).ok())
+                    } else { Some(api_calls) },
                     context_tokens: Some(inp + cr),
                     cost_usd: None,
                     premium_requests: None, credits: None,
@@ -238,16 +252,18 @@ impl Cursor {
             return;
         }
         let r = &call["result"];
-        if let Some(rej) = r.get("rejected") {
+        let policy_error = r.get("spawnError").filter(|e| e["error"].as_str()
+            .is_some_and(|msg| msg.starts_with("Denied by permission policy:")));
+        if let Some(rej) = r.get("rejected").or(policy_error) {
             let cmd = s(rej, "command")
                 .or_else(|| s(a, "command"))
                 .unwrap_or_default();
-            let reason = s(rej, "reason").unwrap_or_else(|| "disallowed".into());
-            out.tool_end(&id, Some(false), Some(REJECTED.into()));
+            let reason = s(rej, "reason").or_else(|| s(rej, "error")).unwrap_or_else(|| "disallowed".into());
+            out.tool_end(&id, Some(false), Some(if policy_error.is_some() { reason.clone() } else { REJECTED.into() }));
             out.denial(Some(id), cmd, reason);
             return;
         }
-        let (ok, body) = match (r.get("success"), r.get("failure"), r.get("error")) {
+        let (ok, body) = match (r.get("success"), r.get("failure"), r.get("error").or_else(||r.get("spawnError"))) {
             (Some(b), _, _) => (true, b),
             (_, Some(b), _) | (_, _, Some(b)) => (false, b),
             _ => (false, r),
@@ -410,5 +426,163 @@ mod tests {
         let m = files.iter().find(|f| f.path.ends_with("/m.py")).unwrap();
         assert_eq!(m.before.as_ref().unwrap().as_deref(), Some("def add(a,b):\n    return a-b\n"));
         assert!(matches!(evs.last(), Some(Ev::Emit(EventKind::Done { .. }))));
+    }
+}
+
+/// Grok layers user and project TOML permissions. A malformed layer cannot attest Direct access.
+pub(crate) fn grok_direct_limit(env: &ShellEnv, cwd: Option<&str>) -> Option<super::DirectLimit> {
+    let mut files = Vec::new();
+    if let Some(home) = crate::providers::cursor_cli::grok_home(env) {
+        files.push((home.join("config.toml"), true));
+        files.push((home.join("requirements.toml"), true));
+    }
+    if let Some(cwd) = cwd {
+        for dir in Path::new(cwd).ancestors() {
+            files.push((dir.join(".grok/config.toml"), false));
+            if dir.join(".git").exists() {
+                break;
+            }
+        }
+    }
+    let mut detail = Vec::new();
+    for (file, user) in files {
+        let config = match std::fs::read_to_string(&file) {
+            Ok(text) => text.parse::<toml::Table>().ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => None,
+        };
+        let Some(config) = config else {
+            detail.push(format!("Unreadable permission config: {}", file.display()));
+            continue;
+        };
+        if user {
+            if let Some(ui) = config.get("ui") {
+                let mode = ui
+                    .get("permission_mode")
+                    .or_else(|| ui.get("approval_mode"));
+                if !ui.is_table()
+                    || mode.is_some_and(|m| !matches!(m.as_str(), Some("ask" | "default")))
+                    || (mode.is_none()
+                        && ui.get("yolo").is_some_and(|v| v.as_bool() != Some(false)))
+                {
+                    detail.push(format!("{} [ui] permission mode", file.display()));
+                }
+            }
+            if config
+                .get("sandbox")
+                .and_then(|s| s.get("auto_allow_bash"))
+                .is_some_and(|v| v.as_bool() != Some(false))
+            {
+                detail.push("sandbox.auto_allow_bash".into());
+            }
+        }
+        if let Some(perms) = config.get("permission") {
+            let simple = perms.get("allow").is_none_or(|v| {
+                v.as_array().is_some_and(|a| {
+                    a.iter()
+                        .all(|rule| rule.as_str().is_some_and(grok_safe_rule))
+                })
+            });
+            let verbose = perms.get("rules").is_none_or(|v| {
+                v.as_array().is_some_and(|a| {
+                    a.iter()
+                        .all(|r| match r.get("action").and_then(|v| v.as_str()) {
+                            Some("deny" | "ask") => true,
+                            Some("allow") => match r.get("tool").and_then(|v| v.as_str()) {
+                                Some("read" | "grep" | "edit") => true,
+                                Some("bash") => r
+                                    .get("pattern")
+                                    .and_then(|v| v.as_str())
+                                    .is_some_and(|p| safe_allow(&format!("Shell({p})"))),
+                                _ => false,
+                            },
+                            _ => false,
+                        })
+                })
+            });
+            if !perms.is_table() || !simple || !verbose {
+                detail.push(format!("{} [permission]", file.display()));
+            }
+        }
+    }
+    if env
+        .vars
+        .get("GROK_SANDBOX_AUTO_ALLOW_BASH")
+        .is_some_and(|v| matches!(v.as_str(), "1" | "true"))
+    {
+        detail.push("GROK_SANDBOX_AUTO_ALLOW_BASH".into());
+    }
+    (!detail.is_empty()).then_some(super::DirectLimit::CursorUnsafePermissions { detail })
+}
+
+fn grok_safe_rule(rule: &str) -> bool {
+    let (tool, args) = rule.split_once('(').unwrap_or((rule, ""));
+    match tool {
+        "Bash" | "Shell" => args
+            .strip_suffix(')')
+            .is_some_and(|s| safe_allow(&format!("Shell({s})"))),
+        "Read" | "Grep" | "Glob" | "Edit" | "Write" => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod grok_tests {
+    use super::*;
+    use crate::chat::{testing::request, Ev};
+
+    #[test]
+    fn unified_uses_explicit_permissions_and_preserves_session_and_denial_events() {
+        let mut req = request(ProviderId::CursorCli);
+        req.cursor_unified = true;
+        req.resume = Some("grok:s1".into());
+        req.fork = true;
+        let mut launch = launch(&req, "p".into());
+        for expected in [
+            ["--resume", "s1"],
+            ["--deny", "Bash"],
+            ["--permission-mode", "default"],
+        ] {
+            assert!(launch.args.windows(2).any(|w| w == expected));
+        }
+        assert!(launch.args.iter().any(|a| a == "--fork-session"));
+        let mut out = Out::default();
+        for v in [
+            serde_json::json!({"type":"system","subtype":"init","session_id":"s2"}),
+            serde_json::json!({"type":"tool_call","subtype":"completed","call_id":"k","tool_call":{"shellToolCall":{"args":{"command":"touch example"},"result":{"spawnError":{"error":"Denied by permission policy: deny rule on bash"}}}}}),
+        ] {
+            launch.parser.line(&v, &mut out);
+        }
+        assert!(matches!(&out.evs[0],Ev::Emit(EventKind::Thread{id}) if id=="grok:s2"));
+        assert!(out.evs.iter().any(|e|matches!(e,Ev::Denial{command,reason,..} if command=="touch example" && reason.contains("deny rule"))));
+    }
+
+    #[test]
+    fn grok_direct_checks_the_effective_home_and_project_layers() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join(".grok");
+        std::fs::create_dir(&root).unwrap();
+        let project = dir.path().join("repo");
+        std::fs::create_dir_all(project.join(".grok")).unwrap();
+        std::fs::create_dir(project.join(".git")).unwrap();
+        let env = ShellEnv {
+            vars: [("GROK_HOME".into(), root.display().to_string())].into(),
+        };
+        std::fs::write(
+            root.join("config.toml"),
+            "[ui]\npermission_mode='ask'\n[permission]\nallow=['Bash(git status)']",
+        )
+        .unwrap();
+        assert!(grok_direct_limit(&env, project.to_str()).is_none());
+        for body in [
+            "[permission]\nallow=['Bash(*)']",
+            "[permission]\nrules=[{action='allow',tool='any'}]",
+            "broken [",
+        ] {
+            std::fs::write(project.join(".grok/config.toml"), body).unwrap();
+            assert!(grok_direct_limit(&env, project.to_str()).is_some());
+        }
+        std::fs::write(root.join("config.toml"), "[ui]\nyolo=true").unwrap();
+        assert!(grok_direct_limit(&env, None).is_some());
     }
 }

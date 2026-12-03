@@ -46,7 +46,7 @@ fn field<'a>(v: &'a serde_json::Value, paths: &[&str]) -> Option<&'a str> {
 pub(crate) fn status_identity(provider: ProviderId, v: &serde_json::Value) -> Option<&str> {
     match provider {
         ProviderId::CursorCli if v["isAuthenticated"] == true && v["status"] == "authenticated" => {
-            field(v, &["/userInfo/id", "/userInfo/email"])
+            field(v, &["/userInfo/id", "/userInfo/userId", "/userInfo/email"])
         }
         ProviderId::CopilotCli if v["isAuthenticated"] == true => {
             field(v, &["/login", "/user/login", "/user/id"])
@@ -75,14 +75,17 @@ pub(crate) async fn observe(provider: ProviderId, exe: &Path, env: &ShellEnv, sa
 }
 async fn cursor_observe(exe: &Path, env: &ShellEnv, salt: &[u8]) -> Result<Observation, super::contract::QueryFailure> {
     use super::contract::{QueryError, QueryFailure};
-    let account = crate::usage::cursor_account(env, None);
+    let release = providers::cursor_cli::identify(exe, env).await;
+    let family = release.map(|r|r.family).ok_or(QueryFailure { category: QueryError::Identity, retry_after: None })?;
+    if family == providers::CursorFamily::Standalone { return Err(QueryFailure { category: QueryError::Identity, retry_after: None }); }
+    let account = crate::usage::cursor_account_for(family, env, None);
     if !account.official || account.billing != crate::usage::Billing::Subscription {
         return Err(QueryFailure { category: QueryError::Identity, retry_after: None });
     }
-    let (ok, text) = providers::run_auth_checked(ProviderId::CursorCli, exe, &["status", "--format", "json"], env, 12).await?;
-    cursor_observation(ok, &text, exe, env, salt)
+    let (ok, text) = providers::run_auth_checked(family.process_id(), exe, &["status", "--format", "json"], env, 12).await?;
+    cursor_observation(ok, &text, exe, env, salt, family)
 }
-fn cursor_observation(ok: bool, text: &str, exe: &Path, env: &ShellEnv, salt: &[u8]) -> Result<Observation, super::contract::QueryFailure> {
+fn cursor_observation(ok: bool, text: &str, exe: &Path, env: &ShellEnv, salt: &[u8], family: providers::CursorFamily) -> Result<Observation, super::contract::QueryFailure> {
     use super::contract::{QueryError, QueryFailure, SourceLogin, SourceLoginStatus};
     let failure = |category| QueryFailure { category, retry_after: None };
     let range = text.find('{').zip(text.rfind('}'));
@@ -98,7 +101,11 @@ fn cursor_observation(ok: bool, text: &str, exe: &Path, env: &ShellEnv, salt: &[
     let raw = status_identity(ProviderId::CursorCli, &value).ok_or_else(|| failure(QueryError::InvalidData))?;
     let metadata = context(&value).ok_or_else(|| failure(QueryError::InvalidData))?;
     let mut parts = vec![ProviderId::CursorCli.as_str().as_bytes(), raw.as_bytes(), exe.as_os_str().as_encoded_bytes(), metadata.as_slice()];
-    for key in ["CURSOR_API_KEY", "CURSOR_API_ENDPOINT"] { if let Some(value)=env.vars.get(key) { parts.push(key.as_bytes()); parts.push(value.as_bytes()); } }
+    parts.push(family.process_id().as_str().as_bytes());
+    let keys = if family == providers::CursorFamily::Unified {
+        &["GROK_HOME", "HOME", "GROK_XAI_API_BASE_URL", "GROK_MODELS_BASE_URL", "GROK_MODELS_LIST_URL", "CURSOR_API_ENDPOINT"][..]
+    } else { &["HOME","CURSOR_DATA_DIR","CURSOR_API_ENDPOINT"][..] };
+    for key in keys.iter().copied() { if let Some(value)=env.vars.get(key) { parts.push(key.as_bytes()); parts.push(value.as_bytes()); } }
     let account = crate::usage::Account { billing: crate::usage::Billing::Subscription, official: true, endpoint: None,
         plan: field(&value, &["/subscriptionType", "/subscriptionTier"]).map(str::to_owned), balance: None, usage: None };
     Ok(Observation { credential_revision: None, identity: Identity { key: opaque_key(salt, &parts) }, source_login: Some(SourceLogin {
@@ -162,11 +169,11 @@ mod tests {
         use super::super::contract::QueryError;
         let env=ShellEnv { vars: Default::default() }; let exe=Path::new("/fixture/cursor");
         let raw=r#"{"isAuthenticated":true,"status":"authenticated","userInfo":{"id":"a","email":"person@example.invalid"},"subscriptionTier":"Pro+"}"#;
-        let observed=cursor_observation(true,raw,exe,&env,b"salt").ok().unwrap();
+        let observed=cursor_observation(true,raw,exe,&env,b"salt",providers::CursorFamily::Legacy).ok().unwrap();
         let proof=observed.source_login.unwrap();assert_eq!(proof.auth_method.as_deref(),Some("person@example.invalid"));assert_eq!(proof.account.unwrap().plan.as_deref(),Some("Pro+"));
-        assert!(cursor_observation(true,raw,exe,&env,b"salt").ok().unwrap().identity==observed.identity);
+        assert!(cursor_observation(true,raw,exe,&env,b"salt",providers::CursorFamily::Legacy).ok().unwrap().identity==observed.identity);
         for (ok,text,category) in [(false,"network unavailable",QueryError::Network),(true,"loading",QueryError::InvalidData),(true,r#"{"isAuthenticated":false,"status":"logged_out"}"#,QueryError::Authentication),(true,r#"{"isAuthenticated":true,"status":"authenticated"}"#,QueryError::InvalidData)] {
-            assert_eq!(cursor_observation(ok,text,exe,&env,b"salt").err().unwrap().category,category);
+            assert_eq!(cursor_observation(ok,text,exe,&env,b"salt",providers::CursorFamily::Legacy).err().unwrap().category,category);
         }
     }
     #[test]

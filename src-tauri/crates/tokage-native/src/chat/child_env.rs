@@ -109,6 +109,7 @@ fn env_allow(id: ProviderId, env: &ShellEnv) -> Vec<String> {
             "CODEX_*",
         ],
         ProviderId::CursorCli => vec!["CURSOR_*"],
+        ProviderId::GrokCli => vec!["XAI_API_KEY", "CURSOR_API_KEY", "CURSOR_API_ENDPOINT", "GROK_XAI_API_BASE_URL", "GROK_MODELS_BASE_URL"],
         ProviderId::CopilotCli => vec![
             "COPILOT_*",
             "GH_TOKEN",
@@ -543,7 +544,7 @@ mod tests {
     fn other_clis_get_no_keys() {
         let home = temp_home("other");
         let env = login_env(&home);
-        let child = assemble(ProviderId::GrokCli, &env, &[]);
+        let child = assemble(ProviderId::Amp, &env, &[]);
         assert!(child.keys().all(|k| !is_credential(k)));
         std::fs::remove_dir_all(home).ok();
     }

@@ -1016,7 +1016,7 @@ mod process_tests {
                 version: None,
                 path: Some(exe.to_str().unwrap().into()),
                 auth_method: None,
-                codex_source: None,
+                codex_source: None, cursor_family: None,
                 models: vec![],
                 model_groups: vec![],
                 models_source: None,

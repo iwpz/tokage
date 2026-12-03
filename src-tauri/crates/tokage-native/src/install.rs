@@ -240,7 +240,8 @@ fn candidates(id: ProviderId, os: &str) -> Vec<Candidate> {
         // https://cursor.com/docs/cli/overview
         ProviderId::CursorCli => {
             if unix {
-                v.push(c(Script, "curl https://cursor.com/install -fsS | bash").recommended());
+                v.push(c(Script, "curl -fsSL https://x.ai/cli/unified/install.sh | bash").recommended());
+                v.push(c(Script, "curl https://cursor.com/install -fsS | bash"));
             }
             if os == "windows" {
                 v.push(

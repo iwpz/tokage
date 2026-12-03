@@ -11,6 +11,8 @@ use std::{
 use serde::Serialize;
 
 mod codex_source;
+pub(crate) mod cursor_cli;
+pub use cursor_cli::Family as CursorFamily;
 pub use codex_source::{CodexGateway, CodexLogin, CodexSource};
 pub use tokage_core::{ProviderId, ProviderStatus};
 
@@ -37,6 +39,8 @@ pub struct ProviderInfo {
     pub auth_method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex_source: Option<CodexSource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor_family: Option<CursorFamily>,
     pub models: Vec<ModelInfo>,
     /// `models` with per-mode entries (effort / thinking / fast) merged, for display.
     pub model_groups: Vec<ModelGroup>,
@@ -93,6 +97,7 @@ pub enum GuidanceCode {
     SetApiKey,
     AntigravityApiKeyRequired,
     VerifyLogin,
+    VerifyExecutable,
     ModelVerificationRequired,
     ModelVerificationExpired,
     ModelVerificationChanged,
@@ -197,11 +202,11 @@ const REGISTRY: &[Spec] = &[
         auth: Auth::Status(&["status"]),
         login: Some("cursor-agent login"),
         models: Some(&["models"]),
-        // `agent` is the new primary name; `cursor-agent` is less likely to collide.
+        // The shared aliases require release identification before credentialed probes.
         ..spec(
             ProviderId::CursorCli,
             "Cursor CLI",
-            &["cursor-agent", "agent"],
+            &["cursor-agent", "agent", "grok"],
         )
     },
     Spec {
@@ -331,12 +336,24 @@ struct Probe {
 }
 
 /// Resolve only an installed executable; usage refresh never runs a general scan.
-pub fn usage_executable(id:ProviderId,env:&ShellEnv,custom:Option<&str>)->Option<std::path::PathBuf>{
-    let spec=REGISTRY.iter().find(|s|s.id==id)?;
-    if let Some(path)=custom.filter(|s|!s.trim().is_empty()){
-        let path=Path::new(path);return path.is_file().then(||path.to_path_buf());
+pub async fn usage_executable(
+    id: ProviderId,
+    env: &ShellEnv,
+    custom: Option<&str>,
+) -> Option<std::path::PathBuf> {
+    let spec = REGISTRY.iter().find(|s| s.id == id)?;
+    if matches!(id, ProviderId::CursorCli | ProviderId::GrokCli) {
+        return cursor_cli::select(id, env, custom.map(str::trim).filter(|s| !s.is_empty()))
+            .await
+            .map(|c| c.exe);
     }
-    spec.exes.iter().find_map(|name|which::which_in(name,env.path(),std::env::temp_dir()).ok())
+    if let Some(path) = custom.filter(|s| !s.trim().is_empty()) {
+        let path = Path::new(path);
+        return path.is_file().then(|| path.to_path_buf());
+    }
+    spec.exes
+        .iter()
+        .find_map(|name| which::which_in(name, env.path(), std::env::temp_dir()).ok())
 }
 
 pub async fn detect_all(env: &ShellEnv, custom: &HashMap<ProviderId, String>) -> Vec<ProviderInfo> {
@@ -406,12 +423,28 @@ async fn detect(
     tools: &Toolbox,
     custom: Option<&str>,
 ) -> ProviderInfo {
-    let Some((exe, name)) = resolve(spec, env, custom) else {
+    let shared_aliases = matches!(spec.id, ProviderId::CursorCli | ProviderId::GrokCli);
+    let selected = if shared_aliases { cursor_cli::select(spec.id, env, custom).await } else { None };
+    let resolved = if shared_aliases {
+        selected.as_ref().map(|c| (c.exe.clone(), c.name))
+    } else { resolve(spec, env, custom) };
+    let Some((exe, name)) = resolved else {
+        if shared_aliases && custom.is_some_and(|p| Path::new(p).is_file()) {
+            let mut i = base(spec, tools, ProviderStatus::Degraded, None, custom.map(String::from));
+            i.guidance.push(guide(GuidanceCode::VerifyExecutable, None));
+            return i;
+        }
         let mut i = base(spec, tools, ProviderStatus::NotInstalled, None, None);
         i.guidance.push(guide(GuidanceCode::Install, None));
         return i;
     };
-    let (version, probe) = tokio::join!(version(&exe, env), probe(spec, &exe, env));
+    let family = selected.as_ref().map(|c| c.release.family);
+    let (version, probe) = if let Some(selected) = selected {
+        let probe = if spec.id == ProviderId::CursorCli {
+            probe_cursor(&exe, env, selected.release.family, custom.map(|_|exe.as_path()), name).await
+        } else { probe_generic(spec, &exe, env).await };
+        (Some(selected.release.version), probe)
+    } else { tokio::join!(version(&exe, env), probe(spec, &exe, env)) };
     let mut i = base(
         spec,
         tools,
@@ -420,6 +453,17 @@ async fn detect(
         Some(exe.display().to_string()),
     );
     i.executable = name;
+    if spec.id == ProviderId::CursorCli {
+        i.cursor_family = family;
+        if family == Some(CursorFamily::Unified) {
+            i.name = "Grok Build (Cursor CLI)";
+            if let Some(adapter) = &mut i.adapter {
+                adapter.versions = cursor_cli::UNIFIED_VERSIONS.to_string();
+                adapter.tested = "2.0.9";
+                adapter.caps = adapter.caps.with(Caps::NATIVE_FORK);
+            }
+        }
+    }
     i.auth_method = probe.auth_method;
     i.codex_source = probe.codex_source;
     i.model_groups = probe
@@ -435,7 +479,7 @@ async fn detect(
     i.guidance = probe.guidance;
     i.model_verification = probe.model_verification;
     if i.chat {
-        i.direct_limit = crate::chat::direct_limit(spec.id, env, None);
+        i.direct_limit = if family == Some(CursorFamily::Unified) { crate::chat::grok_direct_limit(env, None) } else { crate::chat::direct_limit(spec.id, env, None) };
     }
     check_version(&mut i);
     i
@@ -447,7 +491,8 @@ fn check_version(i: &mut ProviderInfo) {
     let Some(a) = adapter::adapter(i.id) else {
         return;
     };
-    let outside = i.version.as_deref().and_then(|v| a.meta().versions.contains(v)) == Some(false);
+    let range = if i.cursor_family == Some(CursorFamily::Unified) { cursor_cli::UNIFIED_VERSIONS } else { a.meta().versions };
+    let outside = i.version.as_deref().and_then(|v| range.contains(v)) == Some(false);
     if outside && matches!(i.status, ProviderStatus::Ready) {
         i.status = ProviderStatus::UnsupportedVersion;
         i.guidance.insert(0, guide(GuidanceCode::UnsupportedVersion, None));
@@ -524,6 +569,8 @@ pub(crate) fn auth_command(id: ProviderId, exe: &Path, args: &[&str], env: &Shel
         // Background detection must use the same no-browser policy as usage queries.
         crate::sandbox::create_usage_command(id, exe, &args_owned,
             &cwd.to_string_lossy(), env.vars.get("HOME").map(String::as_str)).ok()?
+    } else if id == ProviderId::GrokCli {
+        crate::sandbox::grok_command(exe, &args_owned, &cwd.to_string_lossy(), env, None, None, crate::sandbox::GrokAccess::Management).ok()?
     } else if sandboxed {
         crate::sandbox::create_sandboxed_command(id, exe, &args_owned,
             &cwd.to_string_lossy(), env.vars.get("HOME").map(String::as_str), None, None).ok()?
@@ -615,7 +662,6 @@ async fn probe(spec: &Spec, exe: &Path, env: &ShellEnv) -> Probe {
         ProviderId::Reasonix => probe_reasonix(exe, env).await,
         ProviderId::CopilotCli => probe_copilot(exe, env).await,
         ProviderId::KiroCli => probe_kiro(exe, env).await,
-        ProviderId::CursorCli => probe_cursor(exe, env).await,
         _ => probe_generic(spec, exe, env).await,
     }
 }
@@ -723,14 +769,26 @@ fn opencode_connected_ids(text: &str) -> Option<Vec<String>> {
 
 /// Cursor status reports stored account login even when CURSOR_API_KEY is invalid.
 /// With an explicit key, validate via the authenticated model catalog, not that account.
-async fn probe_cursor(exe: &Path, env: &ShellEnv) -> Probe {
+async fn probe_cursor(
+    exe: &Path,
+    env: &ShellEnv,
+    family: CursorFamily,
+    custom: Option<&Path>,
+    alias: &str,
+) -> Probe {
+    let process = family.process_id();
+    let command = custom
+        .map(|p| adapter::shell_single_quote(&p.to_string_lossy()))
+        .unwrap_or_else(|| alias.into());
+    let guidance = |code, args| guide(code, Some(&format!("{command} {args}")));
     let (status, about) = tokio::join!(
-        run_auth(ProviderId::CursorCli, exe, &["status", "--format", "json"], env, 12),
-        run_auth(ProviderId::CursorCli, exe, &["about", "--format", "json"], env, 8)
+        run_auth(process, exe, &["status", "--format", "json"], env, 12),
+        run_auth(process, exe, &["about", "--format", "json"], env, 8)
     );
     let mut p = Probe::default();
-    let keyed = has_env(env, "CURSOR_API_KEY");
-    let custom_endpoint = has_env(env, "CURSOR_API_ENDPOINT");
+    let key = family.key(env);
+    let keyed = key.is_some();
+    let custom_endpoint = !usage::cursor_account_for(family, env, None).official;
     if !keyed {
         match status {
             Some((ok, out)) => {
@@ -742,15 +800,19 @@ async fn probe_cursor(exe: &Path, env: &ShellEnv) -> Probe {
         }
     }
     if keyed || p.status == Some(ProviderStatus::Ready) {
-        match run_auth(ProviderId::CursorCli, exe, &["models"], env, 15).await {
+        match run_auth(process, exe, &["models"], env, 15).await {
             Some((ok, out)) => {
-                let models = parse_model_list(&out);
+                let models = if family == CursorFamily::Unified {
+                    cursor_cli::models(&out)
+                } else {
+                    parse_model_list(&out)
+                };
                 if ok && !cursor_auth_failure(&out) && !models.is_empty() {
                     p.models = models;
                     p.models_source = Some(ModelsSource::Cli);
                     if keyed {
                         p.status = Some(ProviderStatus::Ready);
-                        p.auth_method = Some("CURSOR_API_KEY".into());
+                        p.auth_method = key.map(str::to_owned);
                     }
                 } else if cursor_auth_failure(&out) {
                     p.status = Some(ProviderStatus::NeedsLogin);
@@ -758,31 +820,39 @@ async fn probe_cursor(exe: &Path, env: &ShellEnv) -> Probe {
                 } else if keyed || custom_endpoint {
                     p.status = Some(ProviderStatus::UnknownAuth);
                 } else {
-                    p.guidance.push(guide(GuidanceCode::NoModels, Some("cursor-agent models")));
+                    p.guidance.push(guidance(GuidanceCode::NoModels, "models"));
                 }
             }
             None if keyed || custom_endpoint => p.status = Some(ProviderStatus::UnknownAuth),
-            None => p.guidance.push(guide(GuidanceCode::NoModels, Some("cursor-agent models"))),
+            None => p.guidance.push(guidance(GuidanceCode::NoModels, "models")),
         }
     }
     match p.status {
         Some(ProviderStatus::Ready) => {
             let about = about.filter(|(ok, _)| *ok).map(|(_, t)| t);
-            p.account = Some(usage::cursor_account(env, about.as_deref()));
-            if p.account.as_ref().is_some_and(|a| !a.official && a.endpoint.is_some()) {
-                p.auth_method = Some("gateway".into());
-                p.guidance.push(guide(GuidanceCode::ThirdPartyBackend, None));
+            p.account = Some(usage::cursor_account_for(family, env, about.as_deref()));
+            if p.account
+                .as_ref()
+                .is_some_and(|a| !a.official && a.endpoint.is_some())
+            {
+                if family == CursorFamily::Legacy {
+                    p.auth_method = Some("gateway".into());
+                }
+                p.guidance
+                    .push(guide(GuidanceCode::ThirdPartyBackend, None));
             }
         }
-        Some(ProviderStatus::NeedsLogin) => p.guidance.push(guide(GuidanceCode::Login, Some("cursor-agent login"))),
-        _ => p.guidance.push(guide(GuidanceCode::VerifyLogin, Some("cursor-agent status --format json"))),
+        Some(ProviderStatus::NeedsLogin) => p.guidance.push(guidance(GuidanceCode::Login, "login")),
+        _ => p
+            .guidance
+            .push(guidance(GuidanceCode::VerifyLogin, "status --format json")),
     }
     p
 }
 
 fn cursor_auth_failure(out: &str) -> bool {
     let lower = out.to_ascii_lowercase();
-    explicitly_signed_out(out) || lower.contains("api key is invalid")
+    explicitly_signed_out(out) || lower.contains("not authenticated") || lower.contains("api key is invalid")
         || lower.contains("invalid api key") || lower.contains("unauthorized")
 }
 
@@ -2183,6 +2253,7 @@ fn base(
         path,
         auth_method: None,
         codex_source: None,
+        cursor_family: None,
         models: vec![],
         model_groups: vec![],
         models_source: None,
@@ -2260,30 +2331,30 @@ mod tests {
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         };
         write("one@example.test", "auto - Auto", 0, true);
-        let p = probe_cursor(&exe, &env).await;
+        let p = probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await;
         assert_eq!(p.status, Some(ProviderStatus::Ready));
         assert_eq!(p.auth_method.as_deref(), Some("one@example.test"));
         assert_eq!(p.models[0].id, "auto");
         write("two@example.test", "auto - Auto", 0, true);
-        assert_eq!(probe_cursor(&exe, &env).await.auth_method.as_deref(), Some("two@example.test"));
+        assert_eq!(probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await.auth_method.as_deref(), Some("two@example.test"));
         write("", "auto - Auto", 0, false);
-        let p = probe_cursor(&exe, &env).await;
+        let p = probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await;
         assert_eq!(p.status, Some(ProviderStatus::NeedsLogin));
         assert!(p.account.is_none() && p.models.is_empty());
         env.vars.insert("CURSOR_API_KEY".into(), "synthetic-test-key".into());
         write("one@example.test", "Warning: The provided API key is invalid.", 1, true);
-        let p = probe_cursor(&exe, &env).await;
+        let p = probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await;
         assert_eq!(p.status, Some(ProviderStatus::NeedsLogin));
         assert!(p.auth_method.is_none() && p.account.is_none());
         write("one@example.test", "network timeout", 1, true);
-        assert_eq!(probe_cursor(&exe, &env).await.status, Some(ProviderStatus::UnknownAuth));
+        assert_eq!(probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await.status, Some(ProviderStatus::UnknownAuth));
         write("", "auto - Auto", 0, false);
-        let p = probe_cursor(&exe, &env).await;
+        let p = probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await;
         assert_eq!(p.status, Some(ProviderStatus::Ready));
         assert_eq!(p.auth_method.as_deref(), Some("CURSOR_API_KEY"));
         assert!(matches!(p.account.unwrap().billing, usage::Billing::PayAsYouGo));
         env.vars.insert("CURSOR_API_ENDPOINT".into(), "https://gateway.example.test".into());
-        let p = probe_cursor(&exe, &env).await;
+        let p = probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await;
         assert_eq!(p.auth_method.as_deref(), Some("gateway"));
         let account = p.account.unwrap();
         assert!(!account.official);
@@ -2291,7 +2362,7 @@ mod tests {
         assert!(p.guidance.iter().any(|g| matches!(g.code, GuidanceCode::ThirdPartyBackend)));
         env.vars.remove("CURSOR_API_KEY");
         write("one@example.test", "network timeout", 1, true);
-        assert_eq!(probe_cursor(&exe, &env).await.status, Some(ProviderStatus::UnknownAuth));
+        assert_eq!(probe_cursor(&exe, &env, CursorFamily::Legacy, None, "cursor-agent").await.status, Some(ProviderStatus::UnknownAuth));
     }
 
     #[test]

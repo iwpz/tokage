@@ -662,23 +662,48 @@ fn read_tail(path: &Path, max: u64) -> Option<String> {
 
 /// `agent about --format json` reports `subscriptionTier`; it reads local state only.
 pub fn cursor_account(env: &ShellEnv, about_json: Option<&str>) -> Account {
-    let mut a = Account::new(if env_val(env, "CURSOR_API_KEY").is_some() {
+    cursor_account_for(crate::providers::CursorFamily::Legacy, env, about_json)
+}
+
+pub(crate) fn cursor_account_for(
+    family: crate::providers::CursorFamily,
+    env: &ShellEnv,
+    about_json: Option<&str>,
+) -> Account {
+    let mut a = Account::new(if family.key(env).is_some() {
         Billing::PayAsYouGo
     } else {
         Billing::Subscription
     });
-    a.plan = about_json
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t[t.find('{')?..]).ok())
-        .and_then(|v| v.get("subscriptionTier")?.as_str().map(str::to_string))
-        .filter(|p| !p.is_empty());
-    if let Some(url) = env_val(env, "CURSOR_API_ENDPOINT")
-        .filter(|u| !is_official_host(u, &["cursor.sh", "cursor.com"]))
+    let hosts: &[&str] = if family == crate::providers::CursorFamily::Unified {
+        &["x.ai", "grok.com", "cursor.com", "cursor.sh"]
+    } else {
+        &["cursor.com", "cursor.sh"]
+    };
+    let endpoints: &[&str] = if family == crate::providers::CursorFamily::Unified {
+        &[
+            "GROK_MODELS_BASE_URL",
+            "GROK_XAI_API_BASE_URL",
+            "GROK_MODELS_LIST_URL",
+            "CURSOR_API_ENDPOINT",
+        ]
+    } else {
+        &["CURSOR_API_ENDPOINT"]
+    };
+    if let Some(url) = endpoints
+        .iter()
+        .filter_map(|k| env_val(env, k))
+        .find(|u| !is_official_host(u, hosts))
     {
         a.custom_endpoint(url);
     }
-    if a.usage.is_none() {
-        a.usage = get_cached_usage(tokage_core::provider::ProviderId::CursorCli);
+    if a.official && a.billing == Billing::Subscription {
+        a.plan = about_json
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t[t.find('{')?..]).ok())
+            .and_then(|v| v.get("subscriptionTier")?.as_str().map(str::to_string))
+            .filter(|p| !p.trim().is_empty());
     }
+    // Usage is applied separately after a matching source proof.
     a
 }
 

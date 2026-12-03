@@ -368,9 +368,9 @@ impl ProviderAdapter for Cursor {
     }
     fn terminal_resume(&self, session_id: &str) -> Option<Vec<String>> {
         Some(vec![
-            "cursor-agent".into(),
+            if session_id.starts_with("grok:") { "grok" } else { "cursor-agent" }.into(),
             "--resume".into(),
-            session_id.to_string(),
+            session_id.strip_prefix("grok:").unwrap_or(session_id).to_string(),
         ])
     }
 }
@@ -498,6 +498,26 @@ pub fn terminal_resume_command_line(
 ) -> Option<String> {
     let id = thread_id.filter(|s| !s.is_empty())?;
     let argv = adapter(provider)?.terminal_resume(id)?;
+    Some(format!(
+        "cd {} && {}",
+        shell_single_quote(cwd),
+        shell_join_argv(&argv)
+    ))
+}
+
+/// The alias on PATH can point to a different installation from the one selected in Settings.
+pub fn cursor_terminal_resume(
+    info: &crate::providers::ProviderInfo,
+    id: &str,
+    cwd: &str,
+    env: &ShellEnv,
+) -> Option<String> {
+    if info.id != ProviderId::CursorCli {
+        return None;
+    }
+    crate::providers::cursor_cli::resume_id(info.cursor_family?, id, env)?;
+    let mut argv = adapter(info.id)?.terminal_resume(id)?;
+    argv[0] = info.path.as_ref()?.clone();
     Some(format!(
         "cd {} && {}",
         shell_single_quote(cwd),

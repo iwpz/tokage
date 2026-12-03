@@ -1,5 +1,17 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isModelBlocked, pickCheapest, selectableGroups, triage } from "./models";
+import { DOMAIN_KEYWORDS, isModelBlocked, pickCheapest, selectableGroups, triage } from "./models";
+
+describe("shared domain keywords", () => {
+  it("matches the committed JSON single source", () => {
+    const fromDisk = JSON.parse(readFileSync(new URL("./domain-keywords.json", import.meta.url), "utf8")) as Record<string, string[]>;
+    expect(DOMAIN_KEYWORDS).toEqual(fromDisk);
+    expect(Object.keys(DOMAIN_KEYWORDS).sort()).toEqual([
+      "algorithm", "backend-api", "data-model", "docs", "frontend-ui",
+      "infra", "integration", "refactor", "review", "testing",
+    ]);
+  });
+});
 
 describe("triage heuristic (frontend)", () => {
   it("routes multi-domain requirements to plan", () => {

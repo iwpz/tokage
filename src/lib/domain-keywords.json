@@ -1,0 +1,39 @@
+{
+  "frontend-ui": [
+    "组件", "样式", "页面", "界面", "交互", "前端", "css", "tailwind", "react", "vue",
+    "svelte", "component", "ui", "layout", "a11y", "accessibility", "html", "dom"
+  ],
+  "backend-api": [
+    "接口", "api", "服务端", "后端", "鉴权", "endpoint", "handler", "route", "auth",
+    "middleware", "grpc", "rest", "controller", "rpc", "jwt"
+  ],
+  "data-model": [
+    "数据库", "表结构", "迁移", "查询", "sql", "schema", "migration", "index", "orm",
+    "sqlite", "postgres", "mysql", "database", "redis", "dao"
+  ],
+  "algorithm": [
+    "算法", "性能", "复杂度", "优化", "algorithm", "performance", "complexity",
+    "optimize", "concurrency", "cache", "lru"
+  ],
+  "integration": [
+    "联调", "合并冲突", "集成", "integration", "merge conflict", "wire up", "end-to-end"
+  ],
+  "refactor": [
+    "重构", "迁移", "重命名", "拆分", "解耦", "refactor", "rename", "extract",
+    "restructure", "upgrade"
+  ],
+  "infra": [
+    "构建", "部署", "ci", "docker", "k8s", "pipeline", "build", "deploy",
+    "github actions", "terraform", "nginx", "container"
+  ],
+  "testing": [
+    "测试", "单测", "用例", "覆盖率", "test", "spec", "coverage", "e2e", "mock",
+    "integration test", "unit test"
+  ],
+  "docs": [
+    "文档", "注释", "readme", "docs", "documentation", "changelog", "comment"
+  ],
+  "review": [
+    "评审", "审查", "review", "audit", "检查一下", "代码审查"
+  ]
+}

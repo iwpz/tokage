@@ -8,6 +8,17 @@ import {
   preferMapFromAccess,
   type ModelChannelAccess,
 } from "./modelAccess";
+import domainKeywordsJson from "./domain-keywords.json";
+
+/** Shared with Rust `default_domain_keywords` via `src/lib/domain-keywords.json`. */
+export const DOMAIN_KEYWORDS: Record<string, string[]> = domainKeywordsJson;
+
+function domainKeywordMatches(text: string, keyword: string): boolean {
+  if (/^[a-z0-9-]+$/i.test(keyword)) {
+    return new RegExp(`\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text);
+  }
+  return text.includes(keyword.toLowerCase());
+}
 
 export {
   familyOf,
@@ -493,18 +504,9 @@ export function triage(text: string): PickMode {
     /这个报错|报错|解释|为什么|是什么意思|改一下|修复|修一下|这个函数|这一行|单测报错|编译报错|语法错误|拼写|this error|explain|what does|why does|fix (?:this|the) (?:typo|bug|line|function|test)|rename|stack ?trace|quick fix|what is|how to use|syntax error/i;
   const pinpointPattern = /[\w./\\-]+\.[a-zA-Z]{1,6}:\d+|(?:line|at line|第)\s*\d+\s*(?:行)?/i;
 
-  const domains = [
-    /组件|样式|页面|界面|交互|前端|css|tailwind|react|vue|svelte|component|ui|layout|a11y|accessibility|html/,
-    /接口|api|服务端|后端|鉴权|endpoint|handler|route|auth|middleware|grpc|rest|controller|rpc|jwt/,
-    /数据库|表结构|迁移|查询|sql|schema|migration|index|orm|sqlite|postgres|mysql|database|redis/,
-    /算法|性能|复杂度|优化|algorithm|performance|complexity|optimize|concurrency|cache/,
-    /联调|合并冲突|集成|integration|merge conflict|wire up|end-to-end/,
-    /重构|迁移|重命名|拆分|解耦|refactor|rename|extract|restructure|upgrade/,
-    /构建|部署|ci|docker|k8s|pipeline|build|deploy|github actions|terraform|nginx/,
-    /测试|单测|用例|覆盖率|test|spec|coverage|e2e|mock/,
-    /文档|注释|readme|docs|documentation|changelog|comment/,
-    /评审|审查|review|audit|检查一下/,
-  ].filter((re) => re.test(t)).length;
+  const domains = Object.values(DOMAIN_KEYWORDS).filter((keywords) =>
+    keywords.some((kw) => domainKeywordMatches(t, kw)),
+  ).length;
 
   const fileCount = (t.match(/(?:[\w-]+\/)+[\w-]+\.[a-zA-Z0-9]{1,8}|[\w-]+\.(?:rs|ts|tsx|js|jsx|py|go|java|c|cpp|h|hpp|vue|svelte|css|scss|html|json|yaml|yml|toml|sql|md|sh)/g) ?? []).length;
 

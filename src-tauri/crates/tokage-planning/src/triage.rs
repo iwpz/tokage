@@ -7,75 +7,10 @@ use std::collections::{HashMap, HashSet};
 use regex::Regex;
 use tokage_core::planning::{RepoDigest, TriageResult, TriageRoute, TriageRuleMatch};
 
-/// Domain keyword dictionary mapping domain tags to Chinese and English terms.
-pub fn default_domain_keywords() -> HashMap<&'static str, Vec<&'static str>> {
-    let mut map = HashMap::new();
-    map.insert(
-        "frontend-ui",
-        vec![
-            "组件", "样式", "页面", "界面", "交互", "前端", "css", "tailwind", "react", "vue",
-            "svelte", "component", "ui", "layout", "a11y", "accessibility", "html", "dom",
-        ],
-    );
-    map.insert(
-        "backend-api",
-        vec![
-            "接口", "api", "服务端", "后端", "鉴权", "endpoint", "handler", "route", "auth",
-            "middleware", "grpc", "rest", "controller", "rpc", "jwt",
-        ],
-    );
-    map.insert(
-        "data-model",
-        vec![
-            "数据库", "表结构", "迁移", "查询", "sql", "schema", "migration", "index", "orm",
-            "sqlite", "postgres", "mysql", "database", "redis", "dao",
-        ],
-    );
-    map.insert(
-        "algorithm",
-        vec![
-            "算法", "性能", "复杂度", "优化", "algorithm", "performance", "complexity",
-            "optimize", "concurrency", "cache", "lru",
-        ],
-    );
-    map.insert(
-        "integration",
-        vec![
-            "联调", "合并冲突", "集成", "integration", "merge conflict", "wire up", "end-to-end",
-        ],
-    );
-    map.insert(
-        "refactor",
-        vec![
-            "重构", "迁移", "重命名", "拆分", "解耦", "refactor", "rename", "extract",
-            "restructure", "upgrade",
-        ],
-    );
-    map.insert(
-        "infra",
-        vec![
-            "构建", "部署", "ci", "docker", "k8s", "pipeline", "build", "deploy",
-            "github actions", "terraform", "nginx", "k8s", "container",
-        ],
-    );
-    map.insert(
-        "testing",
-        vec![
-            "测试", "单测", "用例", "覆盖率", "test", "spec", "coverage", "e2e", "mock",
-            "integration test", "unit test",
-        ],
-    );
-    map.insert(
-        "docs",
-        vec![
-            "文档", "注释", "readme", "docs", "documentation", "changelog", "comment",
-        ],
-    );
-    map.insert(
-        "review",
-        vec!["评审", "审查", "review", "audit", "检查一下", "代码审查"],
-    );
-    map
+/// Domain keyword dictionary shared with the TS fallback (`src/lib/domain-keywords.json`).
+pub fn default_domain_keywords() -> HashMap<String, Vec<String>> {
+    serde_json::from_str(include_str!("../../../../src/lib/domain-keywords.json"))
+        .expect("src/lib/domain-keywords.json must be valid domain keyword JSON")
 }
 
 /// Configuration options for local triage.
@@ -113,7 +48,7 @@ impl Default for TriageOptions {
 /// Local zero-token triage engine evaluating prompt and project context.
 pub struct TriageEngine {
     options: TriageOptions,
-    domain_keywords: HashMap<&'static str, Vec<&'static str>>,
+    domain_keywords: HashMap<String, Vec<String>>,
     feature_regex_en: Regex,
     single_issue_regex_en: Regex,
     pinpoint_regex: Regex,
@@ -171,11 +106,11 @@ impl TriageEngine {
                     let pattern = format!(r"(?i)\b{}\b", regex::escape(kw));
                     Regex::new(&pattern).map(|r| r.is_match(&lower)).unwrap_or(false)
                 } else {
-                    lower.contains(kw)
+                    lower.contains(kw.as_str())
                 }
             });
             if matched {
-                detected_domains.push(domain.to_string());
+                detected_domains.push(domain.clone());
             }
         }
         detected_domains.sort();
@@ -408,6 +343,14 @@ pub fn triage(prompt: &str, digest: Option<&RepoDigest>) -> TriageResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_domain_keywords_json_is_nonempty() {
+        let map = default_domain_keywords();
+        assert!(map.contains_key("frontend-ui"));
+        assert!(map["frontend-ui"].iter().any(|k| k == "react"));
+        assert_eq!(map.len(), 10);
+    }
 
     #[test]
     fn test_multi_domain_routes_to_plan() {

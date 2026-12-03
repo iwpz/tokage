@@ -247,7 +247,7 @@ static ANTIGRAVITY: AdapterMeta = AdapterMeta {
     // Current CLI has no per-launch allow/deny tools or secret-env-vars flags.
     caps: BASE.with(Caps::DENIAL_EVENT).with(Caps::OS_SANDBOX)
         .with(Caps::NATIVE_SESSIONS),
-    tested: "1.5.17",
+    tested: "1.5.22",
     sample: "antigravity-acp.jsonl",
 };
 

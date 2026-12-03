@@ -26,9 +26,9 @@ Tokage 使用官方 `copilot -p` 的程序化入口。Copilot 自己管理登录
 
 ## Google Antigravity CLI
 
-Tokage 用官方 `agy acp` 与 Antigravity 通过 stdio JSON-RPC 通信，握手使用 Tokage 自己的客户端标识。支持的版本范围为 1.5.1 至 2.0 之前。在支持的版本上，先使用 AGY 自己的登录流程，然后在「CLI 管理」显式验证。Google 登录验证只打开一个 ACP 会话读取模型，不发送推理请求。
+Tokage 以自身客户端标识启动官方 `agy acp`，通过 stdio JSON-RPC 通信。支持 ACP v1，AGY 版本范围从 1.5.1 到 2.0 之前。先在 AGY 自己的界面登录，再在「CLI 管理」验证。Google 登录验证只打开 ACP 会话读取模型，发送的模型提示数为零。
 
-个人 Google 订阅仅用于桌面「直接工作」，由用户直接发送消息，AGY 保管原生登录及历史。个人登录路径排除了计划、任务派发、后台上下文生成、Full-auto 和公开无界面入口。计划和自动化路径必须使用 Gemini API Key，ACP 明确请求该认证方法。API Key 验证会执行一次小型请求，配置的第三方端点仍适用其自身及上游条款。编辑和工具权限按当前沙箱及 AGY 模式执行。需要 ACP 客户端进一步确认的工具请求会被拒绝，可在 AGY 原生终端处理。Tokage 当前停用了 Antigravity 在线订阅额度查询。[Google ACP 文档](https://antigravity.google/docs/ide/extensions/acp/) · [Google FAQ](https://antigravity.google/docs/faq) · [Antigravity 条款](https://antigravity.google/terms) · [Gemini API 条款](https://ai.google.dev/gemini-api/terms)
+Google 附加条款允许通过受支持接口调用未修改的 Antigravity。经用户授权后，Tokage 将对话、计划、执行和委派任务交给 AGY 原生会话。账号、工具、历史和订阅权益由 AGY 管理。Tokage 核对工作区信任和角色权限。只读角色使用操作系统写入限制，Full-auto 走现有授权和工作区保护。ACP 请求进一步交互确认时会被拒绝。Gemini API key 模式继续显式选择 ACP 的密钥认证，验证密钥会发送一次小型模型请求。企业账号适用管理员接受的协议。[Antigravity 条款第 6 条](https://antigravity.google/terms) · [Google ACP 文档](https://antigravity.google/docs/ide/extensions/acp/) · [当前适配和额度状态](v03-antigravity-cli-audit.md) · [Gemini API 条款](https://ai.google.dev/gemini-api/terms)
 
 ## Aider
 

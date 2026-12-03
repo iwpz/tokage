@@ -24,24 +24,6 @@ pub(crate) fn auth(env: &ShellEnv) -> Result<Auth, String> {
     }
 }
 
-pub(crate) fn personal_turn(req: &ChatRequest) -> bool {
-    req.desktop_user_turn
-        && req.direct_execution
-        && req.mode == super::TurnMode::Direct
-        && req.effective_role() == Role::Executor
-        && req.phase.is_none()
-        && req.plan_id.is_none()
-        && req.task_id.is_none()
-        && req.task_code.is_none()
-        && req.context_compact.is_none()
-        && req.output_schema.is_none()
-        && req.auth_mode != Some(AuthMode::FullAuto)
-        && req
-            .debug
-            .as_ref()
-            .is_none_or(|d| d.output == super::debug::DebugOutput::Off)
-}
-
 pub(crate) fn configure(
     req: &mut ChatRequest,
     env: &ShellEnv,
@@ -53,8 +35,8 @@ pub(crate) fn configure(
             "Antigravity authentication changed. Refresh CLI management before sending.".into(),
         );
     }
-    if auth == Auth::Google && !personal_turn(req) {
-        return Err("Antigravity requires a Gemini API key for automation, context generation, and Full-auto. Google accounts are available for interactive desktop Direct work.".into());
+    if req.fork {
+        return Err("Antigravity ACP cannot fork the selected conversation. Start a separate session.".into());
     }
     req.antigravity_auth = Some(auth);
     Ok(())
@@ -69,10 +51,7 @@ pub(crate) fn launch(req: &ChatRequest, prompt: String) -> Launch {
         "accept-edits"
     };
     let mut args = vec!["acp".into()];
-    if auth == Auth::GeminiKey
-        && req.auth_mode == Some(AuthMode::FullAuto)
-        && role == Role::Executor
-    {
+    if req.auth_mode == Some(AuthMode::FullAuto) && role == Role::Executor {
         args.push("--dangerously-skip-permissions".into());
     }
     Launch {
@@ -84,16 +63,7 @@ pub(crate) fn launch(req: &ChatRequest, prompt: String) -> Launch {
             req.resume.clone(),
             auth,
             Some(Turn {
-                prompt: if auth == Auth::Google {
-                    // Only send the user-authored text. Native resume owns earlier messages.
-                    req.conversation
-                        .as_ref()
-                        .and_then(|m| m["userText"].as_str())
-                        .unwrap_or(&req.prompt)
-                        .into()
-                } else {
-                    prompt
-                },
+                prompt,
                 model: Some(req.model.clone()),
                 effort: req.effort.clone(),
                 mode,
@@ -103,24 +73,13 @@ pub(crate) fn launch(req: &ChatRequest, prompt: String) -> Launch {
 }
 
 fn env_remove(auth: Auth) -> Vec<String> {
-    // Keep the CLI's normal login store. An ambient API key or gateway must not change
-    // a turn the desktop presented as Google-account authentication.
+    // AGY retains its native login store. Ambient API and ADC credentials
+    // cannot change the authentication selected for this invocation.
+    let mut remove = vec!["GOOGLE_API_KEY", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"];
     if auth == Auth::Google {
-        [
-            "GEMINI_API_KEY",
-            "GOOGLE_API_KEY",
-            "GOOGLE_GEMINI_BASE_URL",
-            "AGY_ADC_AUTH",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect()
-    } else {
-        ["GOOGLE_API_KEY", "AGY_ADC_AUTH"]
-            .into_iter()
-            .map(str::to_string)
-            .collect()
+        remove.extend(["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL"]);
     }
+    remove.into_iter().map(str::to_string).collect()
 }
 
 fn initialize() -> String {
@@ -694,21 +653,39 @@ mod tests {
         }
     }
 
-    #[test]
-    fn google_account_requires_desktop_user_message_and_rejects_automation() {
+    #[tokio::test]
+    async fn google_login_applies_to_trusted_agent_tasks_and_keeps_role_permissions() {
+        let home = tempfile::tempdir().unwrap();
+        let env = ShellEnv { vars: [
+            ("HOME".into(), home.path().display().to_string()),
+            ("GEMINI_API_KEY".into(), "ambient".into()),
+        ].into() };
+        let mut info = crate::providers::detect_one(&env, ProviderId::AntigravityCli, Some("/not-installed"))
+            .await.unwrap();
+        info.path = Some("/fixture/agy".into());
+        info.status = tokage_core::ProviderStatus::UnknownAuth;
+        info.auth_method = Some(ACCOUNT_LABEL.into());
         let mut req = testing::request(ProviderId::AntigravityCli);
         req.mode = TurnMode::Direct;
-        req.desktop_user_turn = true;
-        req.direct_execution = true;
-        assert!(personal_turn(&req));
-        req.phase = Some("CONTEXT".into());
-        assert!(!personal_turn(&req));
-        req.phase = None;
+        req.phase = Some("EXECUTION".into());
+        req.task_code = Some("T1".into());
+        req.trusted = vec![ProviderId::AntigravityCli];
+        configure(&mut req, &env, &info).unwrap();
+        assert_eq!(req.antigravity_auth, Some(Auth::Google));
+        assert!(super::super::executable(&[info.clone()], &req).is_ok());
+        req.trusted.clear();
+        assert!(super::super::executable(&[info.clone()], &req).is_err());
+        let call = launch(&req, "Tokage task with its approved scope".into());
+        assert_eq!(call.args, ["acp"]);
+        for var in ["GEMINI_API_KEY", "GOOGLE_GEMINI_BASE_URL", "GOOGLE_APPLICATION_CREDENTIALS"] {
+            assert!(call.env_remove.iter().any(|name| name == var));
+        }
         req.auth_mode = Some(AuthMode::FullAuto);
-        assert!(!personal_turn(&req));
-        req.auth_mode = None;
-        req.desktop_user_turn = false;
-        assert!(!personal_turn(&req));
+        assert_eq!(launch(&req, "execute".into()).args, ["acp", "--dangerously-skip-permissions"]);
+        req.role = Some(Role::Reviewer);
+        assert_eq!(launch(&req, "review".into()).args, ["acp"]);
+        req.fork = true;
+        assert!(configure(&mut req, &env, &info).is_err());
     }
 
     #[test]

@@ -17,7 +17,7 @@ const MOCK_ADAPTERS: Partial<Record<ProviderId, AdapterInfo>> = {
   CODEX_CLI: { caps: [...BASE_CAPS, "OWN_SANDBOX", "NATIVE_WORKSPACE_SANDBOX"], versions: ">= 0.160.0, < 1", tested: "0.160.0" },
   CURSOR_CLI: { caps: [...BASE_CAPS, "DENIAL_EVENT"], versions: ">= 2026.10.01", tested: "2026.10.01" },
   COPILOT_CLI: { caps: [...BASE_CAPS, "TOOL_RULES"], versions: ">= 1.0.91, < 2", tested: "1.0.91" },
-  ANTIGRAVITY_CLI: { caps: [...BASE_CAPS, "TOOL_RULES", "DENIAL_EVENT", "OS_SANDBOX", "SHELL_WRAP"], versions: ">= 1.0.0, < 3", tested: "1.14.0" },
+  ANTIGRAVITY_CLI: { caps: [...BASE_CAPS, "DENIAL_EVENT", "OS_SANDBOX", "NATIVE_SESSIONS"], versions: ">= 1.5.1, < 2", tested: "1.5.22" },
   AIDER: { caps: ["MODEL_SELECT", "READ_ONLY_MODE", "RESUME", "OS_SANDBOX"], versions: ">= 0.50.0, < 2", tested: "0.72.0" },
   OPENCODE: { caps: [...BASE_CAPS, "TOOL_RULES", "DENIAL_EVENT", "OS_SANDBOX", "SHELL_WRAP"], versions: ">= 0.1.0, < 2", tested: "0.8.4" },
   REASONIX: {
@@ -33,7 +33,7 @@ const MOCK_TRUST: Partial<Record<ProviderId, string[]>> = {
   CODEX_CLI: ["--skip-git-repo-check"],
   CURSOR_CLI: ["--trust", "--workspace", "<workspace>"],
   COPILOT_CLI: ["--add-dir", "<workspace>"],
-  ANTIGRAVITY_CLI: ["--workspace", "<workspace>"],
+  ANTIGRAVITY_CLI: [],
   OPENCODE: ["--workspace", "<workspace>"],
 };
 
@@ -132,7 +132,7 @@ const MOCK_RAW: MockProvider[] = [
     executable: "agy",
     featured: true,
     status: "READY",
-    version: "1.2.16",
+    version: "1.5.22",
     path: "/Users/me/.local/bin/agy",
     authMethod: "Gemini API key",
     account: { billing: "PAY_AS_YOU_GO", official: true, endpoint: null, plan: null, balance: null, usage: null },

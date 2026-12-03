@@ -735,7 +735,7 @@ export async function terminalResumeCommand(
       CODEX_CLI: ["codex", "resume", threadId],
       CURSOR_CLI: ["cursor-agent", "--resume", threadId],
       COPILOT_CLI: ["copilot", "--resume", threadId],
-      ANTIGRAVITY_CLI: ["agy", "--resume", threadId],
+      ANTIGRAVITY_CLI: ["agy", "--conversation", threadId],
       OPENCODE: ["opencode", "--session", threadId],
     };
     const argv = argvByProvider[provider];

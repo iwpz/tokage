@@ -108,7 +108,7 @@ Implementation (`src-tauri/crates/tokage-native/src/chat/adapter.rs`): trait cur
 | Codex CLI | 0.160.0 | `>= 0.160.0, < 1` | `OWN_SANDBOX`, `NATIVE_SESSIONS` |
 | Cursor CLI | 2026.10.01 | `>= 2026.10.01` | `DENIAL_EVENT`, `NATIVE_SESSIONS` |
 | Copilot CLI | 1.0.91 | `>= 1.0.91, < 2` | `TOOL_RULES`, `NATIVE_SESSIONS` |
-| Antigravity CLI | 1.5.17 | `>= 1.5.1, < 2` | `OS_SANDBOX`, `NATIVE_SESSIONS` |
+| Antigravity CLI | 1.5.22 | `>= 1.5.1, < 2` | `OS_SANDBOX`, `NATIVE_SESSIONS` |
 | Aider | 0.75.0 | `>= 0.70.0, < 1` | Text stream (`STDOUT_REGEX`), no `STRUCTURED_OUTPUT` |
 | OpenCode | 0.2.0 | `>= 0.2.0, < 1` | `TOOL_RULES` |
 

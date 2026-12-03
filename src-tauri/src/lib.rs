@@ -204,7 +204,7 @@ async fn refresh_provider(
     Ok(info)
 }
 
-/// Explicit API-key validation; one small Gemini model turn, initiated by the user.
+/// Verify the selected AGY source. Only the explicitly configured API key needs a model turn.
 #[tauri::command]
 async fn verify_antigravity_api_key(state: State<'_, AppState>) -> Result<providers::ProviderInfo, String> {
     let env = capture_shell_env().await;
@@ -2183,10 +2183,6 @@ async fn start_chat_turn(
         "provider": request.provider, "model": request.model, "cwd": request.cwd,
     })).map_err(|e| e.to_string())?;
     let mut request = request;
-    request.desktop_user_turn = !pipeline_request
-        && request.conversation.as_ref().and_then(|meta| meta["userText"].as_str()).is_some()
-        && request.phase.is_none()
-        && request.context_compact.is_none();
     chat::demo::enforce_route(&mut request)?;
     if let Some(config) = request.debug.clone().filter(|c| c.output == chat::debug::DebugOutput::Mock) {
         if !chat::debug::is_mock_workspace(std::path::Path::new(&request.cwd)) { return Err("Debug Provider: use the isolated mock workspace".into()); }

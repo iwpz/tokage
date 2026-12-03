@@ -288,9 +288,6 @@ pub struct ChatRequest {
     /// Set only by the direct execution service, never by transport input.
     #[serde(skip)]
     pub direct_execution: bool,
-    /// Set by the desktop host for a user-authored message in Direct work.
-    #[serde(skip)]
-    pub desktop_user_turn: bool,
     /// Desktop delegation uses a workspace write fence even for adapters with native tool rules.
     #[serde(skip)]
     pub delegation_read_only: bool,
@@ -598,7 +595,12 @@ fn executable(providers: &[ProviderInfo], req: &ChatRequest) -> Result<PathBuf, 
         ));
     }
     // An untested version still runs; the UI already says so (docs/01 §4).
-    if !matches!(p.status, ProviderStatus::Ready | ProviderStatus::UnsupportedVersion) {
+    // A requested AGY turn establishes its own ACP session before sending a
+    // prompt. Public CLI runs do not share the desktop's in-memory verification.
+    let opens_own_session = p.id == ProviderId::AntigravityCli
+        && p.status == ProviderStatus::UnknownAuth
+        && req.antigravity_auth.is_some();
+    if !opens_own_session && !matches!(p.status, ProviderStatus::Ready | ProviderStatus::UnsupportedVersion) {
         return Err(format!("{} is not ready. Check Settings → CLI management.", p.name));
     }
     p.path
@@ -1009,6 +1011,10 @@ async fn run_cli(
         let app_data = mirror.as_ref().and_then(|m| m.parent().map(|p| p.to_string_lossy().into_owned()));
         crate::sandbox::create_antigravity_read_only_command(exe, &args, &req.cwd,
             env.vars.get("HOME").map(String::as_str), app_data.as_deref(), forced_port)?
+    } else if req.provider == ProviderId::AntigravityCli && req.auth_mode == Some(tokage_core::AuthMode::FullAuto) {
+        let app_data = mirror.as_ref().and_then(|m| m.parent()).and_then(|p| p.to_str());
+        crate::sandbox::create_antigravity_full_auto_command(exe, &args, &req.cwd,
+            env.vars.get("HOME").map(String::as_str), app_data, forced_port)?
     } else if (matches!(req.provider, ProviderId::Aider | ProviderId::Opencode | ProviderId::KiroCli)
         || (req.delegation_read_only && req.provider != ProviderId::CodexCli))
         && req.effective_role().is_read_only()
@@ -1685,7 +1691,6 @@ pub mod testing {
             debug_requested: None,
             process_registry_dir: None,
             direct_execution: false,
-            desktop_user_turn: false,
             delegation_read_only: false,
             antigravity_auth: None,
             cursor_unified: false,

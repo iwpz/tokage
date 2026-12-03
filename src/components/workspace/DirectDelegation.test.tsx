@@ -34,11 +34,12 @@ beforeEach(async () => {
   useDirectDelegations.setState({ sessions: {} });
 });
 
-it("excludes personal Antigravity sign-in from the worker model catalog", () => {
+it("offers verified Antigravity models to a delegating agent using either supported sign-in", () => {
   const sample = builtinDebugCatalog().find((provider) => provider.id === "CODEX_CLI")!;
   const provider = { ...sample, id: "ANTIGRAVITY_CLI" as const, debugVirtual: false, authMethod: "Google account (ACP)" };
-  expect(delegationModels([{ provider, models: sample.modelGroups }])).toEqual([]);
+  expect(delegationModels([{ provider, models: sample.modelGroups }])).not.toHaveLength(0);
   expect(delegationModels([{ provider: { ...provider, authMethod: "Gemini API key" }, models: sample.modelGroups }])).not.toHaveLength(0);
+  expect(delegationModels([{ provider: { ...provider, status: "UNKNOWN_AUTH" }, models: sample.modelGroups }])).toEqual([]);
 });
 
 it("renders two proposed tasks, runs only the edited selection, and forwards only on request", async () => {

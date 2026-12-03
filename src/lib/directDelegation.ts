@@ -56,8 +56,7 @@ export const canProposeDelegation = (provider?: ProviderId) =>
 
 export function delegationModels(groups: ModelGroup[]) {
   return groups.flatMap(({ provider, models }) => {
-    if (!WORKERS.has(provider.id) || provider.status !== "READY" || provider.debugVirtual ||
-      (provider.id === "ANTIGRAVITY_CLI" && !["Gemini API key", "gateway"].includes(provider.authMethod ?? ""))) return [];
+    if (!WORKERS.has(provider.id) || provider.status !== "READY" || provider.debugVirtual) return [];
     return models.map((model) => ({
       ref: { provider: provider.id, model: resolveVariant(model).id },
       label: `${provider.name} · ${model.name}`,

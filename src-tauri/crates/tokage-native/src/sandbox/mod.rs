@@ -695,6 +695,18 @@ pub fn create_antigravity_read_only_command(
     create_read_only_command(ProviderId::AntigravityCli, exe, args, worktree, home, app_data, forced_port)
 }
 
+/// Permission bypass is available only with a working workspace sandbox.
+pub(crate) fn create_antigravity_full_auto_command(
+    exe: &Path, args: &[String], worktree: &str, home: Option<&str>,
+    app_data: Option<&str>, forced_port: Option<u16>,
+) -> Result<tokio::process::Command, String> {
+    let provider = ProviderId::AntigravityCli;
+    wrap_command_with_profile(
+        provider, &provider_profile(provider), exe, args, worktree, home, app_data, forced_port,
+    )?
+    .ok_or_else(|| "Antigravity Full-auto requires an available OS sandbox".into())
+}
+
 /// Usage management may read CLI credentials but must not open a browser or grant trust.
 /// This restriction applies only to management probes, never to normal model turns.
 fn usage_profile(provider: ProviderId, args: &[String]) -> SandboxProfile {

@@ -311,11 +311,6 @@ fn eligible(model: &Model, workspace: &Workspace, providers: &[ProviderInfo]) ->
         info.id == id
             && info.chat
             && info.status == ProviderStatus::Ready
-            && (id != ProviderId::AntigravityCli
-                || matches!(
-                    info.auth_method.as_deref(),
-                    Some("Gemini API key" | "gateway")
-                ))
             && (info.models.iter().any(|m| m.id == model.model)
                 || info.model_groups.iter().any(|group| {
                     group

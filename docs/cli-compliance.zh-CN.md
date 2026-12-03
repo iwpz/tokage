@@ -16,9 +16,9 @@ Tokage 调用用户安装的 `claude -p` 并读取其结构化输出。登录状
 
 Tokage 调用官方 `codex exec --json` 及其原生续接命令，规划流式输出使用官方 `codex app-server`。登录由 CLI 管理。专门额度查询使用限定的 app-server 账户管理方法。普通 Codex 直聊为只读，写入要求明确的 Full-auto 和隔离 worktree。账号权限、ChatGPT 或 API 计费及适用条款随用户选择的认证方式生效。[Codex 非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) · [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [OpenAI 条款](https://openai.com/policies/terms-of-use/)
 
-## Cursor CLI
+## Cursor CLI 与 Grok Build
 
-Tokage 调用本地官方 Cursor Agent print mode 并解析流式输出。Cursor 管理登录和计费。Tokage 会检查可能导致命令未经批准执行的配置，并在直聊启动前复核。经独立授权的账号额度查询使用 CLI 自带 `/usage`，只对可明确绑定的来源显示结果。用户仍需遵守其 Cursor 账号、组织和套餐政策。[Cursor CLI 文档](https://cursor.com/docs/cli/overview) · [Cursor 服务条款](https://cursor.com/terms-of-service)
+Tokage 调用选中 CLI 的 print mode 处理对话，在直聊前检查其权限设置。用户启用在线额度查询后，Tokage 核对订阅身份，从旧版的 `/usage` 面板或统一版的 `grok usage --json` 读取结果。所选服务的账号、组织和套餐政策适用。[Cursor CLI 文档](https://cursor.com/docs/cli/overview) · [Cursor 服务条款](https://cursor.com/terms-of-service) · [Grok Build CLI](https://docs.grok.com/build/cli/headless-scripting)
 
 ## GitHub Copilot CLI
 

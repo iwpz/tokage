@@ -1,6 +1,6 @@
 # CLI 用量支持审计（U5-008）
 
-当前摘要校正：2026-11-27（Antigravity ACP）；上次校正：2026-11-18（provider-compliance-01–03）；原审计日期：2026-10-25。历史桌面基线：`b5d60c5`；G1–G3新增实现以当前提交及下述原生证据为准。这是当前查询能力审计，不是全部对话能力、平台、认证方式或厂商账单精度的认证。
+当前摘要校正：2026-12-03（Grok Build 统一版）、2026-11-27（Antigravity ACP）；上次校正：2026-11-18（provider-compliance-01–03）；原审计日期：2026-10-25。历史桌面基线：`b5d60c5`；G1–G3新增实现以当前提交及下述原生证据为准。这是当前查询能力审计，不是全部对话能力、平台、认证方式或厂商账单精度的认证。
 
 最新整改入口见 [项目 Todo](TODO.md)；历史 U3/U6 条目与当前结果的逐项对应见 [冻结条目映射](https://github.com/iwpz/tokage/blob/cbcc7a31e4dd034c5153b37557299a348ecbaf30/cli-usage-todo.md#冻结条目到当前结果的映射cli-mgmt-r6)。
 
@@ -13,7 +13,8 @@
 ## 逐 CLI 范围与证据
 
 - **Claude Code**（provider-compliance-02，2026-11-18）：登录状态和订阅账号绑定来自官方 `claude auth status`，Tokage 不再读取 Keychain 或 OAuth 凭据文件。只有 CLI 返回可识别的账号时绑定在线额度，查询仍用官方交互 `/usage`。API Key、第三方网关和云供应商保留原配置识别，且不套用订阅额度。旧版令牌诊断记录属于历史实现。
-- **Cursor CLI**：官方订阅；当前 status 正向身份与 PTY `/usage` 证明合并，必须识别内置命令补全，沿用已有信任。6587486 本机 2026.10.22-27dcf5f / legacy Pro+ 的自动查询、自然扫描、停启和重启通过。Included/Auto/API 分项、Disabled 和原始日期保留。没有官方网页账单独立对照；不承诺精确剩余请求/美元，新套餐未知布局会失败。详见 [Cursor 验证](cursor-usage-validation.md)。
+- **Cursor Agent 旧版**：官方订阅；当前 status 正向身份与 PTY `/usage` 证明合并，必须识别内置命令补全，沿用已有信任。6587486 本机 2026.10.22-27dcf5f / legacy Pro+ 的自动查询、自然扫描、停启和重启通过。Included/Auto/API 分项、Disabled 和原始日期保留。没有官方网页账单独立对照；不承诺精确剩余请求/美元，新套餐未知布局会失败。详见 [Cursor 验证](cursor-usage-validation.md)。
+- **Grok Build 统一版**使用同一 Cursor 适配器，通过登录状态绑定当前订阅，再执行 `grok usage --json`。API key、自定义网关和独立 Grok 发行版各自识别。详见 [V03 适配与实测](v03-cursor-grok-cli-audit.md)。
 - **Copilot CLI**：SDK 管理 RPC 的当前认证账号与 quotaSnapshots，保留 requests 或 copilot_billing_units，unlimited 不编造分母；不是会话花费。24648e9 桌面自动查询及到期续查已有证据；用户在 CLI 内可看 usage，与早期 SDK 未认证分别保留。自定义供应商端点/其他认证组合不视为已验收。
 - **Antigravity CLI**（agy-acp-01，2026-11-27）：用户在 CLI 管理中显式验证已由 AGY 管理的个人登录或 Gemini API Key。个人登录仅用于交互直聊。API Key 可用于编排。两者均通过官方 ACP，订阅在线用量查询保持关闭。
 - **OpenCode**：V2 内置官方 DeepSeek integration、明确标准 baseURL、唯一活动 CLI 自管凭据，固定官方 balance GET。钱包不依赖当前项目默认模型，也不证明其他会话正在用 DeepSeek。CNY/USD 与 total/granted/topped-up 分开，不相加；钱包来源不阻断或恢复任意模型任务。24648e9 桌面初次网络失败后自动重试、跨卡刷新与扫描已有证据。G2b补充版本检测、V1全局配置/认证和V2无存储账号时的环境来源；本机V2真实查询584ms，V1仅契约测试。免费模型钱包、多活动账号、第三方网关仍拒绝猜测。见 [兼容边界](opencode-wallet-compatibility.md)。

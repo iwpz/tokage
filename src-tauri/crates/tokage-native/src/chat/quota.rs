@@ -439,7 +439,7 @@ async fn query_grok_plan(
 }
 
 fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
-    use crate::usage_query::contract::{QueryOutput, QuerySource, QuotaWindow};
+    use crate::usage_query::contract::{Quantity, QueryOutput, QuerySource, QuotaWindow};
     let value: serde_json::Value =
         serde_json::from_slice(raw).map_err(|_| "Invalid Grok usage JSON")?;
     match value["status"].as_str() {
@@ -448,6 +448,9 @@ fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
             return Err("Grok reported no personal quota for this account".into());
         }
         _ => return Err("Invalid Grok usage status".into()),
+    }
+    if !value["partialFailure"].is_null() && value["partialFailure"] != false {
+        return Err("Invalid Grok usage report: incomplete account data".into());
     }
     let limit = value
         .get("limit")
@@ -476,20 +479,44 @@ fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
         used_percent: used,
         resets_at: reset,
     };
+    let payg = &value["payAsYouGo"];
+    let mode = payg["mode"].as_str().filter(|mode| {
+        matches!(*mode, "disabled" | "limited" | "unlimited" | "noPersonalLimit")
+    });
+    let details = mode.map(|mode| UsageDetails {
+        plan: value["plan"].as_str().unwrap_or_default().to_owned(),
+        reset_label: None,
+        rows: vec![UsageDetailRow {
+            kind: UsageRowKind::OnDemand,
+            used_percent: None,
+            value: mode.into(),
+        }],
+    });
+    let usd = |key: &str| payg[key].as_u64().map(|cents| format!("{}.{:02}", cents / 100, cents % 100));
+    let mut quantities = Vec::new();
+    if matches!(mode, Some("limited" | "unlimited" | "noPersonalLimit")) {
+        let used = usd("usedCents");
+        let limit = (mode == Some("limited")).then(|| usd("limitCents")).flatten();
+        if used.is_some() || limit.is_some() {
+            quantities.push(Quantity { id: "on-demand-spend".into(), unit: "currency".into(),
+                currency: Some("USD".into()), used, limit, remaining: None });
+        }
+    }
     let snapshot = UsageSnapshot {
         windows: vec![window],
         observed_at: Some(format_unix_to_utc_iso(crate::usage_query::now())),
-        details: None,
+        details,
         source: UsageSource::CliOutput,
     };
     let scoped = QueryOutput {
         available: None,
         source: QuerySource::GrokBuildCli,
-        quantities: vec![],
+        quantities,
         display: Some(snapshot.clone()),
         windows: vec![QuotaWindow {
             id: "included".into(),
-            scope: "account".into(),
+            // Models on other pools or on-demand billing can remain available.
+            scope: "allocation:included".into(),
             period: period.into(),
             window_minutes: minutes,
             used_percent: Some(used),
@@ -1101,7 +1128,7 @@ mod cursor_quota_tests {
 mod grok_plan_tests {
     use super::*;
     #[test]
-    fn only_personal_plan_limits_have_account_scope() {
+    fn only_complete_personal_reports_describe_the_included_pool() {
         use crate::usage_query::contract::{QueryError, QueryFailure};
         let unavailable = parse_grok_plan(br#"{"status":"noBillingData"}"#).err().unwrap();
         assert_eq!(QueryFailure::cli(&unavailable).category, QueryError::NoPersonalQuota);
@@ -1111,6 +1138,7 @@ mod grok_plan_tests {
             r#"{"status":"managedByTeam"}"#,
             r#"{"usage":{"total_tokens":100}}"#,
             r#"{"status":"ok","usedPercent":101,"period":"weekly"}"#,
+            r#"{"status":"ok","period":"weekly","usedPercent":0,"partialFailure":"unavailable"}"#,
         ] {
             assert!(parse_grok_plan(raw.as_bytes()).is_err());
         }
@@ -1118,7 +1146,29 @@ mod grok_plan_tests {
         let w = &out.scoped.unwrap().windows[0];
         assert_eq!(
             (w.scope.as_str(), w.used_percent, w.resets_at),
-            ("account", Some(0.0), Some(1796280000))
+            ("allocation:included", Some(0.0), Some(1796280000))
         );
+    }
+
+    #[test]
+    fn monthly_grok_receipt_preserves_the_reset_and_separates_on_demand_billing() {
+        let mut raw = serde_json::json!({
+            "status":"ok", "plan":"Pro+", "period":"monthly", "usedPercent":21.75,
+            "resetsAt":"2026-12-10T00:00:00Z", "payAsYouGo":{"mode":"disabled"}, "partialFailure":null
+        });
+        let parse = |value: &serde_json::Value| parse_grok_plan(&serde_json::to_vec(value).unwrap()).unwrap().scoped.unwrap();
+        let quota = parse(&raw);
+        assert_eq!(quota.windows[0].period, "monthly");
+        assert_eq!(quota.windows[0].resets_at, Some(1796860800));
+        assert_eq!(quota.windows[0].window_minutes, None);
+        let details = quota.display.unwrap().details.unwrap();
+        assert_eq!(details.plan, "Pro+");
+        assert_eq!(details.rows[0].value, "disabled");
+        assert!(quota.quantities.is_empty());
+        raw["payAsYouGo"] = serde_json::json!({"mode":"limited", "usedCents":199, "limitCents":12345});
+        let spending = &parse(&raw).quantities[0];
+        assert_eq!(spending.used.as_deref(), Some("1.99"));
+        assert_eq!(spending.limit.as_deref(), Some("123.45"));
+        assert!(spending.remaining.is_none());
     }
 }

@@ -43,3 +43,5 @@ Tokage 读取真实版本横幅识别统一版。在 `grok`、`agent`、`cursor-
 在本机用回环服务提供固定响应，由真实 2.0.9 运行文件工具、处理拒绝、分段输出并写入原生会话。通过 Tokage 的 `direct send` 记录到读取成功、受限命令进入待审批、第二个进程续接原 ID 和分支创建新 ID。请求费用与官方订阅的结果单独登记。[Grok 脚本接口](https://docs.grok.com/build/cli/headless-scripting)、[Grok 权限](https://docs.grok.com/build/features/permissions)
 
 补测了两个发行版都提供 `grok` 和 `agent` 的情况。自动发现会继续检查 PATH 后面的同名文件，手动指定的路径仍只检查该文件。设置页刷新登录与额度查询使用同一个 Grok 环境。切到 API key 或自定义网关时，之前的订阅额度不会覆盖当前认证信息。旧 Cursor 和统一版各自保存额度的来源。
+
+统一版的个人额度回执包含套餐内用量和独立的按量付费状态。设置页显示 CLI 报告的周期、剩余比例和重置时间，并在 CLI 提供时显示按量支出及其上限。一个套餐池用尽时，其他模型或按量付费仍可能可用，调度不会据此暂停整个 CLI。[官方套餐与用量说明](https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits)

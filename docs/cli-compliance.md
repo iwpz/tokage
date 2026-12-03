@@ -16,9 +16,9 @@ Claude Code binary integrations are subject to Anthropic's commercial terms and 
 
 Tokage uses the official `codex exec --json` and native resume command. Streaming planning uses the official `codex app-server`. Codex manages sign-in, and separate quota checks use specific app-server account methods. Ordinary Direct work with Codex is read-only. Writes require explicit Full-auto authorization and an isolated worktree. Account permissions, billing, and applicable terms depend on the chosen authentication method. [Codex non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) · [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/)
 
-## Cursor CLI
+## Cursor CLI and Grok Build
 
-Tokage runs Cursor Agent's official print mode and parses its streaming output. Cursor manages sign-in and billing. Tokage checks for settings that allow commands to run without review and rechecks them before Direct work. The opt-in quota query uses Cursor CLI's built-in `/usage` and displays results for sources it can identify. Cursor account, organization, and plan policies apply. [Cursor CLI documentation](https://cursor.com/docs/cli/overview) · [Cursor Terms of Service](https://cursor.com/terms-of-service)
+Tokage uses the selected CLI’s print mode for conversations and checks its permission settings before Direct work. After the user enables online usage queries, Tokage verifies the subscription identity and reads the legacy CLI’s `/usage` panel or the unified CLI’s `grok usage --json` report. Account, organization and plan policies apply to the selected service. [Cursor CLI documentation](https://cursor.com/docs/cli/overview) · [Cursor Terms of Service](https://cursor.com/terms-of-service) · [Grok Build CLI](https://docs.grok.com/build/cli/headless-scripting)
 
 ## GitHub Copilot CLI
 

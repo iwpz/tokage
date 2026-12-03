@@ -18,6 +18,37 @@ function formatIn(seconds: number, t: (key: any, opts?: any) => string) {
   return t("settings.cli.usage.inDays", { d: Math.floor(h / 24), h: h % 24 });
 }
 
+const modes = {
+  Disabled: "settings.cli.usage.disabled",
+  disabled: "settings.cli.usage.disabled",
+  limited: "settings.cli.usage.spendCapped",
+  unlimited: "settings.cli.usage.spendUncapped",
+  noPersonalLimit: "settings.cli.usage.noPersonalLimit",
+} as const;
+
+export function CliUsageDetails({ details }: { details: NonNullable<UsageSnapshot["details"]> }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {(details.plan || details.resetLabel) && <p className="text-muted">{details.plan}{details.resetLabel && ` · ${details.resetLabel}`}</p>}
+      {details.rows.map((row) => (
+        <div key={row.kind} className="flex flex-wrap items-center gap-2">
+          <span className="w-20 shrink-0 text-muted">{t(`settings.cli.usage.rows.${row.kind}`)}</span>
+          {row.usedPercent != null ? (
+            <>
+              <div role="meter" aria-label={t(`settings.cli.usage.rows.${row.kind}`)} aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={row.usedPercent} className="h-1.5 w-24 overflow-hidden rounded-full bg-hover">
+                <div className="h-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, row.usedPercent))}%` }} />
+              </div>
+              <span className="font-mono tabular-nums">{t("settings.cli.usage.usedPercent", { n: row.usedPercent })}</span>
+            </>
+          ) : <span>{Object.hasOwn(modes, row.value) ? t(modes[row.value as keyof typeof modes]) : row.value}</span>}
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** Rolling quota windows as meters. A window whose reset time has passed shows as reset. */
 export function CliUsage({ usage }: { usage: UsageSnapshot }) {
   const { windows, observedAt, details } = usage;
@@ -25,25 +56,7 @@ export function CliUsage({ usage }: { usage: UsageSnapshot }) {
   const now = Date.now() / 1000;
   return (
     <div className="min-w-0 space-y-1.5">
-      {details && (
-        <>
-          <p className="text-muted">{details.plan}{details.resetLabel && ` · ${details.resetLabel}`}</p>
-          {details.rows.map((row) => (
-            <div key={row.kind} className="flex flex-wrap items-center gap-2">
-              <span className="w-20 shrink-0 text-muted">{t(`settings.cli.usage.rows.${row.kind}`)}</span>
-              {row.usedPercent != null ? (
-                <>
-                  <div role="meter" aria-label={t(`settings.cli.usage.rows.${row.kind}`)} aria-valuemin={0} aria-valuemax={100}
-                    aria-valuenow={row.usedPercent} className="h-1.5 w-24 overflow-hidden rounded-full bg-hover">
-                    <div className="h-full bg-accent" style={{ width: `${Math.min(100, Math.max(0, row.usedPercent))}%` }} />
-                  </div>
-                  <span className="font-mono tabular-nums">{t("settings.cli.usage.usedPercent", { n: row.usedPercent })}</span>
-                </>
-              ) : <span>{row.value === "Disabled" ? t("settings.cli.usage.disabled") : row.value}</span>}
-            </div>
-          ))}
-        </>
-      )}
+      {details && <CliUsageDetails details={details} />}
       {!details && windows.map((w, index) => {
         const reset = w.resetsAt != null && w.resetsAt <= now;
         const used = Math.min(100, Math.max(0, w.usedPercent));

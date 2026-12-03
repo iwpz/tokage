@@ -223,6 +223,8 @@ pub fn utilization(snapshot: &AccountSnapshot, now: i64) -> Option<f64> {
         .windows
         .iter()
         .filter(|w| w.scope == "account" && w.resets_at.map_or(true, |t| t > now))
+        // Earlier Grok Build snapshots used "account" for the included pool.
+        .filter(|w| !(snapshot.scope.backend == "grok-build" && w.id == "included"))
         .filter_map(|w| w.used_percent)
         .filter(|p| p.is_finite() && (0.0..=100.0).contains(p))
         .map(|p| p / 100.0)
@@ -370,6 +372,10 @@ mod tests {
     #[test]
     fn percentage_unknown_scope_and_expiry() {
         let mut s = sample();
+        let mut grok = s.clone();
+        grok.scope.backend = "grok-build".into();
+        grok.windows[0].id = "included".into();
+        assert_eq!(utilization(&grok, 11), None);
         assert_eq!(utilization(&s, 11), Some(0.01));
         s.windows[0].used_percent = Some(100.0);
         assert_eq!(utilization(&s, 11), Some(1.0));

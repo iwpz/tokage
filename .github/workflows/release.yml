@@ -1,4 +1,5 @@
 name: Release (macOS ARM64 & Windows x64)
+run-name: Release ${{ inputs.version }} (${{ inputs.platform }})
 
 on:
   workflow_dispatch:
@@ -6,7 +7,7 @@ on:
       version:
         description: "发布版本号（例如 0.1.0-beta，无需前缀 v）"
         required: true
-        default: "0.1.0-beta"
+        default: "0.1.2-beta"
         type: string
       platform:
         description: "构建目标平台（all=双平台，macos=仅 macOS ARM64，windows=仅 Windows x64）"
@@ -70,7 +71,9 @@ jobs:
           cache: npm
 
       - name: Set release version (${{ inputs.version }})
-        run: node scripts/set-version.mjs "${{ inputs.version }}"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: node scripts/set-version.mjs "$INPUT_VERSION"
 
       - name: Install Rust stable toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -91,29 +94,52 @@ jobs:
           npm run check:i18n
           npm run typecheck
 
-      - name: Import macOS signing certificate (if configured in Secrets)
+      - name: Check notarization credentials and import macOS signing certificate
         if: runner.os == 'macOS'
         env:
+          CFG_NOTARIZE: ${{ inputs.notarize }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'tokage-ci-temp-keychain-pass' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [ "$CFG_NOTARIZE" = "true" ]; then
+            missing=()
+            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              if [ -z "${!name}" ]; then missing+=("$name"); fi
+            done
+            if [ "${#missing[@]}" -ne 0 ]; then
+              echo "::error::Apple notarization requires these Actions secrets: ${missing[*]}"
+              exit 1
+            fi
+          fi
           if [ -n "${APPLE_CERTIFICATE}" ] && [ -n "${APPLE_CERTIFICATE_PASSWORD}" ]; then
             echo "Importing Developer ID certificate from secrets..."
             CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
             KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-            echo -n "$APPLE_CERTIFICATE" | base64 --decode -o "$CERTIFICATE_PATH"
+            umask 077
+            printf '%s' "$APPLE_CERTIFICATE" | base64 --decode -o "$CERTIFICATE_PATH"
             security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
             security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
             security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
             security import "$CERTIFICATE_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
             security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-            security find-identity -v -p codesigning "$KEYCHAIN_PATH"
-            DETECTED_HASH="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk '/[0-9A-F]{40}/ {print $2; exit}')"
+            rm "$CERTIFICATE_PATH"
+            identities="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+            DETECTED_HASH="$(printf '%s\n' "$identities" | awk '/"Developer ID Application:/ {print $2; exit}')"
+            if [ -z "$DETECTED_HASH" ] && [ "$CFG_NOTARIZE" = "true" ]; then
+              echo "::error::The imported certificate needs a valid Developer ID Application signing identity and private key."
+              exit 1
+            fi
+            if [ -z "$DETECTED_HASH" ]; then
+              DETECTED_HASH="$(printf '%s\n' "$identities" | awk 'length($2) == 40 && $2 ~ /^[0-9A-F]+$/ {print $2; exit}')"
+            fi
             if [ -n "${DETECTED_HASH}" ]; then
-              echo "Detected signing certificate SHA-1 in temporary keychain: ${DETECTED_HASH}"
               echo "IMPORTED_CERT_IDENTITY=${DETECTED_HASH}" >> "$GITHUB_ENV"
+              echo "Imported macOS signing identity."
             fi
           else
             echo "No APPLE_CERTIFICATE secret found; falling back to ad-hoc signing (-)."
@@ -144,8 +170,8 @@ jobs:
             # Never export empty APPLE_ID / APPLE_PASSWORD / APPLE_TEAM_ID:
             # Tauri checks variable existence and calls notarytool if they are defined (even empty).
             unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
-            if [ "${CFG_NOTARIZE}" = "true" ] && [ -n "${CFG_APPLE_ID}" ] && [ -n "${CFG_APPLE_PASSWORD}" ] && [ -n "${CFG_APPLE_TEAM_ID}" ]; then
-              echo "Apple notarization enabled (Team ID: ${CFG_APPLE_TEAM_ID})."
+            if [ "${CFG_NOTARIZE}" = "true" ]; then
+              echo "Apple notarization enabled."
               export APPLE_ID="${CFG_APPLE_ID}"
               export APPLE_PASSWORD="${CFG_APPLE_PASSWORD}"
               export APPLE_TEAM_ID="${CFG_APPLE_TEAM_ID}"
@@ -153,6 +179,25 @@ jobs:
               echo "Skipping Apple notarization (signing with identity: ${APPLE_SIGNING_IDENTITY})."
             fi
             npx tauri build --target ${{ matrix.target }} --bundles app,dmg
+            if [ "${CFG_NOTARIZE}" = "true" ]; then
+              BUNDLE_DIR="src-tauri/target/${{ matrix.target }}/release/bundle"
+              xcrun stapler validate "$BUNDLE_DIR/macos/Tokage.app"
+              shopt -s nullglob
+              images=("$BUNDLE_DIR/dmg/"*.dmg)
+              if [ "${#images[@]}" -ne 1 ]; then
+                echo "::error::Expected exactly one macOS disk image for notarization."
+                exit 1
+              fi
+              image="${images[0]}"
+              if ! xcrun stapler validate "$image" >/dev/null 2>&1; then
+                xcrun notarytool submit "$image" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 20m --output-format json > "$RUNNER_TEMP/dmg-notarization.json"
+                status="$(node -p "require(process.env.RUNNER_TEMP + '/dmg-notarization.json').status")"
+                echo "Disk image notarization status: $status"
+                test "$status" = "Accepted"
+                xcrun stapler staple "$image"
+                xcrun stapler validate "$image"
+              fi
+            fi
           fi
 
       - name: Collect macOS release artifacts
@@ -206,6 +251,8 @@ jobs:
         id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          PLATFORM: ${{ inputs.platform }}
+          NOTARIZE: ${{ inputs.notarize }}
         run: |
           RAW_VER="${INPUT_VERSION#v}"
           RAW_VER="${RAW_VER#V}"
@@ -213,6 +260,12 @@ jobs:
           echo "version=${RAW_VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           sed "s/{{VERSION}}/${RAW_VER}/g" .github/RELEASE_NOTES.md > RELEASE_BODY.md
+          if [ "$PLATFORM" = "windows" ] || [ "$NOTARIZE" = "true" ]; then
+            sed -i '/^<!-- unsigned-macos:start -->$/,/^<!-- unsigned-macos:end -->$/d' RELEASE_BODY.md
+          fi
+          if [ "$PLATFORM" != "windows" ] && [ "$NOTARIZE" = "true" ]; then
+            printf '\nmacOS 应用和 DMG 已通过 Apple 公证。The macOS app and DMG are notarized by Apple.\n' >> RELEASE_BODY.md
+          fi
           cat RELEASE_BODY.md
 
       - name: Download all platform artifacts
@@ -232,6 +285,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: "Tokage ${{ steps.meta.outputs.tag }}"
           body_path: RELEASE_BODY.md
           draft: ${{ inputs.draft }}

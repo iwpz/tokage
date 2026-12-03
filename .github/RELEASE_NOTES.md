@@ -5,8 +5,9 @@
 | 平台 (Platform) | 架构 (Arch) | 安装包文件名 (Installer) |
 | :--- | :--- | :--- |
 | **macOS** | Apple Silicon (`ARM64`) | `Tokage_{{VERSION}}_aarch64.dmg` |
-| **Windows** | 64-bit (`x86_64`) | `Tokage_{{VERSION}}_x64-setup.exe` / `Tokage_{{VERSION}}_x64_en-US.msi` |
+| **Windows** | 64-bit (`x86_64`) | `Tokage_{{VERSION}}_x64-setup.exe` / `Tokage_{{VERSION}}_x64_en-US.msi`（仅正式版 / stable only） |
 
+<!-- unsigned-macos:start -->
 ---
 
 ### macOS 首次打开说明（Gatekeeper 提示处理）
@@ -30,3 +31,4 @@ xattr -cr /Applications/Tokage.app
 ```
 
 > Alternatively, open **System Settings → Privacy & Security** and click **Open Anyway**.
+<!-- unsigned-macos:end -->

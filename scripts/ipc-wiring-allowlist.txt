@@ -13,3 +13,4 @@
 list_task_outcomes  backend-only listing; UI uses list_learned_stats (F14.g); FE wrapper removed in m1c
 list_context_actions_cmd  backend-only historical context-action inspection; FE wrapper removed in m1c (docs/reliability-m2f.md)
 list_native_sessions  backend-only native CLI session listing; FE wrapper removed in m1c pending UI (F17.a)
+save_session_plan  retained for compatibility with older and debug callers. The current Plan flow uses ensure_project_context and structured plan persistence.

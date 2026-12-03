@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Sync the application version across package.json, package-lock.json,
- * src-tauri/tauri.conf.json, src-tauri/Cargo.toml, and workspace crates.
+ * src-tauri/tauri.conf.json, the desktop and CLI manifests, and workspace crates.
  *
  * Usage:
  *   node scripts/set-version.mjs 0.1.0-beta
@@ -64,6 +64,7 @@ updateJsonFile("src-tauri/tauri.conf.json", (conf) => {
 });
 
 updateCargoToml("src-tauri/Cargo.toml");
+updateCargoToml("cli/Cargo.toml");
 
 const cratesDir = path.join(rootDir, "src-tauri", "crates");
 if (fs.existsSync(cratesDir)) {

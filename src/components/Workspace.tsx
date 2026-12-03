@@ -224,6 +224,12 @@ function ProjectWorkspace() {
           {inTauri&&!isDemo&&(runtimeLookup.sessionId!==activeSessionId||runtimeLookup.status==="loading")?<p className="p-5 text-muted">{t("runtime.loading")}</p>:inTauri&&!isDemo&&runtimeLookup.status==="error"?<div className="p-5"><p role="alert">{runtimeLookup.error}</p><Button onClick={()=>setLookupRetry(value=>value+1)}>{t("runtime.retryRead")}</Button></div>:runtimeRun ? <RuntimeView sessionId={activeSessionId} view={workspaceTab} onSwitchTab={setWorkspaceTab}/> : workspaceTab === "chat" ? (
             <Conversation sessionId={activeSessionId} />
           ) : workspaceTab === "plan" ? (
+            <>
+            {inTauri && !isDemo && (
+              <p className="border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
+                {t("runtime.legacyEngineNotice")}
+              </p>
+            )}
             <PlanReview
               key={activeSessionId}
               sessionId={activeSessionId}
@@ -264,8 +270,16 @@ function ProjectWorkspace() {
                 })();
               }}
             />
+            </>
           ) : workspaceTab === "pipeline" ? (
+            <>
+            {inTauri && !isDemo && (
+              <p className="border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
+                {t("runtime.legacyEngineNotice")}
+              </p>
+            )}
             <PipelineView sessionId={activeSessionId} onSwitchTab={setWorkspaceTab} />
+            </>
           ) : (
             <div className="flex flex-1 min-h-0 flex-col">
               {inTauri && !runtimeRun && !isDemo && activeSessionId && (

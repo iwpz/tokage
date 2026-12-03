@@ -653,7 +653,9 @@ export const useChat = create<ChatState>()(
       if(message?.status==="waiting_approval")turns.delete(event.turnId);
     });
 
-    /** A finished Plan turn's reply becomes the session's plan in `.tokage/plans/` (P1.m6b). */
+    /** A finished Plan turn's reply is recorded for later turns (P1.m6b).
+     *  Once `.tokage/plans/<id>/` holds a structured plan, the backend returns that path
+     *  and does not write a second `.tokage/plans/<id>.md` (M7b). */
     const savePlan = async (sessionId: string, messageId: string) => {
       const m = get().conversations[sessionId]?.messages.find((x) => x.id === messageId);
       if (!m || m.mode !== "plan" || !m.cwd || !m.text.trim()) return;

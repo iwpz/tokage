@@ -206,7 +206,9 @@ pub fn load_persisted_plan_version(root: &Path, plan_id: &str, version: Option<u
     let clean_id = sanitize_plan_id(plan_id);
     let plan_dir = root.join(".tokage").join("plans").join(&clean_id);
     if !plan_dir.is_dir() {
-        // Fallback: check if single-file plan exists from save_session_plan (.tokage/plans/<clean_id>.md)
+        // M7b: read-only fallback for sessions that only have the legacy single-file plan.
+        // New durable writes go to this directory via persist_plan; save_plan does not add
+        // another `.md` once `plan.md` (or `user_edited/plan.md`) is present.
         let single_file = root.join(".tokage").join("plans").join(format!("{}.md", clean_id));
         if single_file.is_file() {
             let raw = fs::read_to_string(&single_file)?;
@@ -953,6 +955,22 @@ mod tests {
         assert_eq!(loaded.contracts.len(), 1);
         assert_eq!(loaded.tasks.len(), 1);
         assert_eq!(loaded.tasks[0].id, "T1");
+    }
+
+    #[test]
+    fn legacy_single_file_plan_still_loads() {
+        let temp = tempdir().unwrap();
+        let plans = temp.path().join(".tokage/plans");
+        fs::create_dir_all(&plans).unwrap();
+        fs::write(
+            plans.join("old-session.md"),
+            "# Spec\n\n## Goals\nKeep the old session\n\n# Tasks\n```yaml\n- id: T1\n  domain: general\n  title: Old task\n  goal: Stay readable\n```\n",
+        )
+        .unwrap();
+        let loaded = load_persisted_plan(temp.path(), "old-session").expect("single-file fallback");
+        assert_eq!(loaded.spec.goal, "Keep the old session");
+        assert_eq!(loaded.tasks[0].id, "T1");
+        assert!(!plans.join("old-session").is_dir());
     }
 
     #[test]

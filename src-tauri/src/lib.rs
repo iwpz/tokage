@@ -2088,7 +2088,8 @@ fn mirror_dir(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("files"))
 }
 
-/// Saves a Plan turn's reply as the session's plan under `<cwd>/.tokage/plans/` (P1.m6b).
+/// Saves a Plan turn's reply under `<cwd>/.tokage/plans/` (P1.m6b).
+/// M7b: if structured `plans/<id>/plan.md` already exists, returns that path and does not write `<id>.md`.
 #[tauri::command]
 async fn save_session_plan(
     cwd: String,

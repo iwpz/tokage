@@ -7,8 +7,9 @@
 //! ```text
 //! .tokage/
 //!   context.md                     constraints and task state, shared by all sessions
-//!   plans/<session-id>.md          latest plan of one session
-//!   plans/history/<session-id>/N.md  earlier versions, N = 1, 2, ...
+//!   plans/<session-id>/            structured plan (planning::storage); write authority once present
+//!   plans/<session-id>.md          legacy single-file plan; written only while no structured plan exists
+//!   plans/history/<session-id>/N.md  earlier single-file versions, N = 1, 2, ...
 //! ```
 //!
 //! Outside `.tokage/` Tokage only touches `AGENTS.md` (its marked block), `CLAUDE.md` (one
@@ -71,8 +72,17 @@ pub struct SavedPlan {
 
 /// Writes a session's plan, keeping the previous one under `plans/history/`. Also makes sure
 /// `context.md`, the `AGENTS.md` block and the `CLAUDE.md` reference exist.
+///
+/// M7b: `planning::storage` under `.tokage/plans/<id>/` is the write authority once that
+/// directory holds a plan. This function then refreshes project context and returns that
+/// path. It does not write another `.tokage/plans/<id>.md`. The single file remains a
+/// read-only load fallback for sessions that never got a structured save.
 pub fn save_plan(root: &Path, session_id: &str, title: &str, text: &str) -> Result<SavedPlan, String> {
     let rel = plan_rel(session_id)?;
+    if let Some(saved) = structured_plan_authority(root, session_id) {
+        ensure_context(root).map_err(|e| format!("Failed to update project context: {e}"))?;
+        return Ok(saved);
+    }
     let file = root.join(&rel);
     let history = root.join(DIR).join("plans/history").join(session_id);
     let res: io::Result<u32> = (|| {
@@ -96,6 +106,35 @@ pub fn save_plan(root: &Path, session_id: &str, title: &str, text: &str) -> Resu
     let version = res.map_err(|e| format!("Failed to write {rel}: {e}"))?;
     ensure_context(root).map_err(|e| format!("Failed to update project context: {e}"))?;
     Ok(SavedPlan { path: rel, version })
+}
+
+/// Current structured document, matching `load_persisted_plan_version`: `user_edited/plan.md`
+/// when present, otherwise `plan.md`. `None` when structured storage has no plan yet, so the
+/// single-file writer can still capture the draft.
+fn structured_plan_authority(root: &Path, session_id: &str) -> Option<SavedPlan> {
+    let dir = root.join(DIR).join("plans").join(session_id);
+    if !dir.is_dir() {
+        return None;
+    }
+    let edited = dir.join("user_edited").join("plan.md");
+    let confirmed = dir.join("plan.md");
+    let (path, snapshot) = if edited.is_file() {
+        (
+            format!("{DIR}/plans/{session_id}/user_edited/plan.md"),
+            dir.join("user_edited").join("plan.json"),
+        )
+    } else if confirmed.is_file() {
+        (format!("{DIR}/plans/{session_id}/plan.md"), dir.join("plan.json"))
+    } else {
+        return None;
+    };
+    let version = fs::read(&snapshot)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| value.get("version")?.as_u64())
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(1);
+    Some(SavedPlan { path, version })
 }
 
 fn count_versions(dir: &Path) -> u32 {
@@ -198,6 +237,52 @@ mod tests {
         assert_eq!(save_plan(r, "s-1", "", "v3").unwrap().version, 3);
         assert!(r.join(".tokage/context.md").exists());
         assert!(save_plan(r, "../x", "", "").is_err());
+    }
+
+    #[test]
+    fn structured_plan_is_not_dual_written() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let dir = r.join(".tokage/plans/s-1");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("plan.md"), "# Spec\n\nGoal: Keep\n").unwrap();
+        fs::write(dir.join("plan.json"), r#"{"version":4}"#).unwrap();
+        let single = r.join(".tokage/plans/s-1.md");
+        fs::write(&single, "old single\n").unwrap();
+
+        let saved = save_plan(r, "s-1", "Login", "new reply that must not land").unwrap();
+        assert_eq!(saved.path, ".tokage/plans/s-1/plan.md");
+        assert_eq!(saved.version, 4);
+        assert_eq!(fs::read_to_string(&single).unwrap(), "old single\n");
+        assert!(!r.join(".tokage/plans/history/s-1").exists());
+        assert_eq!(fs::read_to_string(dir.join("plan.md")).unwrap(), "# Spec\n\nGoal: Keep\n");
+        assert!(r.join(".tokage/context.md").exists());
+    }
+
+    #[test]
+    fn user_edited_plan_is_the_returned_path() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        let edited = r.join(".tokage/plans/s-1/user_edited");
+        fs::create_dir_all(&edited).unwrap();
+        fs::write(edited.join("plan.md"), "# Spec\n\nGoal: Draft\n").unwrap();
+        fs::write(r.join(".tokage/plans/s-1/plan.md"), "# Spec\n\nGoal: Confirmed\n").unwrap();
+        fs::write(edited.join("plan.json"), r#"{"version":2}"#).unwrap();
+
+        let saved = save_plan(r, "s-1", "Login", "ignored").unwrap();
+        assert_eq!(saved.path, ".tokage/plans/s-1/user_edited/plan.md");
+        assert_eq!(saved.version, 2);
+        assert!(!r.join(".tokage/plans/s-1.md").exists());
+    }
+
+    #[test]
+    fn incomplete_structured_dir_still_writes_single_file() {
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        fs::create_dir_all(r.join(".tokage/plans/s-1")).unwrap();
+        let saved = save_plan(r, "s-1", "Login", "draft").unwrap();
+        assert_eq!(saved.path, ".tokage/plans/s-1.md");
+        assert!(r.join(".tokage/plans/s-1.md").is_file());
     }
 
     #[test]

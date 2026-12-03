@@ -44,7 +44,7 @@ import {
   type ModelSwitchInfo,
   type SessionHandoffSnapshot,
 } from "../lib/modelHandoff";
-import { authLayers, resolveMode, supportsFullAuto } from "./auth";
+import { authLayers, chatAuthMode } from "./auth";
 import { useProjects } from "./projects";
 import { useProviders } from "./providers";
 import { useSettings, type RequestMode } from "./settings";
@@ -911,12 +911,7 @@ export const useChat = create<ChatState>()(
         const executionSource = demoConfig(sessionId, useSettings.getState().demoChunkDelayMs) ?? debugConfig();
         const planFile = [...conv.messages].reverse().find((m) => m.plan && m.cwd === cwd)?.plan?.path ?? null;
         const providerInfo = useProviders.getState().providers.find((p) => p.id === fromRef.provider);
-        const isWindows =
-          typeof navigator !== "undefined" &&
-          (/win(dows|32|64)/i.test(navigator.userAgent) || (navigator as any).userAgentData?.platform === "Windows");
-        const fullAutoAllowed = !isWindows && supportsFullAuto(providerInfo);
-        const layers = authLayers(project?.id ?? null, sessionId);
-        const resolved = resolveMode(layers, fullAutoAllowed, sessionId);
+        const authMode = chatAuthMode(authLayers(project?.id ?? null, sessionId), providerInfo);
 
         handoffTurns.set(turnId, {
           sessionId,
@@ -933,7 +928,7 @@ export const useChat = create<ChatState>()(
             debug: executionSource,
             mode: turnMode,
             phase: "CONTEXT",
-            authMode: resolved.mode,
+            authMode,
             provider: fromRef.provider,
             model: variant.id,
             effort: variant.effort,
@@ -1304,12 +1299,7 @@ export const useChat = create<ChatState>()(
         // Trust follows the project the session belongs to (its worktree lives elsewhere).
         const project = useProjects.getState().projects.find((p) => p.sessions.some((x) => x.id === sessionId));
         const providerInfo = useProviders.getState().providers.find((p) => p.id === ref.provider);
-        const isWindows =
-          typeof navigator !== "undefined" &&
-          (/win(dows|32|64)/i.test(navigator.userAgent) || (navigator as any).userAgentData?.platform === "Windows");
-        const fullAutoAllowed = !isWindows && supportsFullAuto(providerInfo);
-        const layers = authLayers(project?.id ?? null, sessionId);
-        const resolved = resolveMode(layers, fullAutoAllowed, sessionId);
+        const authMode = chatAuthMode(authLayers(project?.id ?? null, sessionId), providerInfo);
 
         // Accepted retained material is sent through the normal turn and permission path.
         let prompt = compactDraft?.nativeCommand
@@ -1363,7 +1353,7 @@ export const useChat = create<ChatState>()(
             mode,
             contextCompact:compactDraft?.nativeCommand ?? undefined,
             phase:contextReport?"CONTEXT":delegatedEvidence?"DIRECT":undefined,
-            authMode: resolved.mode,
+            authMode,
             provider: ref.provider,
             model: variant.id,
             effort: variant.effort,

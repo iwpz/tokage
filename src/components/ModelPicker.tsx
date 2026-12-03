@@ -43,6 +43,9 @@ export function ModelPicker({
   placeholder,
   placement = "up",
   compact,
+  triggerRef,
+  status,
+  description,
 }: {
   groups: ModelGroup[];
   value: ModelRef | null;
@@ -62,6 +65,9 @@ export function ModelPicker({
   placement?: "up" | "down";
   /** Bordered, small trigger for dense UIs. */
   compact?: boolean;
+  triggerRef?: Ref<HTMLButtonElement>;
+  status?: string;
+  description?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const { open, setOpen, ref: rootRef } = usePopover<HTMLDivElement>();
@@ -70,6 +76,9 @@ export function ModelPicker({
   const [sub, setSub] = useState<ModelRef | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (disabled || !groups.length) setOpen(false);
+  }, [disabled, groups.length, setOpen]);
 
   const current = groups.find((g) => g.provider.id === value?.provider);
   const currentModel = current?.models.find((m) => m.key === value?.model);
@@ -211,9 +220,10 @@ export function ModelPicker({
     <div ref={rootRef} className="relative">
       <button
         type="button"
+        ref={triggerRef}
         aria-haspopup="tree"
         aria-expanded={open}
-        aria-label={`${label}: ${triggerText}`}
+        aria-label={[`${label}: ${triggerText}`, status].filter(Boolean).join(" · ")}
         disabled={disabled || groups.length === 0}
         title={automatic ? t("workspace.composer.picker.autoHint") : undefined}
         onClick={() => setOpen((v) => !v)}
@@ -238,6 +248,7 @@ export function ModelPicker({
         {!automatic && overridden && (
           <span className="shrink-0 text-[11px] text-subtle">{t("workspace.composer.picker.manual")}</span>
         )}
+        {status && <span className="shrink-0 text-[11px] text-muted">{status}</span>}
         <ChevronDown aria-hidden className="size-3 shrink-0" />
       </button>
 
@@ -292,6 +303,9 @@ export function ModelPicker({
               );
             })}
           </ul>
+          {description && <div className="space-y-1 border-t border-line px-2 py-2 text-xs leading-relaxed text-muted">
+            {description}
+          </div>}
           {overridden && (
             <>
               <div className="my-1 border-t border-border" />

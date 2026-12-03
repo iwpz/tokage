@@ -1,48 +1,60 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Clock, Pencil, Trash2, Undo2, Zap } from "lucide-react";
+import { ChevronUp, Pencil, Trash2, Undo2, Zap } from "lucide-react";
 import { sendQueuedNow } from "../lib/dispatch";
 import { queueOf, useChat, type QueuedMessage } from "../stores/chat";
 import { useUi } from "../stores/ui";
+import { usePopover } from "../lib/usePopover";
 import { IconButton } from "./ui";
 
 /**
- * Messages waiting behind the running turn, shown above the composer. Each can be edited in
+ * Messages waiting behind the running turn. Each can be edited in
  * place, pulled back into the composer, deleted, or sent now (interrupting the current turn).
  */
 export function MessageQueue({ sessionId, onRestore }: { sessionId: string; onRestore: (text: string) => void }) {
-  const { t } = useTranslation();
   const queue = useChat((s) => queueOf(s.conversations[sessionId]));
+  if (!queue.length) return null;
+  return <QueuePopover key={sessionId} sessionId={sessionId} queue={queue} onRestore={onRestore} />;
+}
+
+function QueuePopover({ sessionId, queue, onRestore }: {
+  sessionId: string;
+  queue: QueuedMessage[];
+  onRestore: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { open, setOpen, ref, triggerRef } = usePopover<HTMLDivElement>({ captureEscape: false });
+  const id = useId();
   const [error, setError] = useState<string | null>(null);
-  if (queue.length === 0) return null;
 
   return (
-    <section
-      aria-label={t("workspace.queue.label")}
-      className="mb-2 overflow-hidden rounded-xl border border-border bg-sidebar text-[13px]"
-    >
-      <header className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-muted">
-        <Clock aria-hidden className="size-3.5" />
-        {t("workspace.queue.summary", { count: queue.length })}
-      </header>
-      <ol className="max-h-48 divide-y divide-border overflow-y-auto border-t border-border">
-        {queue.map((q, i) => (
-          <QueueItem
-            key={q.id}
-            sessionId={sessionId}
-            item={q}
-            index={i}
-            onRestore={onRestore}
-            onError={setError}
-          />
-        ))}
-      </ol>
-      {error && (
-        <p role="alert" className="border-t border-border px-3 py-1.5 text-xs text-warning">
-          {error}
-        </p>
-      )}
-    </section>
+    <div ref={ref} className="shrink-0">
+      <button ref={triggerRef} type="button" aria-controls={id} aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted hover:bg-hover hover:text-fg">
+        {t("workspace.queue.summary", { count: queue.length })}<ChevronUp aria-hidden className="size-3" />
+      </button>
+      <section id={id} hidden={!open} aria-label={t("workspace.queue.label")}
+        className="absolute bottom-full right-0 z-30 mb-2 w-96 max-w-full overflow-hidden rounded-xl surface-pop text-[13px]">
+        <ol className="max-h-[min(40vh,16rem)] divide-y divide-border overflow-y-auto">
+          {queue.map((q, i) => (
+            <QueueItem
+              key={q.id}
+              sessionId={sessionId}
+              item={q}
+              index={i}
+              onRestore={onRestore}
+              onError={setError}
+            />
+          ))}
+        </ol>
+        {error && (
+          <p role="alert" className="border-t border-border px-3 py-1.5 text-xs text-warning">
+            {error}
+          </p>
+        )}
+      </section>
+    </div>
   );
 }
 

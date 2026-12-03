@@ -8,6 +8,7 @@ import { buildHandoffBrief, handoffSource } from "../lib/handoff";
 import { upgradeDirectSession } from "../lib/planUpgrade";
 import { legacyContextInputRequest } from "../lib/contextInputs";
 import { useContextInputs } from "../lib/useContextInputs";
+import { updateComposerDraft, useComposerDraft } from "../lib/composerDraft";
 import { useModelDisplay, useModelLabel } from "../lib/useModelLabel";
 import {
   getActiveSessionModelRef,
@@ -27,8 +28,8 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUp, ChevronDown, ListPlus, Folder, FolderPlus, GitFork, MessagesSquare, Network, Square, Workflow, ScrollText } from "lucide-react";
 import { cn } from "../lib/cn";
-import { inTauri, createSessionWorktree, pickProjectDirectory, triageRequest, deriveSessionTitleFromSpec, type TriageResult, type TurnMode } from "../lib/ipc";
-import { directBlocked, optionSummary, recommend, refKey, sameRef, selectableGroups, triage, type ModelRef } from "../lib/models";
+import { inTauri, createSessionWorktree, pickProjectDirectory, deriveSessionTitleFromSpec, type TurnMode } from "../lib/ipc";
+import { directBlocked, optionSummary, recommend, refKey, sameRef, selectableGroups, type ModelRef } from "../lib/models";
 import { dispatchAsync } from "../lib/dispatch";
 import { planTurn } from "../lib/turn";
 import { sessionCwd, useProjects } from "../stores/projects";
@@ -43,6 +44,8 @@ import { ModelLabel } from "./ModelLabel";
 import { locateSpec, optionsOf, parseSpec } from "../lib/modelSpec";
 import { Conversation } from "./Conversation";
 import { MessageQueue } from "./MessageQueue";
+import { ComposerModePicker, PlanResourceSelect } from "./workspace/ComposerModePicker";
+import { chatAuthMode, useAuth } from "../stores/auth";
 import { PlanReview } from "./planning/PlanReview";
 import { PipelineView } from "./planning/PipelineView";
 import { GitStatusBar } from "./GitBar";
@@ -422,6 +425,7 @@ function ComposerContext({ worktree, onWorktree }: { worktree: boolean; onWorktr
 }
 
 const MODES = ["direct", "plan"] as const;
+type ComposerMode = Exclude<RequestMode, "auto">;
 
 /** What a message means while a plan is executing (replaces MODES until the plan is done). */
 type ExecMode = "supplement" | "replan" | "ask";
@@ -471,7 +475,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   const [switchDialog, setSwitchDialog] = useState<ModelSwitchDialogState | null>(null);
   const setWorkspaceTab = useUi((s) => s.setWorkspaceTab);
   const openTrustPrompt = useUi((s) => s.openTrustPrompt);
-  const [mode, setModeState] = useState<RequestMode>(defaultMode === "auto" ? "direct" : defaultMode);
+  const [mode, setModeState] = useState<ComposerMode>(defaultMode === "auto" ? "direct" : defaultMode);
   useEffect(()=>{
     const conv=activeSessionId?useChat.getState().conversations[activeSessionId]:undefined;
     const last=[...conv?.messages??[]].reverse().find(m=>m.role==="assistant"&&m.origin!=="tokage");
@@ -479,11 +483,12 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     else if(!activeSessionId)setModeState(defaultMode==="auto"?"direct":defaultMode);
   },[activeSessionId]);
   // Always recorded, so turning "remember" on later starts from the latest choice.
-  const setMode = (m: RequestMode) => {
+  const setMode = (m: ComposerMode) => {
+    setError(null);
     setModeState(m);
     setSetting("lastMode", m);
   };
-  const [text, setText] = useState("");
+  const [text, setText] = useComposerDraft(activeSessionId ? `chat:${activeSessionId}` : `project:${project?.id}`);
   const [importOpen,setImportOpen]=useState(false);
   const [importText,setImportText]=useState("");
   const [importRequirement,setImportRequirement]=useState("");
@@ -495,7 +500,6 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   useEffect(()=>{setHandoffDialog(null);},[activeSessionId]);
   const worktree = useSettings((s) => s.sessionWorktree);
   const [starting, setStarting] = useState(false);
-  const [triagePreview, setTriagePreview] = useState<TriageResult | null>(null);
   const pipeline = useExecution((s) => (activeSessionId ? s.pipelines[activeSessionId] : undefined));
   const execActive = !!pipeline && (pipeline.tasks?.length ?? 0) > 0 && pipeline.status !== "DONE";
   const [execMode, setExecMode] = useState<ExecMode>("supplement");
@@ -505,37 +509,6 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   const stateOf = (id: string) => pipeline?.taskStates[id] ?? "PENDING";
   const targetTasks = pipeline?.tasks?.filter((x) => !FINISHED_STATES.includes(stateOf(x.id))) ?? [];
   const selectedTask = targetTasks.find((x) => x.id === targetTask) ?? targetTasks[0];
-  const showsTriagePreview = !execActive && mode === "auto";
-
-  useEffect(() => {
-    if (!showsTriagePreview || !text.trim()) {
-      setTriagePreview(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      triageRequest(text, project?.path)
-        .then((res) => setTriagePreview(res))
-        .catch(() => {
-          const fallback = triage(text);
-          setTriagePreview({
-            route: fallback === "plan" ? "PLAN" : "DIRECT",
-            confidence: 0.7,
-            detectedDomains: [],
-            matchedRules: [],
-            estimatedFiles: [],
-            scorePlan: fallback === "plan" ? 2 : 0,
-            scoreDirect: fallback === "direct" ? 2 : 0,
-            reason: "",
-          });
-        });
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [showsTriagePreview, text, project?.path]);
-
-  const autoPredictedMode: TurnMode = triagePreview
-    ? (triagePreview.route === "PLAN" ? "plan" : "direct")
-    : triage(text);
-
   const groupsFor = useMemo(
     () => ({
       plan: isDemoProject ? selectableGroups(builtinDebugCatalog(), {}, {}, "plan") : selectableGroups(
@@ -727,19 +700,8 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
       }
     }
 
-    // F16.d: preview route for empty-state UX; actual pick uses dispatchAsync / assignDirectTask.
-    let chosenRoute: TurnMode | null = null;
-    if (mode === "auto") {
-      try {
-        const res = await triageRequest(prompt, project.path);
-        chosenRoute = res.route === "PLAN" ? "plan" : "direct";
-      } catch {
-        chosenRoute = triage(prompt);
-      }
-    }
-
-    const selected = planTurn(prompt, mode, null, chosenRoute,
-      proposal ? activeSessionId ?? undefined : isDemoProject ? activeSessionId ?? "tokage-demo-success-en-preview" : undefined);
+    const previewSession = activeSessionId ?? (isDemoProject ? "tokage-demo-success-en-preview" : undefined);
+    const selected = planTurn(prompt, mode, null, null, previewSession);
     if (!selected) {
       setError(t("workspace.composer.noModels"));
       return;
@@ -791,13 +753,18 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     }
     setWorkspaceTab("chat");
     setText("");
-    if (proposal) {
-      await proposeDelegation(sessionId, prompt, { provider: selected.ref.provider, model: selected.variant.id });
-      return;
+    try {
+      if (proposal) {
+        await proposeDelegation(sessionId, prompt, { provider: selected.ref.provider, model: selected.variant.id });
+        return;
+      }
+      const result = await dispatchAsync(sessionId, prompt, mode);
+      if (result === "sent") return;
+      if (result === "noModel") setError(t("workspace.composer.noModels"));
+    } catch (cause) {
+      setError(String(cause));
     }
-    const result = await dispatchAsync(sessionId, prompt, mode);
-    if (result === "noModel") setError(t("workspace.composer.noModels"));
-    if (result !== "sent") setText(prompt);
+    updateComposerDraft(`chat:${sessionId}`, current => current || prompt);
   };
 
   const submit=async(proposal = false)=>{
@@ -809,23 +776,27 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     finally {submitLock.current=false;}
   };
 
-  const pickerMode: TurnMode | "fixed" | null = execActive
-    ? execMode === "supplement"
-      ? null
-      : "plan"
-    : mode === "auto"
-      ? null
-      : mode === "fixed"
-        ? "fixed"
-        : mode;
-  const effectivePickerMode: TurnMode | "fixed" = pickerMode ?? autoPredictedMode;
-  const groups = effectivePickerMode === "fixed" ? groupsFor.direct : groupsFor[effectivePickerMode];
+  const pickerMode = execActive ? "plan" : mode;
+  const groups = pickerMode === "fixed" ? groupsFor.direct : groupsFor[pickerMode];
+  const selectedModel = pickFor(pickerMode);
+  const modelTrigger = useRef<HTMLButtonElement>(null);
+  const authGlobal = useSettings(s => s.authMode);
+  const authProject = useSettings(s => project && s.authProjectModes[project.id]);
+  const authSession = useAuth(s => activeSessionId && s.sessionModes[activeSessionId]);
+  const expiresAt = useAuth(s => activeSessionId ? s.fullAutoGrants[activeSessionId]?.expiresAt : null);
+  const codexSelected = !execActive && mode === "direct" && selectedModel?.provider === "CODEX_CLI"
+    && !isDemoProject && debugOutput === "off";
+  const permission = codexSelected ? chatAuthMode({
+    global: authGlobal,
+    project: authProject ?? null,
+    session: expiresAt != null && expiresAt <= Date.now() ? null : authSession || null,
+  }, groups.find(g => g.provider.id === selectedModel.provider)?.provider) : null;
   const recoveredStartup=mode==="direct"?conversation?.recoveredStartup:undefined;
   const recoveredPick=recoveredStartup?locateSpec(groupsFor.direct,`${recoveredStartup.ref.provider}:${recoveredStartup.variant.id}`):null;
   const composerOptions=recoveredStartup&&recoveredPick?{...modelOptions,[refKey(recoveredStartup.ref)]:optionsOf(recoveredPick.model,recoveredPick.variant,recoveredStartup.variant)}:modelOptions;
 
   const handleModelPickChange = (targetRef: ModelRef | null) => {
-    if (!pickerMode) return;
+    setError(null);
     if (pickerMode === "direct" && activeSessionId) {
       if (targetRef === null) {
         useChat.getState().setDirectModel(activeSessionId, null);
@@ -895,17 +866,19 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
         : v === "default" ? t("workspace.composer.picker.contextDefault") : v.toUpperCase(),
     { thinking: t("workspace.composer.picker.thinking"), fast: t("workspace.composer.picker.fast") },
   ) : [];
-  // Direct-mode limits that apply to what this composer would use (docs/11 §4.2).
-  const directNotes =
-    execActive || mode === "plan"
-      ? []
-      : [
-          (mode === "auto" || mode === "fixed"
-            ? groupsFor.direct.some((g) => g.provider.id === "CODEX_CLI")
-            : pickFor("direct")?.provider === "CODEX_CLI") &&
-            t("workspace.composer.directLimit.CODEX_READ_ONLY"),
-          groupsFor.plan.some((g) => directBlocked(g.provider)) && t("workspace.composer.directLimit.cursorExcluded"),
-        ].filter((x): x is string => !!x);
+  const direct = !execActive && mode === "direct";
+  const modelUnavailable = direct && directSelection.reason === "unavailable";
+  const missingModel = !execActive && !busy && !selectedModel && (!!text.trim() || modelUnavailable);
+  const modelProblem = missingModel || error === t("workspace.composer.noModels");
+  const modalOpen = !!handoffDialog || importOpen;
+  const notice = !modalOpen && (error || (missingModel && t(modelUnavailable
+    ? "workspace.composer.modelUnavailable" : "workspace.composer.noModels")));
+  const modelDetails = direct ? <>
+    <p>{t(`workspace.direct.routing.${directSelection.reason}`)}</p>
+    {conversation?.directHandoff && <p>{t("workspace.direct.handoffQueued")}</p>}
+    {codexSelected && <p>{t("workspace.composer.directLimit.CODEX_READ_ONLY")}</p>}
+    {groupsFor.plan.some(g => directBlocked(g.provider)) && <p>{t("workspace.composer.directLimit.cursorExcluded")}</p>}
+  </> : undefined;
 
   return (
     <div className="mx-auto w-full max-w-3xl mt-3 sm:mt-4 px-3 pb-4 sm:px-6 sm:pb-6">
@@ -931,16 +904,22 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
           <Button disabled={handoffBusy||!handoffDialog?.brief.trim()} onClick={()=>void confirmHandoff()}>{t(handoffDialog?.kind==="plan"?"workspace.direct.createLinkedPlan":"workspace.direct.acceptHandoff")}</Button>
         </div>
       </Modal>
-      {error && (
-        <p role="alert" className="mb-2 text-center text-xs text-warning">
-          {error}
-        </p>
-      )}
-      {activeSessionId && <MessageQueue sessionId={activeSessionId} onRestore={(v) => setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${v}` : v))} />}
-      <div className="rounded-2xl surface-card transition-shadow duration-150 focus-within:shadow-[0_0_0_1px_var(--line-strong),var(--shadow-pop)]">
+      {notice && <div role="alert" className="mb-2 flex flex-wrap items-baseline gap-x-2 px-1 text-xs text-warning">
+        <span>{notice}</span>
+        {modelProblem && (!error || error === t("workspace.composer.noModels")) &&
+          <button type="button" className="font-medium underline" onClick={() => {
+            if (groups.length) {
+              modelTrigger.current?.focus();
+              modelTrigger.current?.click();
+            } else {
+              useUi.getState().openSettings("cli");
+            }
+          }}>{t(groups.length ? "workspace.composer.chooseModel" : "workspace.composer.configureCli")}</button>}
+      </div>}
+      <div className="relative rounded-2xl surface-card transition-shadow duration-150 focus-within:shadow-[0_0_0_1px_var(--line-strong),var(--shadow-pop)]">
         <textarea
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); setError(null); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
@@ -949,30 +928,15 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
           }}
           rows={3}
           aria-label={busy ? t("workspace.composer.placeholderBusy") : t("workspace.composer.placeholder")}
-          aria-describedby="composer-mode-desc"
           placeholder={busy ? t("workspace.composer.placeholderBusy") : t("workspace.composer.placeholder")}
           className="block w-full resize-none bg-transparent px-4 pt-3 text-[14px] text-fg placeholder:text-subtle focus:outline-none"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
           {execActive ? (
             <div className="flex min-w-0 items-center gap-1.5">
-              <div role="radiogroup" aria-label={t("workspace.composer.mode")} className="flex shrink-0 gap-0.5 rounded-lg bg-hover p-0.5">
-                {EXEC_MODES.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={execMode === m}
-                    onClick={() => setExecMode(m)}
-                    className={cn(
-                      "h-6 rounded-md px-2.5 text-xs",
-                      execMode === m ? "surface-card text-fg font-medium" : "text-muted hover:text-fg",
-                    )}
-                  >
-                    {t(`workspace.composer.exec.modes.${m}`)}
-                  </button>
-                ))}
-              </div>
+              <ComposerModePicker selected={execMode} disabled={execBusy || busy} onChange={setExecMode}
+                choices={EXEC_MODES.map(value => ({ value, label: t(`workspace.composer.exec.modes.${value}`),
+                  description: t(`workspace.composer.exec.desc.${value}`) }))} />
               {execMode === "supplement" && (
                 <select
                   aria-label={t("workspace.composer.exec.target")}
@@ -990,38 +954,21 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
               )}
             </div>
           ) : (
-          <div role="radiogroup" aria-label={t("workspace.composer.mode")} className="flex shrink-0 gap-0.5 rounded-lg bg-hover p-0.5">
-            {MODES.map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={mode === m || (m === "plan" && mode === "fixed")}
-                disabled={busy||handoffBusy}
-                onClick={() => {
-                  if(m==="plan"&&mode==="direct"&&activeSessionId&&conversation?.messages.some(x=>x.role==="assistant"&&x.mode==="direct"))openHandoff("plan");
-                  else setMode(m);
-                }}
-                className={cn(
-                  "h-6 rounded-md px-2.5 text-xs",
-                  mode === m || (m === "plan" && mode === "fixed") ? "surface-card text-fg font-medium" : "text-muted hover:text-fg",
-                )}
-              >
-                {t(`workspace.composer.modes.${m}`)}
-              </button>
-            ))}
-          </div>
+            <ComposerModePicker selected={mode === "fixed" ? "plan" : mode} disabled={busy || handoffBusy || starting}
+              choices={MODES.map(value => ({ value, label: t(`workspace.composer.modes.${value}`),
+                description: t(`workspace.composer.modeDesc.${value}`) }))}
+              onChange={value => {
+                if (value === "plan" && activeSessionId && conversation?.messages.some(m => m.role === "assistant" && m.mode === "direct")) {
+                  openHandoff("plan");
+                } else setMode(value);
+              }}>
+              {mode !== "direct" && <label className="mt-1 flex items-center justify-between gap-2 border-t border-line px-2.5 py-2 text-xs text-muted">
+                {t("workspace.composer.planResources")}
+                <PlanResourceSelect value={mode} disabled={busy || starting || handoffBusy} onChange={setMode} />
+              </label>}
+            </ComposerModePicker>
           )}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-            {!execActive && (mode === "plan" || mode === "fixed") && <select
-              aria-label={t("workspace.composer.planResources")}
-              value={mode}
-              onChange={e => setMode(e.target.value as "plan" | "fixed")}
-              className="h-7 max-w-40 rounded-md bg-hover px-2 text-xs text-fg"
-            >
-              <option value="plan">{t("workspace.composer.allocateResources")}</option>
-              <option value="fixed">{t("workspace.composer.fixedResources")}</option>
-            </select>}
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
             {inTauri&&!isDemoProject&&!activeSessionId&&<Button variant="ghost" size="sm" title={t("runtime.importOrdinary")} aria-label={t("runtime.importOrdinary")} onClick={()=>{setImportRequirement(text);setImportOpen(true);}}><ListPlus className="size-4" /></Button>}
             {execActive && execMode === "supplement" ? (
               <span
@@ -1041,31 +988,17 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
               </span>
             ) : (
             <ModelPicker
-              label={
-                pickerMode
-                  ? t(`workspace.composer.picker.label.${pickerMode}`)
-                  : `${t("workspace.composer.picker.label.auto")} · ${
-                      (triagePreview?.route ?? (autoPredictedMode === "plan" ? "PLAN" : "DIRECT")) === "DIRECT"
-                        ? t("workspace.composer.triagePreviewDirect")
-                        : t("workspace.composer.triagePreviewPlan")
-                    }`
-              }
+              label={t(`workspace.composer.picker.label.${pickerMode}`)}
               groups={groups}
-              disabled={pickerMode === null || busy || handoffBusy}
-              automatic={pickerMode === null}
-              value={pickerMode ? pickFor(pickerMode) : recommended[autoPredictedMode]}
-              recommended={
-                effectivePickerMode === "fixed" ? recommended.fixed : recommended[effectivePickerMode]
-              }
-              overridden={
-                pickerMode === "direct" ? directSelection.reason === "manual" : pickerMode
-                  ? !!valid(pickerMode, picks[pickerMode]) &&
-                    !sameRef(
-                      picks[pickerMode],
-                      pickerMode === "fixed" ? recommended.fixed : recommended[pickerMode],
-                    )
-                  : false
-              }
+              disabled={busy || handoffBusy}
+              value={selectedModel}
+              recommended={recommended[pickerMode]}
+              overridden={pickerMode === "direct" ? directSelection.reason === "manual"
+                : !!valid(pickerMode, picks[pickerMode]) && !sameRef(picks[pickerMode], recommended[pickerMode])}
+              triggerRef={modelTrigger}
+              placeholder={modelUnavailable && groups.length ? t("workspace.composer.chooseModel") : undefined}
+              status={permission ? t(permission === "full_auto" ? "settings.security.modes.full_auto" : "workspace.composer.readOnly") : undefined}
+              description={modelDetails}
               onChange={(ref) => handleModelPickChange(ref)}
               onReset={() => handleModelPickChange(null)}
               options={composerOptions}
@@ -1081,6 +1014,8 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
                 title={t("delegation.proposeHint")}
                 onClick={() => void submit(true)}>{t("delegation.propose")}</Button>
             )}
+            {activeSessionId && <MessageQueue sessionId={activeSessionId} onRestore={value =>
+              setText(current => current.trim() ? `${current.trimEnd()}\n\n${value}` : value)} />}
             {busy && (
               <button
                 type="button"
@@ -1109,7 +1044,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
                       ? t("workspace.handoff.sendHandoffOnlyHint")
                       : t("workspace.composer.hint")
                 }
-                disabled={(!text.trim() && !canSendHandoffOnly) || starting}
+                disabled={(!text.trim() && !canSendHandoffOnly) || starting || missingModel}
                 onClick={() => void submit()}
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-(image:--accent-grad) text-accent-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_6px_-1px_rgba(0,0,0,0.25)] transition-[transform,filter] duration-150 enabled:hover:brightness-105 enabled:active:scale-95 disabled:opacity-40"
               >
@@ -1118,46 +1053,6 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
             )}
             {contextUsage}
           </div>
-        </div>
-        <div id="composer-mode-desc" className="border-t border-line px-4 py-2 text-xs leading-relaxed text-subtle">
-          <p>{execActive ? t(`workspace.composer.exec.desc.${execMode}`) : t(`workspace.composer.modeDesc.${mode}`)}</p>
-          {!execActive && mode === "direct" && <p className="mt-1.5" role="status">{t(`workspace.direct.routing.${directSelection.reason}`)}</p>}
-          {!execActive && mode === "direct" && conversation?.directHandoff && <p className="mt-1.5 text-accent">{t("workspace.direct.handoffQueued")}</p>}
-          {!execActive && mode === "fixed" && (
-            <p className="mt-1 text-muted">{t("workspace.composer.fixedWarning")}</p>
-          )}
-          {showsTriagePreview && triagePreview && text.trim() && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center rounded-md bg-accent/15 px-2 py-0.5 font-medium text-accent">
-                {t("workspace.composer.triageRoute", {
-                  route:
-                    triagePreview.route === "PLAN"
-                      ? t("workspace.composer.triagePreviewPlan")
-                      : t("workspace.composer.triagePreviewDirect"),
-                })}
-              </span>
-              {triagePreview.detectedDomains.length > 0 && (
-                <span className="text-[11px] text-muted">
-                  ({triagePreview.detectedDomains.join(", ")})
-                </span>
-              )}
-              <span className="text-[11px] text-subtle">
-                {t("workspace.composer.triageConfidence", {
-                  confidence: Math.round(triagePreview.confidence * 100),
-                })}
-              </span>
-              {triagePreview.reason && (
-                <span className="max-w-full truncate text-[11px] text-muted" title={triagePreview.reason}>
-                  · {triagePreview.reason}
-                </span>
-              )}
-            </div>
-          )}
-          {directNotes.map((n) => (
-            <span key={n} className="mt-1 block text-muted">
-              {n}
-            </span>
-          ))}
         </div>
       </div>
       <Modal

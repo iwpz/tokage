@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 /** Open state for a click-triggered popover; closes on outside click and Esc. */
-export function usePopover<T extends HTMLElement = HTMLSpanElement>() {
+export function usePopover<T extends HTMLElement = HTMLSpanElement>({ captureEscape = true } = {}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<T>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -12,19 +13,21 @@ export function usePopover<T extends HTMLElement = HTMLSpanElement>() {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
         e.stopPropagation();
+        if (ref.current?.contains(document.activeElement)) triggerRef.current?.focus();
         setOpen(false);
       }
     };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("keydown", onKey, captureEscape);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("keydown", onKey, captureEscape);
     };
-  }, [open]);
+  }, [open, captureEscape]);
 
-  return { open, setOpen, ref };
+  return { open, setOpen, ref, triggerRef };
 }
 
 /**

@@ -5,7 +5,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { Ban, ExternalLink, Sliders, Trash2, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useProviders } from "../../stores/providers";
-import { useSettings, type ContextMode, type IsolationMode, type RequestMode } from "../../stores/settings";
+import { useSettings, type ContextMode, type IsolationMode } from "../../stores/settings";
 import { useBuildInfo } from "../../lib/build";
 import {
   cleanupRetentionRecords,
@@ -28,6 +28,7 @@ import { cn } from "../../lib/cn";
 import { Logo } from "../Logo";
 import { DebugProviderSettings } from "./DebugProviderSettings";
 import { SourceNotice } from "../SourceNotice";
+import { PlanResourceSelect } from "../workspace/ComposerModePicker";
 import { Button, Card, NumberInput, Segmented, Select, SettingRow, Switch } from "../ui";
 
 /** Model choices until the knowledge pack (docs/04) is wired: one entry per ready provider. */
@@ -47,17 +48,22 @@ export function PlanningSettings() {
   return (
     <Card>
       <SettingRow title={t("settings.planning.mode")} description={t("settings.planning.modeDesc")}>
-        <Segmented<RequestMode>
+        <Segmented<"direct" | "plan">
           label={t("settings.planning.mode")}
-          value={s.requestMode}
-          onChange={(v) => s.set("requestMode", v)}
+          value={s.requestMode === "fixed" || s.requestMode === "plan" ? "plan" : "direct"}
+          onChange={(v) => s.set("requestMode", v === "plan" && s.requestMode === "fixed" ? "fixed" : v)}
           disabled={s.rememberMode}
-          options={(["direct", "plan", "fixed"] as const).map((m) => ({
+          options={(["direct", "plan"] as const).map((m) => ({
             value: m,
             label: t(`workspace.composer.modes.${m}`),
           }))}
         />
       </SettingRow>
+      {(s.requestMode === "plan" || s.requestMode === "fixed") && (
+        <SettingRow title={t("workspace.composer.planResources")}>
+          <PlanResourceSelect value={s.requestMode} disabled={s.rememberMode} onChange={v => s.set("requestMode", v)} />
+        </SettingRow>
+      )}
       <SettingRow title={t("settings.planning.rememberMode")} description={t("settings.planning.rememberModeDesc")}>
         <Switch label={t("settings.planning.rememberMode")} checked={s.rememberMode} onChange={(v) => s.set("rememberMode", v)} />
       </SettingRow>

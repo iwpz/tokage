@@ -9,6 +9,15 @@ export function supportsFullAuto(provider: ProviderInfo | undefined): boolean {
   return !!caps && (caps.includes("OS_SANDBOX") || caps.includes("NATIVE_WORKSPACE_SANDBOX"));
 }
 
+/** Effective mode for a desktop chat turn, shared by the composer and dispatch. */
+export function chatAuthMode(layers: AuthLayers, provider: ProviderInfo | undefined): AuthMode {
+  const isWindows = typeof navigator !== "undefined" && (
+    /win(dows|32|64)/i.test(navigator.userAgent) ||
+    (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform === "Windows"
+  );
+  return resolveMode(layers, !isWindows && supportsFullAuto(provider)).mode;
+}
+
 export type FullAutoTtl = "1h" | "today" | "session";
 
 export interface FullAutoGrant {

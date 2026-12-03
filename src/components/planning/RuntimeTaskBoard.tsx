@@ -11,7 +11,7 @@ import { cn } from "../../lib/cn";
 import { Badge, Button } from "../ui";
 import { ProviderLogo } from "../ProviderLogo";
 import { Markdown } from "../Markdown";
-import { TaskStateBadge } from "./PipelineView";
+import { TaskStateBadge } from "./TaskStateBadge";
 import { getDomainStyle } from "./TasksTable";
 
 /** Same task information and board affordances as the desktop pipeline, with no local scheduler. */

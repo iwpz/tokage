@@ -10,5 +10,6 @@
 # validate_task_brief_header_cmd / validate_window_continuity_cmd /
 # validate_user_message_integrity_cmd — wired in taskRunner (R9/R10).
 
-list_task_outcomes  exempt dashboard-only listing; UI uses list_learned_stats (F14.g)
-list_context_actions_cmd  read-only historical context-action inspection; new suggestion/compact writes deferred in m2f (docs/reliability-m2f.md)
+list_task_outcomes  backend-only listing; UI uses list_learned_stats (F14.g); FE wrapper removed in m1c
+list_context_actions_cmd  backend-only historical context-action inspection; FE wrapper removed in m1c (docs/reliability-m2f.md)
+list_native_sessions  backend-only native CLI session listing; FE wrapper removed in m1c pending UI (F17.a)

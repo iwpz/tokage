@@ -1772,39 +1772,6 @@ export async function getAllProviderProxyStatuses(): Promise<ProviderProxyStatus
   return invoke<ProviderProxyStatus[]>("get_all_provider_proxy_statuses");
 }
 
-export interface NativeSession {
-  id: string;
-  providerId: ProviderId;
-  title: string;
-  cwd: string;
-  updatedAt: string;
-  fileSize: number;
-  path: string;
-}
-
-export async function listNativeSessions(
-  provider?: ProviderId,
-  projectPath?: string
-): Promise<NativeSession[]> {
-  if (!inTauri) {
-    return [
-      {
-        id: "mock-session-1",
-        providerId: "CLAUDE_CODE",
-        title: "Mock External Claude Session",
-        cwd: projectPath || "/Users/mock/project",
-        updatedAt: new Date().toISOString(),
-        fileSize: 10240,
-        path: "/mock/.claude/projects/session.jsonl",
-      },
-    ];
-  }
-  return invoke<NativeSession[]>("list_native_sessions", {
-    provider: provider ?? null,
-    projectPath: projectPath ?? null,
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Planning Engine (02, P5.m1 / P5.m2)
 // ---------------------------------------------------------------------------
@@ -2516,21 +2483,6 @@ export async function recordTaskOutcome(
   return invoke<number>("record_task_outcome", {
     outcome,
     attemptId: attemptId ?? null,
-  });
-}
-
-export async function listTaskOutcomes(
-  modelId?: string,
-  domain?: string,
-  limit?: number
-): Promise<TaskOutcomeRow[]> {
-  if (!inTauri) {
-    return [];
-  }
-  return invoke<TaskOutcomeRow[]>("list_task_outcomes", {
-    modelId: modelId ?? null,
-    domain: domain ?? null,
-    limit: limit ?? null,
   });
 }
 
@@ -3659,13 +3611,6 @@ export async function triageMainSessionMessage(
     };
   }
   return invoke<AppendMessageRoute>("triage_main_session_message_cmd", { params });
-}
-
-export async function listContextActions(
-  attemptId: string
-): Promise<ContextActionRow[]> {
-  if (!inTauri) return [];
-  return invoke<ContextActionRow[]>("list_context_actions_cmd", { attemptId });
 }
 
 // ---------------------------------------------------------------------------

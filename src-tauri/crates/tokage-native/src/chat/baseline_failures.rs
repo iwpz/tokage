@@ -99,7 +99,7 @@ esac"#;
     assert_eq!(provider.path.as_deref(), exe.to_str());
     let data = tempfile::tempdir().unwrap();
     let root = data.path().join("direct-v1");
-    let original = "第一行\n保留  空格\n";
+    let original = "第一行\n保留  空格\n"; // i18n-ignore: verbatim multilingual user input in this test
     request.mode = TurnMode::Direct;
     request.role = None;
     request.session_id = Some("session".into());

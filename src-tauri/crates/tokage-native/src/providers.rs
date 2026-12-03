@@ -1096,19 +1096,27 @@ async fn probe_codex(exe: &Path, env: &ShellEnv) -> Probe {
         codex_source::effective_config(exe, env),
     );
     let mut login = CodexLogin::from_status(status.as_ref().map(|(ok, text)| (*ok, text.as_str())));
-    if login == CodexLogin::SignedOut && config.as_ref().is_some_and(|c| c.openai_login_unnecessary()) {
+    let requires_login = config.as_ref().and_then(|c| c.requires_openai_auth);
+    if login == CodexLogin::SignedOut && requires_login == Some(false) {
         login = CodexLogin::NotRequired;
     }
+    // A local sign-out is conclusive about the OpenAI identity. It only blocks
+    // this executable when its selected provider is known to require that identity.
+    let status = if login == CodexLogin::SignedOut && requires_login.is_none() {
+        ProviderStatus::UnknownAuth
+    } else {
+        login.status()
+    };
     let mut p = Probe {
-        status: Some(login.status()),
+        status: Some(status),
         auth_method: login.method().map(str::to_owned),
         account: config.as_ref().and_then(|c| c.account(login)),
         codex_source: Some(CodexSource { login, gateway: config.map(|c| c.gateway) }),
         ..Default::default()
     };
-    match login {
-        CodexLogin::SignedOut => p.guidance.push(guide(GuidanceCode::Login, Some("codex login"))),
-        CodexLogin::Unknown => p.guidance.push(guide(GuidanceCode::VerifyLogin, None)),
+    match status {
+        ProviderStatus::NeedsLogin => p.guidance.push(guide(GuidanceCode::Login, Some("codex login"))),
+        ProviderStatus::UnknownAuth if login != CodexLogin::NotRequired => p.guidance.push(guide(GuidanceCode::VerifyLogin, None)),
         _ => {}
     }
 

@@ -32,11 +32,16 @@ exit "$(cat "$HOME/auth-exit")"
         std::fs::write(dir.path().join("auth-output"), output).unwrap();
         std::fs::write(dir.path().join("auth-exit"), code.to_string()).unwrap();
         let probe = probe_codex(&exe, &env).await;
-        assert_eq!(probe.status, Some(login.status()));
+        let expected = match login {
+            CodexLogin::SignedOut | CodexLogin::Unknown => ProviderStatus::UnknownAuth,
+            _ => ProviderStatus::Ready,
+        };
+        assert_eq!(probe.status, Some(expected));
         assert_eq!(probe.codex_source.unwrap().login, login);
         assert_eq!(probe.auth_method.as_deref(), login.method());
         assert!(probe.account.is_none(), "the executable supplied no routing proof");
-        assert_eq!(probe.guidance.iter().any(|g| matches!(g.code, GuidanceCode::Login)), login == CodexLogin::SignedOut);
+        assert!(!probe.guidance.iter().any(|g| matches!(g.code, GuidanceCode::Login)));
+        assert_eq!(probe.guidance.iter().any(|g| matches!(g.code, GuidanceCode::VerifyLogin)), expected == ProviderStatus::UnknownAuth);
     }
 }
 

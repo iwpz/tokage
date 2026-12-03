@@ -92,15 +92,11 @@ pub enum CodexGateway {
 
 pub(super) struct EffectiveConfig {
     pub gateway: CodexGateway,
-    requires_openai_auth: bool,
+    pub(super) requires_openai_auth: Option<bool>,
     file_home: Option<PathBuf>,
 }
 
 impl EffectiveConfig {
-    pub fn openai_login_unnecessary(&self) -> bool {
-        matches!(self.gateway, CodexGateway::Custom { .. }) && !self.requires_openai_auth
-    }
-
     pub fn account(&self, login: CodexLogin) -> Option<Account> {
         match &self.gateway {
             CodexGateway::Custom { provider, endpoint } => {
@@ -186,11 +182,11 @@ fn effective_source(
                 .then(|| selected.to_owned()),
             endpoint: url.and_then(public_origin),
         };
-        let requires_openai_auth = selected == "openai"
-            || provider.is_none()
-            || provider
-                .and_then(|p| p["requires_openai_auth"].as_bool())
-                .unwrap_or(false);
+        let requires_openai_auth = match provider {
+            Some(def) if def.is_object() => def.get("requires_openai_auth").map_or(Some(false), Value::as_bool),
+            None if selected == "openai" => Some(true),
+            _ => None,
+        };
         return Some(EffectiveConfig {
             gateway,
             requires_openai_auth,
@@ -218,7 +214,7 @@ fn effective_source(
     };
     Some(EffectiveConfig {
         gateway: CodexGateway::OpenAi,
-        requires_openai_auth: true,
+        requires_openai_auth: Some(true),
         file_home,
     })
 }
@@ -302,7 +298,7 @@ mod tests {
             assert!(
                 matches!(&source.gateway, CodexGateway::Custom { provider: Some(name), endpoint: Some(url) } if name == id && url == expected)
             );
-            assert_eq!(source.openai_login_unnecessary(), !requires);
+            assert_eq!(source.requires_openai_auth, Some(requires));
             for login in [
                 CodexLogin::ChatGpt,
                 CodexLogin::ApiKeyConfigured,
@@ -313,6 +309,8 @@ mod tests {
                 assert_eq!(account.billing, Billing::Unknown);
             }
         }
+        let unlisted = effective_source(&json!({"model_provider":"other-built-in"}), None, &env).unwrap();
+        assert_eq!(unlisted.requires_openai_auth, None);
         for config in [
             json!({"openai_base_url":"https://relay.example.org"}),
             json!({"chatgpt_base_url":"https://chatgpt.com.other.invalid"}),

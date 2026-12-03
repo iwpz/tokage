@@ -254,6 +254,16 @@ pub fn generate_sbpl(
     config: &SandboxConfig,
     forced_port: Option<u16>,
 ) -> String {
+    generate_command_sbpl(provider, profile, config, forced_port, false)
+}
+
+fn generate_command_sbpl(
+    provider: ProviderId,
+    profile: &SandboxProfile,
+    config: &SandboxConfig,
+    forced_port: Option<u16>,
+    codex_config_probe: bool,
+) -> String {
     let mut sbpl = String::from("(version 1)\n(allow default)\n\n");
 
     // 1. Write restriction: deny by default, allow worktree, tmp, dev, caches
@@ -298,6 +308,18 @@ pub fn generate_sbpl(
         sbpl.push_str(&format!("    {clause}\n"));
     }
     sbpl.push_str(")\n\n");
+
+    if codex_config_probe {
+        // Codex 0.172 opens its existing installation_id read-write before initialize.
+        // A launcher may select a different CODEX_HOME. Allow opening that one
+        // regular filename in the user's home, without granting creation or removal.
+        // The credential and app-data exclusions below continue to take precedence.
+        for home in format_path_rules(&config.home.to_string_lossy()) {
+            sbpl.push_str(&format!(
+                "(allow file-write-data (require-all {home} (regex #\"/installation_id$\") (vnode-type REGULAR-FILE)))\n"
+            ));
+        }
+    }
 
     // 2. Deny credential redline paths, other CLI configs, and Tokage app data
     sbpl.push_str(";; Redline credential paths, other CLIs' configs, and app data\n");
@@ -687,12 +709,20 @@ fn usage_profile(provider: ProviderId, args: &[String]) -> SandboxProfile {
 
 /// Fixed local Codex management transport. Only configuration is requested over stdio.
 pub(crate) fn codex_config_command(exe: &Path, cwd: &Path, home: Option<&str>) -> Result<tokio::process::Command, String> {
-    let args = ["app-server", "-c", "mcp_servers={}", "--listen", "stdio://"].map(String::from);
+    // App Server opens its SQLite databases and diagnostic logs during startup.
+    // Keep those transient writes in the probe's own directory, including for launchers
+    // which choose a private CODEX_HOME. Neither override selects an account or provider.
+    let scratch = toml::Value::String(cwd.to_str().ok_or("Invalid probe directory")?.to_owned());
+    let args = [
+        "app-server".into(), "-c".into(), "mcp_servers={}".into(),
+        "-c".into(), format!("sqlite_home={scratch}"), "-c".into(), format!("log_dir={scratch}"),
+        "--listen".into(), "stdio://".into(),
+    ];
     let provider = ProviderId::CodexCli;
-    let cwd = cwd.to_string_lossy();
     #[cfg(target_os = "macos")]
     {
-        let mut profile = build_sbpl_for_turn(provider, &provider_profile(provider), &cwd, None, home, None, None)?;
+        let config = SandboxConfig::new(cwd, None, home.map(Path::new), None);
+        let mut profile = generate_command_sbpl(provider, &provider_profile(provider), &config, None, true);
         profile.push_str(r#"
 (deny network-outbound (remote ip "*:*"))
 (deny process-exec (literal "/usr/bin/open"))
@@ -703,6 +733,7 @@ pub(crate) fn codex_config_command(exe: &Path, cwd: &Path, home: Option<&str>) -
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let cwd = cwd.to_string_lossy();
         #[cfg(target_os = "linux")]
         if let Some(bwrap) = find_bwrap() {
             let flags = build_bwrap_args_for_turn(provider, &provider_profile(provider), &cwd, None, home, None, exe, &args)?;

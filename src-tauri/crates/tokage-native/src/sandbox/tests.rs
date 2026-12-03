@@ -4,6 +4,18 @@ use tokage_core::ProviderId;
 
 use super::*;
 
+#[test]
+fn codex_config_probe_limits_the_installation_id_exception_to_existing_files() {
+    let provider = ProviderId::CodexCli;
+    let profile = provider_profile(provider);
+    let config = SandboxConfig::new("/tmp/probe", None, Some(Path::new("/Users/test")), None);
+    assert!(!generate_sbpl(provider, &profile, &config, None).contains("/installation_id$"));
+    let probe = generate_command_sbpl(provider, &profile, &config, None, true);
+    let rule = r##"(allow file-write-data (require-all (subpath "/Users/test") (regex #"/installation_id$") (vnode-type REGULAR-FILE)))"##;
+    let after = probe.split_once(rule).expect("metadata rule").1;
+    assert!(after.contains("(deny file-read* file-write*") && after.contains("/Users/test/.ssh"));
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn restricted_seatbelt_rejects_nested_profiles() {

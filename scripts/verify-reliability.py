@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Repeatable local checks or explicitly opted-in paid desktop acceptance.
+"""Repeatable local checks. Live desktop acceptance is retired.
 
 Each invocation creates a fresh evidence directory, retains every command's exit
 code and reports passed / failed / skipped separately. No CI or live success is
-inferred from local fixtures. A skipped live target fails acceptance.
+inferred from local fixtures. `--mode live` refuses before any model request;
+follow docs/testing-isolation.md and scripts/prepare-desktop-test.py.
 """
 from __future__ import annotations
 import argparse
@@ -71,18 +72,21 @@ def run_check(name: str, command: list[str], output: Path, *, live: bool, cwd: P
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=['local', 'live'], default='local')
-    parser.add_argument('--allow-paid', action='store_true', help='Explicit permission to spend model quota in live mode')
+    parser.add_argument('--allow-paid', action='store_true', help='Rejected: live desktop acceptance is retired')
     parser.add_argument('--provider', action='append', choices=['CLAUDE_CODE', 'OPENCODE'])
     parser.add_argument('--output', type=Path, help='New directory only; default is outside the repository')
     args = parser.parse_args(argv)
-    if args.mode == 'live' and not args.allow_paid:
-        parser.error('live mode spends model quota: --allow-paid is required')
-    if args.mode == 'local' and (args.allow_paid or args.provider):
+    if args.mode == 'live':
+        parser.error(
+            'live mode is retired and does not send a model request. '
+            'Follow docs/testing-isolation.md and prepare an external checkout with scripts/prepare-desktop-test.py'
+        )
+    if args.allow_paid or args.provider:
         parser.error('--allow-paid / --provider require --mode live')
     output = args.output.resolve() if args.output else Path(tempfile.mkdtemp(prefix='tokage-reliability-'))
     if args.output:
         output.mkdir(parents=True, exist_ok=False)
-    checks = local_checks() if args.mode == 'local' else [(p, ['bash', 'scripts/run-m2b-desktop.sh', p]) for p in dict.fromkeys(args.provider or ['CLAUDE_CODE', 'OPENCODE'])]
+    checks = local_checks()
     records = []
     report = dict(mode=args.mode, paid=args.mode == 'live', checks=records)
     for name, command in checks:

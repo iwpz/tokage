@@ -51,22 +51,31 @@ class ReliabilityHarness(unittest.TestCase):
                 runner.main(['--output', str(output)])
 
     def test_paid_requires_opt_in_before_any_execution(self):
-        with patch.object(runner, 'run_check') as run, contextlib.redirect_stderr(io.StringIO()):
+        stderr = io.StringIO()
+        with patch.object(runner, 'run_check') as run, contextlib.redirect_stderr(stderr):
             with self.assertRaises(SystemExit) as error:
                 runner.main(['--mode', 'live'])
             self.assertEqual(error.exception.code, 2)
             run.assert_not_called()
+        message = stderr.getvalue()
+        self.assertIn('docs/testing-isolation.md', message)
+        self.assertIn('scripts/prepare-desktop-test.py', message)
 
-    def test_live_skipped_target_blocks_overall_acceptance(self):
+    def test_live_mode_refuses_retired_desktop_driver(self):
+        stderr = io.StringIO()
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'live'
-            skipped = dict(name='CLAUDE_CODE', exitCode=0, status='skipped', skipLines=1)
-            with patch.object(runner, 'run_check', return_value=skipped) as run:
-                result = runner.main(['--mode', 'live', '--allow-paid', '--provider', 'CLAUDE_CODE', '--output', str(output)])
-            self.assertEqual(result, 1)
-            self.assertTrue(run.call_args.kwargs['live'])
-            report = json.loads((output / 'summary.json').read_text())
-            self.assertEqual(report['counts'], {'passed': 0, 'failed': 0, 'skipped': 1})
+            with patch.object(runner, 'run_check') as run, contextlib.redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    runner.main(['--mode', 'live', '--allow-paid', '--provider', 'CLAUDE_CODE', '--output', str(output)])
+                self.assertEqual(error.exception.code, 2)
+                run.assert_not_called()
+            self.assertFalse(output.exists())
+        message = stderr.getvalue()
+        self.assertIn('docs/testing-isolation.md', message)
+        self.assertIn('scripts/prepare-desktop-test.py', message)
+        self.assertNotIn('run-m2b-desktop', message)
+        self.assertNotIn('run-live-desktop', message)
 
     def test_local_removes_inherited_paid_smoke_flag(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'TOKAGE_LIVE_SMOKE': '1'}):

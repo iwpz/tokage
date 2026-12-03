@@ -36,6 +36,7 @@ import { useExecution } from "../stores/execution";
 import { sessionCwd, useProjects } from "../stores/projects";
 import { useUi } from "../stores/ui";
 import { dispatchAsync } from "../lib/dispatch";
+import { modelSwitchDelivered, modelSwitchVisible } from "../lib/modelHandoff";
 import { continueInterrupted, continueTask, dispatchReadyTasks, interruptExecution } from "../lib/taskRunner";
 import { ApprovalCard } from "./ApprovalCard";
 import { FullAutoBanner } from "./FullAutoBanner";
@@ -82,6 +83,7 @@ export function Conversation({ sessionId }: { sessionId: string }) {
   for (const [index, message] of messages.entries()) {
     const timestamp = message.startedAt ?? messages[index + 1]?.startedAt;
     while (timestamp !== undefined && batches[nextBatch]?.createdAt <= timestamp) appendBatch();
+    if (message.modelSwitch && !modelSwitchVisible(message)) continue;
     timeline.push(
       <li key={message.id}>
         {message.modelSwitch ? (
@@ -158,6 +160,9 @@ function ModelSwitchItem({ m, sessionId }: { m: ChatMessage; sessionId: string }
   const isReady = handoff?.status === "ready";
   const isSent = handoff?.status === "sent";
   const isLocal = handoff?.source === "tokage_local";
+  const delivered = modelSwitchDelivered(sw);
+  const fromCaption = switchCaption(fromModel);
+  const toCaption = switchCaption(toModel);
 
   const handleSendHandoffOnly = async () => {
     if (!isReady || sendingOnly) return;
@@ -294,24 +299,35 @@ function ModelSwitchItem({ m, sessionId }: { m: ChatMessage; sessionId: string }
         </div>
       )}
 
-      <div
-        role="status"
-        data-testid="model-switch-notice"
-        className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-line bg-hover/40 px-3 py-2 text-xs text-muted"
-      >
-        <span>{t("workspace.handoff.switchedFrom")}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-elevated px-2 py-0.5 font-medium text-fg shadow-[0_0_0_1px_var(--line)]">
-          <ProviderLogo id={sw.fromRef.provider} name={fromModel.provider} className="size-3.5 rounded [&>*]:size-3" />
-          <span>{fromModel.label}</span>
-        </span>
-        <span>{t("workspace.handoff.switchedTo")}</span>
-        <span className="inline-flex items-center gap-1.5 rounded-md bg-elevated px-2 py-0.5 font-medium text-fg shadow-[0_0_0_1px_var(--line)]">
-          <ProviderLogo id={sw.toRef.provider} name={toModel.provider} className="size-3.5 rounded [&>*]:size-3" />
-          <span>{toModel.label}</span>
-        </span>
-      </div>
+      {delivered && (
+        <div
+          role="separator"
+          data-testid="model-switch-notice"
+          className="flex items-center gap-3 text-xs text-muted"
+        >
+          <span aria-hidden className="h-px min-w-6 flex-1 bg-line" />
+          <span className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5">
+            <span>{t("workspace.handoff.dividerFrom")}</span>
+            <span className="inline-flex items-center gap-1 font-medium text-fg">
+              <ProviderLogo id={sw.fromRef.provider} name={fromModel.provider} className="size-3.5 rounded bg-transparent [&>*]:size-3" />
+              <span>{fromCaption}</span>
+            </span>
+            <span>{t("workspace.handoff.switchedTo")}</span>
+            <span className="inline-flex items-center gap-1 font-medium text-fg">
+              <ProviderLogo id={sw.toRef.provider} name={toModel.provider} className="size-3.5 rounded bg-transparent [&>*]:size-3" />
+              <span>{toCaption}</span>
+            </span>
+          </span>
+          <span aria-hidden className="h-px min-w-6 flex-1 bg-line" />
+        </div>
+      )}
     </div>
   );
+}
+
+function switchCaption(display: { name: string; details: string[] }) {
+  const extras = display.details.filter((detail) => !display.name.toLowerCase().includes(detail.toLowerCase()));
+  return [display.name, ...extras].filter(Boolean).join(" ");
 }
 
 export function UserBubble({ m }: { m: ChatMessage }) {

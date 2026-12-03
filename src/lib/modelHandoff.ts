@@ -23,6 +23,8 @@ export interface ModelSwitchInfo {
   toRef: ModelRef;
   toModelName?: string;
   handoff?: ModelHandoffData;
+  /** The switch payload has been handed to the next model. */
+  delivered?: boolean;
 }
 
 export interface SessionHandoffSnapshot {
@@ -110,6 +112,19 @@ export function hasUnsentSmartHandoff(conv: Conversation | undefined): boolean {
 export function isSmartHandoffGenerating(conv: Conversation | undefined): boolean {
   const msg = getUnsentModelSwitchMessage(conv);
   return msg?.modelSwitch?.kind === "smart" && msg.modelSwitch.handoff?.status === "generating";
+}
+
+export function modelSwitchDelivered(info: ModelSwitchInfo | undefined): boolean {
+  if (!info) return false;
+  return info.delivered === true || info.handoff?.status === "sent";
+}
+
+/** Pending direct switches stay out of the transcript until their payload is sent. */
+export function modelSwitchVisible(message: ChatMessage): boolean {
+  const info = message.modelSwitch;
+  if (!info) return false;
+  if (modelSwitchDelivered(info)) return true;
+  return info.kind === "smart" && !!info.handoff;
 }
 
 export function getReadySmartHandoffMessage(conv: Conversation | undefined): ChatMessage | null {

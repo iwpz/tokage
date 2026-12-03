@@ -124,6 +124,8 @@ const zh: Resources = {
     session: {
       actions: "会话操作",
       running: "进行中",
+      planning: "规划模式",
+      singleTask: "单任务模式",
       rename: "重命名",
       fork: "分叉",
       forkSuffix: "（分叉）",
@@ -429,6 +431,7 @@ const zh: Resources = {
       smartOptionTitle: "2. [智能交接]",
       smartOptionDesc: "让旧模型立即生成交接文档（含关键契约、API 与当前进展），就绪后可自由切换模型并只发文档给新模型。",
       switchedFrom: "已从",
+      dividerFrom: "模型已从",
       switchedTo: "切换为",
       stepTitle: "生成交接数据",
       generatingStatus: "正在由 {{model}} 生成交接文档…",

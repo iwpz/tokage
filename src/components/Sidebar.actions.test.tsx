@@ -20,6 +20,7 @@ vi.mock("../lib/layout", () => ({
 import { Sidebar } from "./Sidebar";
 import { TrustPrompt } from "./TrustPrompt";
 import { useProjects } from "../stores/projects";
+import { useChat } from "../stores/chat";
 import { useUi } from "../stores/ui";
 import i18n from "../i18n";
 
@@ -227,4 +228,42 @@ it("opens session context menu when right-clicking on session row", async () => 
 
   const menu = host.querySelector('[role="menu"]');
   expect(menu).not.toBeNull();
+});
+
+it("shows a provider icon for a single-task chat and the Tokage icon for planning", async () => {
+  useProjects.setState({
+    projects: [
+      {
+        id: "proj-1",
+        name: "TestProject",
+        path: "/path/to/test-project",
+        expanded: true,
+        sessions: [
+          { id: "direct-1", title: "Direct chat", state: "draft", updatedAt: 2 },
+          { id: "plan-1", title: "Plan chat", state: "draft", updatedAt: 1 },
+        ],
+      },
+    ],
+    activeProjectId: "proj-1",
+    activeSessionId: null,
+  });
+  useChat.setState({
+    conversations: {
+      "direct-1": {
+        thread: null,
+        messages: [{ id: "a", role: "assistant", text: "done", mode: "direct", provider: "CLAUDE_CODE", ref: { provider: "CLAUDE_CODE", model: "sonnet" } }],
+      },
+      "plan-1": {
+        thread: null,
+        messages: [{ id: "p", role: "assistant", text: "plan", mode: "plan" }],
+      },
+    },
+  });
+
+  await act(async () => {
+    root.render(createElement(Sidebar));
+  });
+
+  expect(host.querySelector('[aria-label="Single task"]')).toBeTruthy();
+  expect(host.querySelector('[aria-label="Planning"]')).toBeTruthy();
 });

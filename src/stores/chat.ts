@@ -42,6 +42,7 @@ import {
   getReadySmartHandoffMessage,
   getUnsentModelSwitchMessage,
   isSmartHandoffGenerating,
+  modelSwitchDelivered,
   type ModelSwitchInfo,
   type SessionHandoffSnapshot,
 } from "../lib/modelHandoff";
@@ -254,6 +255,8 @@ interface ChatState {
     args: { fromRef: ModelRef; fromModelName?: string; toRef: ModelRef; toModelName?: string },
   ) => void;
   clearUnsentDirectSwitch: (sessionId: string) => void;
+  /** Drop a switch that has not been sent and keep the previous model session. */
+  cancelUnsentModelSwitch: (sessionId: string) => void;
   updateModelSwitchTarget: (sessionId: string, toRef: ModelRef, toModelName?: string) => void;
   startSmartModelHandoff: (args: {
     sessionId: string;
@@ -293,7 +296,7 @@ const compactPreparing = new Set<string>();
 const compactQueuing = new Set<string>();
 const compactQueueCompletion = new Map<string,Promise<void>>();
 const compactQueueEpoch = new Map<string,number>();
-const turns = new Map<string, { sessionId: string; messageId: string; ref: ModelRef; isolated?: boolean; compactActionId?:number; handoffMessageId?: string }>();
+const turns = new Map<string, { sessionId: string; messageId: string; ref: ModelRef; isolated?: boolean; compactActionId?:number; handoffMessageId?: string; directSwitchMessageId?: string; switchDividerMessageId?: string }>();
 const handoffTurns = new Map<
   string,
   {
@@ -763,17 +766,31 @@ export const useChat = create<ChatState>()(
       },
 
       clearUnsentDirectSwitch: (sessionId) => {
+        const existing = getUnsentModelSwitchMessage(get().conversations[sessionId]);
+        if (existing?.modelSwitch?.kind === "direct" && !modelSwitchDelivered(existing.modelSwitch)) {
+          get().cancelUnsentModelSwitch(sessionId);
+        }
+      },
+
+      cancelUnsentModelSwitch: (sessionId) => {
+        const existing = getUnsentModelSwitchMessage(get().conversations[sessionId]);
+        if (!existing?.modelSwitch || modelSwitchDelivered(existing.modelSwitch)) return;
+        const fromRef = existing.modelSwitch.fromRef;
+        for (const [turnId, handoffTurn] of [...handoffTurns]) {
+          if (handoffTurn.sessionId !== sessionId || handoffTurn.messageId !== existing.id) continue;
+          handoffTurns.delete(turnId);
+          void cancelChatTurn(turnId).catch(() => {});
+        }
         set((s) => {
           const conv = s.conversations[sessionId];
           if (!conv) return s;
-          const existing = getUnsentModelSwitchMessage(conv);
-          if (!existing || existing.modelSwitch?.kind !== "direct") return s;
           return {
             conversations: {
               ...s.conversations,
               [sessionId]: {
                 ...conv,
-                messages: conv.messages.filter((m) => m.id !== existing.id),
+                lockedModel: fromRef,
+                messages: conv.messages.filter((message) => message.id !== existing.id),
               },
             },
           };
@@ -1247,7 +1264,29 @@ export const useChat = create<ChatState>()(
         // Later turns, on any CLI, are pointed at the structured plan when present.
         const planFile = await planFileForTurn(cwd, sessionId, conv);
         const userMessageId=uid();
-        const handoffFrom = handoff ? conv.messages.find(m => m.id === handoff.sourceMessageId)?.ref : undefined;
+        const handoffSourceMessage = handoff ? conv.messages.find(m => m.id === handoff.sourceMessageId) : undefined;
+        const handoffFrom = handoffSourceMessage?.ref;
+        const commitModelSwitch = !isolated && !contextReport && !skipContextAction;
+        const pendingSwitch = commitModelSwitch ? getUnsentModelSwitchMessage(conv) : null;
+        const directSwitchId = pendingSwitch?.modelSwitch?.kind === "direct" && !modelSwitchDelivered(pendingSwitch.modelSwitch)
+          ? pendingSwitch.id
+          : undefined;
+        const switchDivider: ChatMessage | null = handoff && handoffFrom && !directSwitchId ? {
+          origin: "tokage",
+          id: uid(),
+          role: "assistant",
+          text: "",
+          status: "done",
+          startedAt: Date.now(),
+          modelSwitch: {
+            kind: "direct",
+            fromRef: handoffFrom,
+            fromModelName: handoffSourceMessage?.modelName ?? handoffSourceMessage?.model,
+            toRef: ref,
+            toModelName: modelName,
+            delivered: true,
+          },
+        } : null;
         const assistant: ChatMessage = {
           turnId,
           id: assistantId,
@@ -1278,6 +1317,8 @@ export const useChat = create<ChatState>()(
           isolated,
           compactActionId: compactDraft?.actionId,
           handoffMessageId: readyHandoffMsg?.id,
+          directSwitchMessageId: directSwitchId,
+          switchDividerMessageId: switchDivider?.id,
         });
         set((s) => ({
           conversations: {
@@ -1286,19 +1327,28 @@ export const useChat = create<ChatState>()(
               ...conv,
               pendingCompact: isolated || skipContextAction ? conv.pendingCompact : undefined,
               messages: [
-                ...conv.messages.map((m) =>
-                  readyHandoffMsg && m.id === readyHandoffMsg.id && m.modelSwitch?.handoff
-                    ? {
-                        ...m,
-                        modelSwitch: {
-                          ...m.modelSwitch,
-                          toRef: ref,
-                          toModelName: modelName,
-                          handoff: { ...m.modelSwitch.handoff, status: "sent" as const },
-                        },
-                      }
-                    : m,
-                ),
+                ...conv.messages.map((m) => {
+                  if (readyHandoffMsg && m.id === readyHandoffMsg.id && m.modelSwitch?.handoff) {
+                    return {
+                      ...m,
+                      modelSwitch: {
+                        ...m.modelSwitch,
+                        toRef: ref,
+                        toModelName: modelName,
+                        delivered: true,
+                        handoff: { ...m.modelSwitch.handoff, status: "sent" as const },
+                      },
+                    };
+                  }
+                  if (directSwitchId && m.id === directSwitchId && m.modelSwitch) {
+                    return {
+                      ...m,
+                      modelSwitch: { ...m.modelSwitch, toRef: ref, toModelName: modelName, delivered: true },
+                    };
+                  }
+                  return m;
+                }),
+                ...(switchDivider ? [switchDivider] : []),
                 { id: userMessageId, role: "user", text },
                 assistant,
               ],
@@ -1395,8 +1445,20 @@ export const useChat = create<ChatState>()(
           turns.delete(turnId);
           if (turn.handoffMessageId) {
             patch(sessionId, turn.handoffMessageId, (m) =>
-              m.modelSwitch?.handoff ? { ...m, modelSwitch: { ...m.modelSwitch, handoff: { ...m.modelSwitch.handoff, status: "ready" } } } : m,
+              m.modelSwitch?.handoff ? { ...m, modelSwitch: { ...m.modelSwitch, delivered: false, handoff: { ...m.modelSwitch.handoff, status: "ready" } } } : m,
             );
+          }
+          if (turn.directSwitchMessageId) {
+            patch(sessionId, turn.directSwitchMessageId, (m) =>
+              m.modelSwitch ? { ...m, modelSwitch: { ...m.modelSwitch, delivered: false } } : m,
+            );
+          }
+          if (turn.switchDividerMessageId) {
+            set((s) => {
+              const current = s.conversations[sessionId];
+              if (!current) return s;
+              return { conversations: { ...s.conversations, [sessionId]: { ...current, messages: current.messages.filter((m) => m.id !== turn.switchDividerMessageId) } } };
+            });
           }
           patch(sessionId, assistant.id, (m) => ({ ...m, status: "error", compactAction:m.compactAction?{...m.compactAction,state:"failed"}:undefined, error: String(err), endedAt: Date.now() }));
           if(turn?.compactActionId != null) {markCompactFailed(sessionId,assistant.id,turn.compactActionId,false);noteCompact(sessionId,assistant.id,"workspace.context.turnFailed");}

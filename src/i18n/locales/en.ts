@@ -123,6 +123,8 @@ const en = {
     session: {
       actions: "Session actions",
       running: "Running",
+      planning: "Planning",
+      singleTask: "Single task",
       rename: "Rename",
       fork: "Fork",
       forkSuffix: " (fork)",
@@ -430,6 +432,7 @@ const en = {
       smartOptionTitle: "2. [Smart Handoff]",
       smartOptionDesc: "Have the outgoing model generate a handoff document now (including key contracts, APIs, and progress), then send only the document to the new model.",
       switchedFrom: "Switched from",
+      dividerFrom: "Model switched from",
       switchedTo: "to",
       stepTitle: "Generate handoff data",
       generatingStatus: "Generating handoff document with {{model}}…",

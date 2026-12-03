@@ -29,6 +29,11 @@ import { cn } from "../lib/cn";
 import { pickProjectDirectory } from "../lib/ipc";
 import { useProjects, type MainSession, type Project } from "../stores/projects";
 import { isStreaming, useChat } from "../stores/chat";
+import { useExecution } from "../stores/execution";
+import { useRuntime } from "../stores/runtime";
+import { sessionListMark } from "../lib/sessionListMark";
+import { providerDisplayName } from "../lib/modelDisplay";
+import { ProviderLogo } from "./ProviderLogo";
 import { SIDEBAR_WIDTH, useUi, type SettingsSection } from "../stores/ui";
 import { sidebarMax, useLayout } from "../lib/layout";
 import { IconButton } from "./ui";
@@ -350,10 +355,41 @@ function SessionList({ project }: { project: Project }) {
   );
 }
 
+function SessionMark({ sessionId, forked }: { sessionId: string; forked: boolean }) {
+  const { t } = useTranslation();
+  const running = useChat((s) => isStreaming(s.conversations[sessionId]));
+  const conv = useChat((s) => s.conversations[sessionId]);
+  const hasPipeline = useExecution((s) => Boolean(s.pipelines[sessionId]?.tasks.length));
+  const hasRuntime = useRuntime((s) => Boolean(s.runs[sessionId]));
+  if (running) {
+    return <Loader2 aria-label={t("sidebar.session.running")} className="size-3.5 animate-spin text-accent" />;
+  }
+  const mark = sessionListMark(conv, { hasPipeline, hasRuntime });
+  if (mark.kind === "plan") {
+    return (
+      <span title={t("sidebar.session.planning")} aria-label={t("sidebar.session.planning")} className="flex size-3.5 shrink-0">
+        <Logo className="size-3.5" />
+      </span>
+    );
+  }
+  if (mark.kind === "task") {
+    return (
+      <span title={t("sidebar.session.singleTask")} aria-label={t("sidebar.session.singleTask")} className="flex size-3.5 shrink-0">
+        <ProviderLogo
+          id={mark.provider}
+          name={providerDisplayName(mark.provider)}
+          className="size-3.5 rounded-sm bg-transparent [&>*]:size-3"
+        />
+      </span>
+    );
+  }
+  if (forked) return <GitFork aria-label={t("sidebar.session.forked")} className="size-3.5" />;
+  return <MessageSquare className="size-3.5" />;
+}
+
 function SessionRow({ projectId, session }: { projectId: string; session: MainSession }) {
   const { t } = useTranslation();
   const active = useProjects((s) => s.activeSessionId === session.id);
-  const running = useChat((s) => isStreaming(s.conversations[session.id]));
   const { selectSession, renameSession } = useProjects();
   const [editing, setEditing] = useState(false);
   const actionsRef = useRef<SessionActionsHandle>(null);
@@ -389,15 +425,7 @@ function SessionRow({ projectId, session }: { projectId: string; session: MainSe
     <li className={cn(session.archived && "opacity-60")}>
       <NavItem
         indent
-        icon={
-          running ? (
-            <Loader2 aria-label={t("sidebar.session.running")} className="size-3.5 animate-spin text-accent" />
-          ) : session.forkedFrom ? (
-            <GitFork aria-label={t("sidebar.session.forked")} className="size-3.5" />
-          ) : (
-            <MessageSquare className="size-3.5" />
-          )
-        }
+        icon={<SessionMark sessionId={session.id} forked={!!session.forkedFrom} />}
         label={session.title}
         active={active}
         onClick={() => selectSession(projectId, session.id)}

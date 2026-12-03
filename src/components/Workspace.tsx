@@ -13,8 +13,10 @@ import { useModelDisplay, useModelLabel } from "../lib/useModelLabel";
 import {
   getActiveSessionModelRef,
   getReadySmartHandoffMessage,
+  getUnsentModelSwitchMessage,
   hasUnsentSmartHandoff,
   isSmartHandoffGenerating,
+  modelSwitchDelivered,
 } from "../lib/modelHandoff";
 import { ProviderLogo } from "./ProviderLogo";
 import { createRuntimePlan } from "../lib/runtimeDispatch";
@@ -851,6 +853,16 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
 
     if (pickerMode === "fixed" && activeSessionId && effectiveRef) {
       const currentConv = useChat.getState().conversations[activeSessionId];
+      const unsentSwitch = getUnsentModelSwitchMessage(currentConv);
+      if (
+        unsentSwitch?.modelSwitch &&
+        !modelSwitchDelivered(unsentSwitch.modelSwitch) &&
+        sameRef(effectiveRef, unsentSwitch.modelSwitch.fromRef)
+      ) {
+        setPick("fixed", normalizedPick);
+        useChat.getState().cancelUnsentModelSwitch(activeSessionId);
+        return;
+      }
       if (hasUnsentSmartHandoff(currentConv)) {
         setPick("fixed", normalizedPick);
         useChat.getState().updateModelSwitchTarget(

@@ -187,9 +187,7 @@ describe("single-model switch & smart handoff", () => {
     });
 
     await renderConversation();
-    const notice = host.querySelector('[data-testid="model-switch-notice"]');
-    expect(notice?.textContent).toContain("Claude · Sonnet");
-    expect(notice?.textContent).toContain("GPT-5");
+    expect(host.querySelector('[data-testid="model-switch-notice"]')).toBeNull();
 
     await act(async () => {
       await useChat.getState().send({
@@ -212,6 +210,13 @@ describe("single-model switch & smart handoff", () => {
     // Direct switch replays full conversation history (excluding tokage system notices)
     expect(call.history).toHaveLength(2);
     expect(call.history[0].text).toContain("Design and implement the HandoffService API");
+    expect(call.prompt).not.toContain("Model switched from");
+
+    await renderConversation();
+    const notice = host.querySelector('[data-testid="model-switch-notice"]');
+    expect(notice?.textContent).toContain("Model switched from");
+    expect(notice?.textContent).toContain("Sonnet");
+    expect(notice?.textContent).toContain("GPT-5");
   });
 
   it("generates smart handoff via old model, allows free model switching while ready, and sends only handoff doc to new model", async () => {
@@ -257,7 +262,7 @@ describe("single-model switch & smart handoff", () => {
 
     await renderConversation();
     expect(host.querySelector('[data-testid="handoff-ready-badge"]')).toBeTruthy();
-    expect(host.querySelector('[data-testid="model-switch-notice"]')?.textContent).toContain("Gemini Pro");
+    expect(host.querySelector('[data-testid="model-switch-notice"]')).toBeNull();
 
     // Expand handoff detail in UI
     await act(async () => {
@@ -289,6 +294,10 @@ describe("single-model switch & smart handoff", () => {
     expect(newModelCall.prompt).toContain("[TOKAGE SESSION HANDOFF DOCUMENT]");
     expect(newModelCall.prompt).toContain("HandoffContract");
     expect(newModelCall.prompt).toContain("Please continue based on the handoff document.");
+    expect(newModelCall.prompt).not.toContain("Model switched from");
+
+    await renderConversation();
+    expect(host.querySelector('[data-testid="model-switch-notice"]')?.textContent).toContain("Gemini Pro");
 
     const convAfterSend = useChat.getState().conversations[sessionId];
     expect(getReadySmartHandoffMessage(convAfterSend)).toBeNull();
@@ -324,5 +333,39 @@ describe("single-model switch & smart handoff", () => {
       (host.querySelector('[data-testid="smart-handoff-toggle"]') as HTMLButtonElement).click();
     });
     expect(host.querySelector('[data-testid="handoff-document-detail"]')?.textContent).toContain("src/handoff.ts");
+  });
+
+  it("restores the previous session when an unsent switch is returned to the original model", async () => {
+    const thread = useChat.getState().conversations[sessionId].thread;
+    useChat.getState().recordDirectModelSwitch(sessionId, {
+      fromRef: modelA,
+      fromModelName: "Claude Sonnet",
+      toRef: modelB,
+      toModelName: "GPT-5",
+    });
+    expect(useChat.getState().conversations[sessionId].lockedModel).toEqual(modelB);
+
+    useChat.getState().cancelUnsentModelSwitch(sessionId);
+    const restored = useChat.getState().conversations[sessionId];
+    expect(restored.messages.some((message) => message.modelSwitch)).toBe(false);
+    expect(restored.lockedModel).toEqual(modelA);
+    expect(restored.thread).toEqual(thread);
+
+    await useChat.getState().startSmartModelHandoff({
+      sessionId,
+      cwd: "/tmp/tokage",
+      fromRef: modelA,
+      fromModelName: "Claude Sonnet",
+      toRef: modelB,
+      toModelName: "GPT-5",
+    });
+    expect(hasUnsentSmartHandoff(useChat.getState().conversations[sessionId])).toBe(true);
+    useChat.getState().cancelUnsentModelSwitch(sessionId);
+    const afterSmart = useChat.getState().conversations[sessionId];
+    expect(hasUnsentSmartHandoff(afterSmart)).toBe(false);
+    expect(afterSmart.messages.some((message) => message.modelSwitch)).toBe(false);
+    expect(afterSmart.lockedModel).toEqual(modelA);
+    expect(afterSmart.thread).toEqual(thread);
+    expect(hoisted.cancelChatTurnMock).toHaveBeenCalled();
   });
 });

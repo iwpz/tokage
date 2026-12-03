@@ -37,6 +37,20 @@ it("SA4 sends a reviewed handoff in a fresh window without replaying the full hi
  expect(useChat.getState().conversations.s.messages.at(-1)?.handoffFrom).toEqual(args.ref);
  expect(calls.start.mock.calls.at(-1)?.[0].conversation.handoffFrom).toEqual(args.ref);
  expect(useChat.getState().conversations.s.messages.find(m=>m.id==="a")?.text).toBe("Progress");
+ const divider=useChat.getState().conversations.s.messages.find(m=>m.modelSwitch?.delivered);
+ expect(divider?.modelSwitch).toMatchObject({kind:"direct",fromRef:ref,toRef:target,delivered:true});
+ expect(useChat.getState().conversations.s.messages.indexOf(divider!)).toBeLessThan(useChat.getState().conversations.s.messages.findIndex(m=>m.role==="user"&&m.text===args.text));
+});
+
+it("clears an unsent direct handoff when the original model is selected again",()=>{
+ const target={provider:"AIDER" as const,model:"other"};
+ const thread=useChat.getState().conversations.s.thread;
+ useChat.getState().acceptDirectHandoff("s",target,"Reviewed goal and existing changes","a");
+ useChat.getState().setDirectModel("s",ref);
+ expect(useChat.getState().conversations.s.directHandoff).toBeUndefined();
+ expect(useChat.getState().conversations.s.directModel).toEqual(ref);
+ expect(useChat.getState().conversations.s.thread).toEqual(thread);
+ expect(useChat.getState().conversations.s.messages.some(m=>m.modelSwitch)).toBe(false);
 });
 
 it("SA4 refuses stale handoffs and pending approval windows",()=>{

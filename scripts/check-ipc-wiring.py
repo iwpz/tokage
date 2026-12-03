@@ -87,6 +87,9 @@ def main() -> int:
 
     cmds = load_commands(root / "src-tauri" / "src" / "lib.rs")
     wrapper_paths = [root / "src/lib/ipc.ts", root / "src/lib/direct.ts"]
+    ipc_dir = root / "src/lib/ipc"
+    if ipc_dir.is_dir():
+        wrapper_paths.extend(sorted(p for p in ipc_dir.glob("*.ts") if p.is_file()))
     wrappers = {}
     for path in wrapper_paths:
         wrappers.update(load_wrappers(path))

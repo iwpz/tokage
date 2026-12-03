@@ -55,6 +55,7 @@ function walk(n, cb) {
   for (const k in n) if (n[k] && typeof n[k] === "object") walk(n[k], cb);
 }
 for (const f of tsFiles) {
+  if (!fs.existsSync(f)) continue; // deleted-but-still-indexed paths during refactors
   const src = fs.readFileSync(f, "utf8");
   const lines = src.split("\n");
   const lineOf = (o) => src.slice(0, o).split("\n").length;

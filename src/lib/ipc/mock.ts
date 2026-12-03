@@ -1,11 +1,11 @@
-import type {
-  AdapterCap,
-  AdapterInfo,
-  ModelGroup,
-  ModelInfo,
-  ProviderId,
-  ProviderInfo,
-} from "./providerTypes";
+/** Browser mock catalog and scripted fallbacks. Desktop builds do not use these results. */
+
+import i18n from "../../i18n";
+import { demoFile, demoFixture, demoPlan, demoReport, demoScript } from "../demoScript";
+import mockPlanMarkdown from "../../../src-tauri/resources/debug/plan.md?raw";
+import { inTauri } from "./transport";
+import type { ChatEndedEvent, ChatEvent, ChatEventKind, ChatRequest, FailureEvidence, Plan, ProviderDetected, ProviderMeltedEvent, ProviderRecoveredEvent, RepairDecision, RepairStep } from "./types";
+import type { AdapterCap, AdapterInfo, ModelGroup, ModelInfo, ProviderId, ProviderInfo } from "./providerTypes";
 
 type MockProvider = Omit<ProviderInfo, "modelGroups" | "account" | "trustArgs" | "chat" | "adapter" | "directLimit"> &
   Partial<Pick<ProviderInfo, "modelGroups" | "account" | "trustArgs">>;
@@ -284,3 +284,162 @@ export const MOCK_PROVIDERS: ProviderInfo[] = MOCK_RAW.map((p) => ({
   adapter: MOCK_ADAPTERS[p.id] ?? null,
   directLimit: p.id === "CODEX_CLI" ? { code: "CODEX_READ_ONLY" } : null,
 }));
+
+/** Browser stand-in for the `provider-detected` listener. */
+export const mockDetectedSlot: { current: ((e: ProviderDetected) => void) | null } = { current: null };
+
+export const mockTimers = new Map<string, number>();
+
+export const mockListeners = new Set<(e: ChatEvent) => void>();
+
+export const mockEndedListeners = new Set<(e: ChatEndedEvent) => void>();
+
+/** Test/browser helper: emit a synthetic `chat-ended` to mock listeners. */
+export function emitMockChatEnded(event: ChatEndedEvent): void {
+  mockEndedListeners.forEach((fn) => fn(event));
+}
+
+export function seedDemoBrowserFiles(cwd: string): void {
+  if (inTauri) return;
+  for (const [path, content] of Object.entries(demoFixture.initialFiles)) MOCK_FILES[`${cwd}/${path}`] = content;
+}
+
+export const browserDemoPlans = new Map<string, Plan>();
+
+export const MOCK_FILES: Record<string, string> = {
+  "m.py": "def add(a, b):\n    return a + b\n",
+  "test_m.py": "from m import add\n\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+};
+
+export function mockTurn(r: ChatRequest): ChatEventKind[] {
+  if (r.debug?.output === "mock") {
+    const route: ChatEventKind = { kind: "debugRoute", output: "mock", requestedProvider: r.provider, requestedModel: r.model, actualProvider: "DEBUG_PROVIDER", actualModel: "mock", workdir: r.cwd };
+    const output: ChatEventKind[] = [route, { kind: "thread", id: `tokage-debug:${JSON.stringify(["mock", r.provider, r.model, r.turnId])}` }, { kind: "model", name: "mock" }];
+    if (r.debug.scenario === "error" && (!r.debug.demo || r.taskCode === "T3") && r.mode !== "plan" && r.role !== "PLANNER") return [...output, { kind: "error", message: r.debug.demo ? demoScript(r.debug.demoLanguage ?? "en").failure : "Debug Provider: scripted execution failure" }];
+    const file = r.writeScope?.map(p => p.endsWith("/**") ? p.slice(0, -3) : p).find((p) => !p.includes("*") && !p.includes("?") && !p.includes("..") && !p.startsWith("/"));
+    if (file && r.role !== "PLANNER" && r.role !== "REVIEWER" && r.mode !== "plan") {
+      const text = (r.debug.demo ? demoFile(file, r.debug.demoLanguage ?? "en", r.phase === "REPAIR", r.debug.scenario) : undefined) ?? `export const debugResult = '${r.phase === "REPAIR" ? "repaired" : "success"}';\n`;
+      MOCK_FILES[`${r.cwd}/${file}`] = text;
+      output.push({ kind: "toolStart", id: "mock-edit", tool: "edit", title: file, detail: r.debug.demo ? demoScript(r.debug.demoLanguage ?? "en").working : "Simulated edit" }, { kind: "toolEnd", id: "mock-edit", ok: true, output: null }, { kind: "fileChange", toolId: "mock-edit", path: file, absPath: `${r.cwd}/${file}`, previewPath: null, change: "added", diff: `--- /dev/null\n+++ b/${file}\n@@ -0,0 +1 @@\n+${text}`, additions: 1, deletions: 0 });
+    }
+    const reply = r.debug.demo ? (r.mode === "plan" || r.role === "PLANNER" ? demoPlan(r.debug.demoLanguage ?? "en").rawMarkdown : demoReport(r.debug.demoLanguage ?? "en", r.taskCode)) : r.mode === "plan" ? mockPlanMarkdown : r.taskId != null || r.timeoutTier === "AGENT"
+      ? "### What was completed\nScripted task completed.\n### Deviations from contracts\nNone\n### Hints for downstream\nUse the debug result.\n### Self-check against acceptance criteria\n- Simulated acceptance passed.\n### Defects found\nNone\n"
+      : r.debug.mockReply || "Debug Provider returned a scripted response. No model API was called.";
+    const chars = [...reply];
+    for (let i = 0; i < chars.length; i += 32) output.push({ kind: "text", text: chars.slice(i, i + 32).join("") });
+    output.push({ kind: "done", inputTokens: 0, outputTokens: 0, apiCalls: 0, contextTokens: 0, costUsd: 0, premiumRequests: 0, source: "STRUCTURED" });
+    return output;
+  }
+  const words = (s: string) => s.split(/(\s+)/).filter(Boolean);
+  const think = "The user wants the bug in `m.py` fixed. `add` returns `a - b`; it should return the sum. I'll fix it and add a test.";
+  const reply =
+    r.mode === "plan"
+      ? `## Plan\n\n1. **Fix** \`add\` in \`m.py\` to return \`a + b\`.\n2. **Test**: add \`test_m.py\`.\n\n| Task | Domain | Depends on |\n| --- | --- | --- |\n| T1 | backend | – |\n| T2 | testing | T1 |\n\n> Request: ${r.prompt}`
+      : "Fixed `add` in `m.py` (it subtracted) and added a regression test.\n\n```python\ndef add(a, b):\n    return a + b\n```\n\n- Ran `python3 -m pytest`: **1 passed**";
+  const out: ChatEventKind[] = [
+    { kind: "thread", id: `mock-${r.turnId}` },
+    { kind: "model", name: r.model },
+    ...words(think).map((text) => ({ kind: "reasoning" as const, text })),
+    { kind: "toolStart", id: "t1", tool: "read", title: "m.py", detail: null },
+    { kind: "toolEnd", id: "t1", ok: true, output: "def add(a, b):\n    return a - b" },
+    { kind: "toolStart", id: "t2", tool: "command", title: "git status --short", detail: "Check the working tree" },
+    { kind: "toolEnd", id: "t2", ok: true, output: "" },
+  ];
+  if (r.mode === "direct") {
+    out.push(
+      { kind: "toolStart", id: "t3", tool: "edit", title: "m.py, test_m.py", detail: null },
+      { kind: "toolEnd", id: "t3", ok: true, output: null },
+      {
+        kind: "fileChange",
+        toolId: "t3",
+        path: "m.py",
+        absPath: `${r.cwd}/m.py`,
+        previewPath: null,
+        change: "modified",
+        diff: "--- a/m.py\n+++ b/m.py\n@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n",
+        additions: 1,
+        deletions: 1,
+      },
+      {
+        kind: "fileChange",
+        toolId: "t3",
+        path: "test_m.py",
+        absPath: `${r.cwd}/test_m.py`,
+        previewPath: null,
+        change: "added",
+        diff: "--- /dev/null\n+++ b/test_m.py\n@@ -0,0 +1,5 @@\n+from m import add\n+\n+\n+def test_add():\n+    assert add(2, 3) == 5\n",
+        additions: 5,
+        deletions: 0,
+      },
+      { kind: "toolStart", id: "t4", tool: "command", title: "python3 -m pytest -q", detail: null },
+      { kind: "toolEnd", id: "t4", ok: true, output: "1 passed in 0.01s" },
+    );
+  }
+  out.push(...words(reply).map((text) => ({ kind: "text" as const, text })));
+  out.push({
+    kind: "done",
+    inputTokens: 12840,
+    outputTokens: 412,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    apiCalls: 1,
+    contextTokens: 12840,
+    costUsd: null,
+    premiumRequests: null,
+    source: "STRUCTURED",
+  });
+  return out;
+}
+
+/** Local ladder mirror for mock / browser (matches Rust `decide_repair_action`). */
+export function mockDecideRepairAction(
+  currentStep: RepairStep,
+  currentAttemptId: string,
+  currentModel: string,
+  provider: string,
+  evidence: FailureEvidence,
+  isProviderMelted: boolean,
+): [RepairStep, RepairDecision] {
+  const evidenceMd = evidence.outputTail || "";
+  if (isProviderMelted && (currentStep === "INITIAL" || currentStep === "IN_WINDOW_REPAIR")) {
+    return [
+      "REASSIGNED",
+      { tryReassign: { excludeModels: [currentModel], evidence: evidenceMd } },
+    ];
+  }
+  if (currentStep === "INITIAL") {
+    return [
+      "IN_WINDOW_REPAIR",
+      { tryInWindowRepair: { attemptId: currentAttemptId, evidence: evidenceMd } },
+    ];
+  }
+  if (currentStep === "IN_WINDOW_REPAIR") {
+    return [
+      "REASSIGNED",
+      { tryReassign: { excludeModels: [currentModel], evidence: evidenceMd } },
+    ];
+  }
+  return [
+    "BLOCKED",
+    {
+      markBlocked: {
+        terminalResumeCommand: `${provider} --resume ${currentAttemptId}`,
+        reason: i18n.t("mock.repair.ladderExhausted"),
+      },
+    },
+  ];
+}
+
+export const mockMeltListeners = new Set<(e: ProviderMeltedEvent) => void>();
+
+export const mockRecoverListeners = new Set<(e: ProviderRecoveredEvent) => void>();
+
+/** Test/browser helper for melt events. */
+export function emitMockProviderMelted(event: ProviderMeltedEvent): void {
+  mockMeltListeners.forEach((fn) => fn(event));
+}
+
+/** Test/browser helper for recover events. */
+export function emitMockProviderRecovered(event: ProviderRecoveredEvent): void {
+  mockRecoverListeners.forEach((fn) => fn(event));
+}

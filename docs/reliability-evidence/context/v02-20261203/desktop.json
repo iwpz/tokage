@@ -121,7 +121,23 @@
     "profile-b/observations/normal-restart-settings.json": "af0d9c50b8e40378b41168df0f0e9e7a42d4129e23da7d62488c8b2460141af8",
     "profile-b/observations/normal-restart-history.json": "5c4fd3e95bf17e93890841391acc38717dd956b4d503a667a690bdeff1bdb789",
     "profile-b/observations/eighth-reconnect-comparison.json": "4ff71b11220ac3926352624c8961bad314020f0b17a3b8986d6fe8c72fe07492",
-    "reconnect-native-tests.log": "fd67ac3832bec0861a13b800f456ae2ab10162321164002516236be374fdda3a"
+    "reconnect-native-tests.log": "fd67ac3832bec0861a13b800f456ae2ab10162321164002516236be374fdda3a",
+    "profile-b/observations/ninth-queue-observation.json": "d31f9183e0d7c174d8225083d4eba913e34addf13ace641e7013aaed3c42f07d",
+    "profile-b/observations/ninth-queue-before.json": "873775b4755cd9399d306ef0f8e396fba9c9e4defef492914c973d1f78db31b5",
+    "profile-b/observations/ninth-queue-before-editor.json": "a36860ab3e877e047e2d942d45905ea0e8973cda84d4ac24cd1275aa3d4ac57d",
+    "profile-b/observations/ninth-queue-after.json": "86362fcc6d7195eb887318d2345d6568cb07866b9cd252c1404734e21001736d",
+    "profile-b/observations/ninth-queue-after-editor.json": "30a06716314ac0b214691a7b72ad545e7abe53aabd77ca0103bbc70c5e504a2c",
+    "profile-b/observations/queued-restart-before.json": "26b45da6680e594184e0d7e09ecfb49933708c27c2424b01c18f843d8a90b354",
+    "profile-b/observations/queued-restart-after.json": "26b45da6680e594184e0d7e09ecfb49933708c27c2424b01c18f843d8a90b354",
+    "profile-b/observations/queued-restart-result.json": "949029debaaa8058b01584f234a31872d8ba81666f82e43e11a91c9b0086eadc",
+    "profile-b/observations/queued-reopen-settings.json": "af0d9c50b8e40378b41168df0f0e9e7a42d4129e23da7d62488c8b2460141af8",
+    "profile-b/observations/queued-reopen-history.json": "fb9424b707baf99c136d008516c9d7af3abb4429dbfadc5615cac33ff9d67d81",
+    "profile-b/observations/before-ninth-decision.json": "2500242b9ada11e6162e43f6986b604f15bc113bb83cbb0a1694ab962aef40a3",
+    "profile-b/observations/reconnect-upgrade.json": "de2032131506f0400f7f84a7291a29b96ac9a1b104739876a553407704430c02",
+    "profile-b-reconnect/build.json": "99c71e20198c24037a4b6df01de2b89fb2132ce1da17649b254bf4e4301361f3",
+    "ninth-registration.json": "2ab00ab96872302948958ee8e47b2aac039aafcf929fb604ec33411c1e8533a4",
+    "verify-queued-restart.py": "947965de8ead31e34bea16c34ef484ac1c566332017f71b4a21fe34469db704b",
+    "ninth-queue.py": "4590a71ff64442210918d41f0f1fc3827b2efa6222ad6bb82bda759d8627245c"
   },
   "normalRestart": {
     "beforePid": 88671,
@@ -141,7 +157,16 @@
     },
     "queueItemCount": 0
   },
-  "lastOrdinaryInput": {
+  "recoveryCoverage": {
+    "realBoundCarrierStops": 0,
+    "realSavedFailureReceipts": 0,
+    "realRequeue": false,
+    "realDismiss": false,
+    "nonemptyQueueAcrossRestart": true,
+    "receiptWriteFaultAndRetry": "offline only",
+    "notes": "Two bound carriers completed naturally. Turn eight had a native task_complete and a matching final reply but was marked failed. Turn nine was an ordinary direct cancellation; its manually queued original persisted. No failed context action was observed."
+  },
+  "eighthTurn": {
     "appTurn": "f07f294c-f11d-47f2-af11-bd69ca22b06d",
     "nativeThread": "01a23995-f8ad-7b61-9347-28a2f95c67f0",
     "vendorTurn": "01a2399b-4683-7280-9e40-8b9340d1169f",
@@ -159,13 +184,56 @@
     "sourceCommit": "dc112f7e4f9aae437e028730ae864c5cab0a4731",
     "boundContextAction": false
   },
-  "recoveryCoverage": {
-    "realBoundCarrierStops": 0,
-    "realSavedFailureReceipts": 0,
-    "realRequeue": false,
-    "realDismiss": false,
-    "nonemptyQueueAcrossRestart": false,
-    "receiptWriteFaultAndRetry": "offline only",
-    "notes": "Two live carriers completed. The eighth ordinary input has a native task_complete and identical final reply, but its Tokage record is failed and has no bound context action."
+  "nonemptyQueueRestart": {
+    "source": "1d534c951772572eff1d5ba44da5109e4813052f",
+    "signedBinarySha256": "e76cc1816eec28c9850c679605380dbe871138e3724c73be085c1e49edda8fa2",
+    "totalNativeTurnLimit": 9,
+    "ninthTurn": {
+      "appPid": 20793,
+      "session": "df40de39-d423-4f60-9b4e-05cbbe55f3fc",
+      "sourceSha256": "343df3a3bca8dade57aaabef68153731a656a0b5897bfbd4ccbc6f0fb4ac3f1b",
+      "queueExpectedSha256": "8febea2e49929c54837111d9fb7cc8c439c9d7e602aa517b80fddb43a291836b",
+      "queueExpectedBytes": 132,
+      "nativeCountBefore": 8,
+      "source": "1d534c951772572eff1d5ba44da5109e4813052f",
+      "started": "2026-12-03T11:12:11.827299+09:00",
+      "boundContextAction": false,
+      "nativeTurn": "c7ffd9f8-a8fe-4662-8acc-0ff4bbb32540",
+      "registeredPid": 28739,
+      "registeredPgid": 28739,
+      "appAncestorVerified": true,
+      "signal": "SIGSTOP",
+      "queuedId": "c0720534-54bb-42fd-be85-4830ab484cc3",
+      "queuedMode": "direct",
+      "queuedPosition": 0,
+      "stopPressed": true,
+      "nativeStatus": "stopped",
+      "nativeCountAfter": 9
+    },
+    "relaunch": {
+      "beforePid": 20793,
+      "afterPid": 29987,
+      "elapsedSinceReopenSeconds": 31.18,
+      "same": true,
+      "nativeTurnCountBefore": 9,
+      "nativeTurnCountAfter": 9,
+      "differingKeys": [],
+      "when": "2026-12-03T11:13:13.776787+09:00"
+    },
+    "queue": {
+      "matchedUtf8Bytes": 132,
+      "sha256": "8febea2e49929c54837111d9fb7cc8c439c9d7e602aa517b80fddb43a291836b",
+      "queueItemId": "c0720534-54bb-42fd-be85-4830ab484cc3",
+      "queuePosition": 0,
+      "mode": "direct"
+    },
+    "settings": "suggest",
+    "currentWindowHistory": {
+      "id": 2,
+      "status": "APPLIED",
+      "kind": "COMPACT",
+      "method": "fresh"
+    },
+    "actualUsd": null
   }
 }

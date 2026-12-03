@@ -52,8 +52,8 @@ import { GitStatusBar } from "./GitBar";
 import { CompactNextTurn } from "./workspace/CompactNextTurn";
 import { ContextDecisionDetails } from "./workspace/ContextDecisionDetails";
 import { ContextUsagePopover, ContextUsageRow } from "./workspace/ContextUsagePopover";
-import { LegacyTaskContextUsage } from "./workspace/LegacyTaskContextUsage";
 import { SessionHistoryView } from "./workspace/SessionHistoryView";
+import { hasActiveLegacyPipeline, upgradeSessionToRuntime, usesSharedTransport } from "../lib/legacySunset";
 import {
   loadPlan,
   type Plan,
@@ -146,6 +146,10 @@ function ProjectWorkspace() {
   },[activeSessionId,isDemo,lookupRetry]);
   const [sharedRuns,setSharedRuns]=useState<RuntimeSnapshot[]|null>(null);
   const [sharedRunError,setSharedRunError]=useState("");
+  const [upgradeBusy,setUpgradeBusy]=useState(false);
+  const [upgradeError,setUpgradeError]=useState("");
+  const legacyPipeline=useExecution(s=>activeSessionId?s.pipelines[activeSessionId]:undefined);
+  const legacyPipelineActive=!!(activeSessionId&&legacyPipeline&&hasActiveLegacyPipeline(activeSessionId));
   const contextMode = useSettings((s) => s.contextMode);
   const configuredDebugOutput = useSettings((s) => s.debugProvider.output);
   const debugOutput = isDemo ? "mock" : configuredDebugOutput;
@@ -225,10 +229,17 @@ function ProjectWorkspace() {
             <Conversation sessionId={activeSessionId} />
           ) : workspaceTab === "plan" ? (
             <>
-            {inTauri && !isDemo && (
-              <p className="border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
-                {t("runtime.legacyEngineNotice")}
-              </p>
+            {inTauri && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
+                <span className="flex-1">{legacyPipelineActive ? t("runtime.legacyFinishOnly") : t("runtime.legacyEngineNotice")}</span>
+                {!legacyPipelineActive && (
+                  <Button size="sm" variant="ghost" disabled={upgradeBusy} onClick={()=>{
+                    setUpgradeError("");setUpgradeBusy(true);
+                    void upgradeSessionToRuntime(activeSessionId).then(()=>{setWorkspaceTab("pipeline");}).catch(e=>setUpgradeError(String(e))).finally(()=>setUpgradeBusy(false));
+                  }}>{t("runtime.upgradeToRuntime")}</Button>
+                )}
+                {upgradeError && <p className="w-full text-danger" role="alert">{upgradeError}</p>}
+              </div>
             )}
             <PlanReview
               key={activeSessionId}
@@ -273,12 +284,21 @@ function ProjectWorkspace() {
             </>
           ) : workspaceTab === "pipeline" ? (
             <>
-            {inTauri && !isDemo && (
-              <p className="border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
-                {t("runtime.legacyEngineNotice")}
-              </p>
+            {inTauri && !isDemo && activeSessionId && usesSharedTransport(activeSessionId) && (
+              <div className="flex flex-wrap items-center gap-2 border-b border-line bg-warning/10 px-4 py-2 text-xs text-warning" role="status">
+                <span className="flex-1">{legacyPipelineActive ? t("runtime.legacyFinishOnly") : t("runtime.upgradeToRuntimeHelp")}</span>
+                {!legacyPipelineActive && (
+                  <Button size="sm" variant="ghost" disabled={upgradeBusy} onClick={()=>{
+                    setUpgradeError("");setUpgradeBusy(true);
+                    void upgradeSessionToRuntime(activeSessionId).then(()=>{setWorkspaceTab("pipeline");}).catch(e=>setUpgradeError(String(e))).finally(()=>setUpgradeBusy(false));
+                  }}>{t("runtime.upgradeToRuntime")}</Button>
+                )}
+                {upgradeError && <p className="w-full text-danger" role="alert">{upgradeError}</p>}
+              </div>
             )}
-            <PipelineView sessionId={activeSessionId} onSwitchTab={setWorkspaceTab} />
+            {legacyPipelineActive || isDemo || !inTauri || (activeSessionId && !usesSharedTransport(activeSessionId))
+              ? <PipelineView sessionId={activeSessionId} onSwitchTab={setWorkspaceTab} />
+              : <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted">{t("runtime.upgradeToRuntimeHelp")}</div>}
             </>
           ) : (
             <div className="flex flex-1 min-h-0 flex-col">
@@ -347,7 +367,6 @@ function ProjectWorkspace() {
                 model={contextRequest ? modelLabel({ provider: contextRequest.provider, requestedModel: contextRequest.model }) : undefined}
                 inputs={contextInputs}
               />
-              {!isDemo && debugOutput !== "mock" && activeSessionId && <LegacyTaskContextUsage sessionId={activeSessionId} />}
               {contextMode !== "off" && contextInputs?.preview.cooldownBlocked && (
                 <p className="text-warning">{t(contextInputs.cooldown.known ? "workspace.context.cooldownBlocked" : "workspace.context.cooldownUnknown")}</p>
               )}

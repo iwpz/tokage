@@ -14,3 +14,8 @@ it("routes explicit cancel and retry intents to the shared authority",async()=>{
 it("does not fall back to the old engine when the runtime query fails",async()=>{
  mocks.snapshot.mockRejectedValue(new Error("corrupt database"));await expect(dispatchReadyTasks("shared")).rejects.toThrow("corrupt database");expect(mocks.command).not.toHaveBeenCalled();
 });
+it("refuses new legacy work when shared transport has no runtime run and no in-flight pipeline",async()=>{
+ mocks.snapshot.mockResolvedValue(null);
+ await expect(dispatchReadyTasks("durable-session")).rejects.toThrow(/retired frontend pipeline|legacyRetired/);
+ expect(mocks.command).not.toHaveBeenCalled();
+});

@@ -42,6 +42,7 @@ import { useExecution } from "../../stores/execution";
 import { useProjects } from "../../stores/projects";
 import { useSettings } from "../../stores/settings";
 import { dispatchReadyTasks, syncMainSessionState } from "../../lib/taskRunner";
+import { hasActiveLegacyPipeline } from "../../lib/legacySunset";
 import { localizeIssue } from "../../lib/planIssue";
 
 type PlanSubTab = "spec" | "contracts" | "tasks";
@@ -125,18 +126,34 @@ export function PlanReview({
   const warningCount = issues.filter((i) => i.severity === "warning").length;
 
   const handleApprove = async () => {
-    if(inTauri&&!demoIdentity(sessionId)&&useSettings.getState().debugProvider.output!=="mock"&&!useExecution.getState().pipelines[sessionId]){
-      if(!plan||!cwd)return;
+    const sharedDesktop =
+      inTauri && !demoIdentity(sessionId) && useSettings.getState().debugProvider.output !== "mock";
+    if (sharedDesktop) {
+      if (!plan || !cwd) return;
+      if (hasActiveLegacyPipeline(sessionId)) {
+        setAutoApproveHint(t("runtimeErr.finishLegacyFirst"));
+        return;
+      }
       setApproving(true);
-      try{
-        const conv=useChat.getState().conversations[sessionId];
-        const requirement=conv?.messages.find(m=>m.role==="user")?.text??plan.spec.goal;
-        const locked=conv?.lockedModel;
-        const selected=planTurn(requirement,locked?"fixed":"plan",locked?{ref:locked,mode:"plan"}:null,"plan",sessionId);
-        if(!selected)throw new Error(t("workspace.composer.noModels"));
-        await createRuntimePlan(sessionId,cwd,requirement,selected,!!locked,plan);
+      try {
+        const conv = useChat.getState().conversations[sessionId];
+        const requirement = conv?.messages.find((m) => m.role === "user")?.text ?? plan.spec.goal;
+        const locked = conv?.lockedModel;
+        const selected = planTurn(
+          requirement,
+          locked ? "fixed" : "plan",
+          locked ? { ref: locked, mode: "plan" } : null,
+          "plan",
+          sessionId,
+        );
+        if (!selected) throw new Error(t("workspace.composer.noModels"));
+        await createRuntimePlan(sessionId, cwd, requirement, selected, !!locked, plan);
         onSwitchTab?.("pipeline");
-      }catch(e){setAutoApproveHint(String(e));}finally{setApproving(false);}
+      } catch (e) {
+        setAutoApproveHint(String(e));
+      } finally {
+        setApproving(false);
+      }
       return;
     }
     if (errorCount > 0) return;

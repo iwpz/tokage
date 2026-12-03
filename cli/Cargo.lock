@@ -1289,6 +1289,7 @@ dependencies = [
  "tokio",
  "toml 0.8.23",
  "tracing",
+ "url",
  "vte",
  "which",
  "windows-sys 0.59.0",

@@ -4,6 +4,10 @@ export function canQueryUsage(p: ProviderInfo): boolean {
   const q = p.usageQuery;
   if (p.status === "NOT_INSTALLED" || q?.state !== "IDENTITY_REQUIRED" || q.method === "NONE") return false;
   if (q.backend) return true;
+  if (p.id === "CODEX_CLI") {
+    return p.status !== "NEEDS_LOGIN" && p.codexSource?.login === "CHAT_GPT" &&
+      p.codexSource.gateway?.kind === "openAi" && p.account?.official === true && p.account.billing === "SUBSCRIPTION";
+  }
   return p.status !== "NEEDS_LOGIN" && p.account?.official !== false && !(q.authentication === "OFFICIAL_SUBSCRIPTION" && p.account?.billing === "PAY_AS_YOU_GO");
 }
 export function usageDue(result: AccountUsageResult | undefined, lastAttempt: number, now: number): boolean {

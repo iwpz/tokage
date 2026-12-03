@@ -4,23 +4,39 @@ use super::*;
 
 #[cfg(unix)]
 #[tokio::test]
-async fn claude_and_codex_login_state_transitions_do_not_reuse_stale_identity() {
+async fn codex_login_status_does_not_reuse_an_old_identity_on_probe_failure() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let exe = dir.path().join("cli");
-    std::fs::write(&exe, "#!/bin/sh\ncat \"$HOME/auth-output\"\nexit $(cat \"$HOME/auth-exit\")\n").unwrap();
+    let exe = dir.path().join("codex");
+    std::fs::write(&exe, r#"#!/bin/sh
+[ "$*" = "login status" ] || exit 2
+cat "$HOME/auth-output"
+exit "$(cat "$HOME/auth-exit")"
+"#).unwrap();
     std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let env = ShellEnv { vars: [("HOME".into(), dir.path().to_string_lossy().into_owned()), ("PATH".into(), "/usr/bin:/bin".into())].into() };
-    for id in [ProviderId::CodexCli] {
-        let ready = if id == ProviderId::ClaudeCode { r#"{"loggedIn":true,"authMethod":"claude.ai","subscriptionType":"pro"}"# } else { "Logged in using ChatGPT" };
-        let signed_out = if id == ProviderId::ClaudeCode { r#"{"loggedIn":false,"authMethod":"none"}"# } else { "Not logged in" };
-        for (output, code, expected) in [(ready.to_string(), 0, ProviderStatus::Ready), (signed_out.to_string(), 1, ProviderStatus::NeedsLogin), (format!("{ready}\nOAuth token revoked"), 0, ProviderStatus::NeedsLogin), ("invalid JSON / no positive identity".into(), 0, ProviderStatus::NeedsLogin), (ready.to_string(), 1, ProviderStatus::NeedsLogin), (ready.to_string(), 0, ProviderStatus::Ready)] {
-            std::fs::write(dir.path().join("auth-output"), output).unwrap();
-            std::fs::write(dir.path().join("auth-exit"), code.to_string()).unwrap();
-            let probe = if id == ProviderId::ClaudeCode { probe_claude(&exe, &env).await } else { probe_codex(&exe, &env).await };
-            assert_eq!(probe.status, Some(expected), "{id:?}");
-            if expected != ProviderStatus::Ready { assert!(probe.account.is_none()); assert!(probe.auth_method.is_none()); }
-        }
+    let env = ShellEnv { vars: [
+        ("HOME".into(), dir.path().display().to_string()),
+        ("PATH".into(), "/usr/bin:/bin".into()),
+    ].into() };
+    for (output, code, login) in [
+        ("Logged in using ChatGPT", 0, CodexLogin::ChatGpt),
+        ("Not logged in", 1, CodexLogin::SignedOut),
+        ("Logged in using ChatGPT\nOAuth token revoked", 0, CodexLogin::SignedOut),
+        ("invalid JSON / no positive identity", 0, CodexLogin::Unknown),
+        ("Logged in using ChatGPT", 1, CodexLogin::Unknown),
+        ("Error: --profile only applies to runtime commands", 1, CodexLogin::Unknown),
+        ("API key configured - synthetic***suffix\nAuthentication is checked when you send a request.", 0, CodexLogin::ApiKeyConfigured),
+        ("Logged in using an API key - synthetic***suffix", 0, CodexLogin::ApiKeyConfigured),
+        ("Logged in using ChatGPT", 0, CodexLogin::ChatGpt),
+    ] {
+        std::fs::write(dir.path().join("auth-output"), output).unwrap();
+        std::fs::write(dir.path().join("auth-exit"), code.to_string()).unwrap();
+        let probe = probe_codex(&exe, &env).await;
+        assert_eq!(probe.status, Some(login.status()));
+        assert_eq!(probe.codex_source.unwrap().login, login);
+        assert_eq!(probe.auth_method.as_deref(), login.method());
+        assert!(probe.account.is_none(), "the executable supplied no routing proof");
+        assert_eq!(probe.guidance.iter().any(|g| matches!(g.code, GuidanceCode::Login)), login == CodexLogin::SignedOut);
     }
 }
 

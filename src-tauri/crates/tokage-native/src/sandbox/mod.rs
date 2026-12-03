@@ -685,6 +685,35 @@ fn usage_profile(provider: ProviderId, args: &[String]) -> SandboxProfile {
     profile
 }
 
+/// Fixed local Codex management transport. Only configuration is requested over stdio.
+pub(crate) fn codex_config_command(exe: &Path, cwd: &Path, home: Option<&str>) -> Result<tokio::process::Command, String> {
+    let args = ["app-server", "-c", "mcp_servers={}", "--listen", "stdio://"].map(String::from);
+    let provider = ProviderId::CodexCli;
+    let cwd = cwd.to_string_lossy();
+    #[cfg(target_os = "macos")]
+    {
+        let mut profile = build_sbpl_for_turn(provider, &provider_profile(provider), &cwd, None, home, None, None)?;
+        profile.push_str(r#"
+(deny network-outbound (remote ip "*:*"))
+(deny process-exec (literal "/usr/bin/open"))
+"#);
+        let mut cmd = tokio::process::Command::new("/usr/bin/sandbox-exec");
+        cmd.arg("-p").arg(profile).arg(exe).args(args);
+        Ok(cmd)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        #[cfg(target_os = "linux")]
+        if let Some(bwrap) = find_bwrap() {
+            let flags = build_bwrap_args_for_turn(provider, &provider_profile(provider), &cwd, None, home, None, exe, &args)?;
+            let mut cmd = tokio::process::Command::new(bwrap);
+            cmd.arg("--unshare-net").args(flags);
+            return Ok(cmd);
+        }
+        create_read_only_command(provider, exe, &args, &cwd, home, None, None)
+    }
+}
+
 pub fn create_usage_command(provider: ProviderId, exe: &Path, args: &[String], cwd: &str, home: Option<&str>) -> Result<tokio::process::Command, String> {
     #[cfg(target_os = "macos")]
     {

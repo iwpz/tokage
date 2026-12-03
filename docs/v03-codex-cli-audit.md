@@ -29,6 +29,14 @@ Tokage 用 `login status` 的输出判断是否已登录，再从 `auth.json` �
 
 第二轮原生读取器来自 `1c9fb43`，与签名测试 App 的登录探测、账户读取和设置卡片源码相同。原生回归 441 项通过，32 项跳过。在线额度查询关闭，测试 App 的原生调用记录始终为 15 条。结束时已恢复默认可执行路径，复核卡片并正常退出。[脱敏证据与核对范围](reliability-evidence/cli-gaps/v03-codex-auth-sources-20261203.json)
 
+### 登录来源显示修正
+
+设置卡片将 Codex 的登录状态、当前网关、套餐分成三行。`login status` 明确报告已配置 API key 时显示「已配置 API key」，不会显示密钥片段。命令报错或输出无法识别时显示「未知」。所选网关明确无需 OpenAI 认证时，本机未登录也不会触发 OpenAI 的登录指引。
+
+Tokage 通过同一可执行文件的 App Server 读取生效配置，从中取得当前 provider 和端点。端点只显示协议、主机和端口。若启动器传入的 profile 使管理命令本身无法运行，则网关也显示「未知」。设置页核对的是 CLI 的全局配置，具体项目可以有自己的覆盖配置。
+
+套餐必须来自可归属的官方 ChatGPT 文件登录。CLI 报告的凭据目录须与本地读取目录相符，登录文件中的工作区 ID 须与套餐字段所属令牌的工作区 ID 一致。自定义网关、API key、自动存储、钥匙串和来源不明时均显示「未知」。设置探测只请求配置，不发起模型调用或在线额度查询。[登录与路由探测](../src-tauri/crates/tokage-native/src/providers/codex_source.rs)、[套餐归属](../src-tauri/crates/tokage-native/src/usage.rs)
+
 ## 会话和压缩
 
 桌面卡片列出「会话断点恢复」和「原生会话读取」。原生分叉、交互式原生压缩和后台原生压缩均未列为 Codex 的 Tokage 能力。[设置卡片](../src/components/settings/CliSettings.tsx)

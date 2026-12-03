@@ -10,6 +10,8 @@ use std::{
 
 use serde::Serialize;
 
+mod codex_source;
+pub use codex_source::{CodexGateway, CodexLogin, CodexSource};
 pub use tokage_core::{ProviderId, ProviderStatus};
 
 use crate::{
@@ -33,6 +35,8 @@ pub struct ProviderInfo {
     pub path: Option<String>,
     /// How the CLI is authenticated, e.g. "ChatGPT", "claude.ai", "api_key", "DEEPSEEK_API_KEY".
     pub auth_method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codex_source: Option<CodexSource>,
     pub models: Vec<ModelInfo>,
     /// `models` with per-mode entries (effort / thinking / fast) merged, for display.
     pub model_groups: Vec<ModelGroup>,
@@ -316,6 +320,7 @@ const REGISTRY: &[Spec] = &[
 struct Probe {
     status: Option<ProviderStatus>,
     auth_method: Option<String>,
+    codex_source: Option<CodexSource>,
     models: Vec<ModelInfo>,
     /// Set by probes whose catalog carries mode metadata; otherwise derived from `models`.
     model_groups: Option<Vec<ModelGroup>>,
@@ -416,6 +421,7 @@ async fn detect(
     );
     i.executable = name;
     i.auth_method = probe.auth_method;
+    i.codex_source = probe.codex_source;
     i.model_groups = probe
         .model_groups
         .unwrap_or_else(|| models::group(&probe.models));
@@ -562,7 +568,7 @@ fn status_confirms_login(id: ProviderId, ok: bool, out: &str) -> bool {
     ok && !explicitly_signed_out(out)
         && match id {
             ProviderId::CursorCli => signed_in_as(out).is_some(),
-            ProviderId::CodexCli => out.lines().any(|l| l.trim().starts_with("Logged in using ")),
+            ProviderId::CodexCli => CodexLogin::from_status(Some((ok, out))).status() == ProviderStatus::Ready,
             _ => true,
         }
 }
@@ -1083,28 +1089,27 @@ fn claude_model_groups(models: &[ModelInfo]) -> Vec<ModelGroup> {
     groups
 }
 
-/// `codex login status` exits 0 with "Logged in using …". Models come from the CLI's
-/// own catalog cache (`$CODEX_HOME/models_cache.json`), which it refreshes itself.
+/// Login and routing are separate CLI observations. A gateway may not use OpenAI login at all.
 async fn probe_codex(exe: &Path, env: &ShellEnv) -> Probe {
-    let mut p = Probe::default();
-    match run_auth(ProviderId::CodexCli, exe, &["login", "status"], env, 20).await {
-        Some((true, out)) if status_confirms_login(ProviderId::CodexCli, true, &out) => {
-            p.status = Some(ProviderStatus::Ready);
-            p.auth_method = out
-                .lines()
-                .find_map(|l| l.trim().strip_prefix("Logged in using "))
-                .map(|m| m.trim().to_string());
-        }
-        Some((_, _)) => {
-            p.status = Some(ProviderStatus::NeedsLogin);
-            p.guidance
-                .push(guide(GuidanceCode::Login, Some("codex login")));
-        }
-        None => {
-            p.status = Some(ProviderStatus::UnknownAuth);
-            p.guidance
-                .push(guide(GuidanceCode::VerifyLogin, Some("codex login status")));
-        }
+    let (status, config) = tokio::join!(
+        run_auth(ProviderId::CodexCli, exe, &["login", "status"], env, 20),
+        codex_source::effective_config(exe, env),
+    );
+    let mut login = CodexLogin::from_status(status.as_ref().map(|(ok, text)| (*ok, text.as_str())));
+    if login == CodexLogin::SignedOut && config.as_ref().is_some_and(|c| c.openai_login_unnecessary()) {
+        login = CodexLogin::NotRequired;
+    }
+    let mut p = Probe {
+        status: Some(login.status()),
+        auth_method: login.method().map(str::to_owned),
+        account: config.as_ref().and_then(|c| c.account(login)),
+        codex_source: Some(CodexSource { login, gateway: config.map(|c| c.gateway) }),
+        ..Default::default()
+    };
+    match login {
+        CodexLogin::SignedOut => p.guidance.push(guide(GuidanceCode::Login, Some("codex login"))),
+        CodexLogin::Unknown => p.guidance.push(guide(GuidanceCode::VerifyLogin, None)),
+        _ => {}
     }
 
     let codex_home = env
@@ -1121,9 +1126,6 @@ async fn probe_codex(exe: &Path, env: &ShellEnv) -> Probe {
             models = parse_codex_models(&out);
             catalog = out;
         }
-    }
-    if matches!(p.status, Some(ProviderStatus::Ready)) {
-        p.account = Some(usage::codex_account(env));
     }
     if !models.is_empty() {
         p.model_groups = Some(codex_model_groups(&catalog, &models));
@@ -2172,6 +2174,7 @@ fn base(
         version,
         path,
         auth_method: None,
+        codex_source: None,
         models: vec![],
         model_groups: vec![],
         models_source: None,

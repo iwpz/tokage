@@ -563,6 +563,7 @@ mod tests {
             version: None,
             path: Some("/never-run".into()),
             auth_method: None,
+            codex_source: None,
             models: vec![],
             model_groups: vec![],
             models_source: None,

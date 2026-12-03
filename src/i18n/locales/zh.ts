@@ -711,6 +711,10 @@ const zh: Resources = {
       enabled: "参与分发",
       customPath: "自定义可执行文件路径",
       customPathPlaceholder: "留空则在 PATH 中查找",
+      codexSource: {
+        login: "登录状态", gateway: "当前网关", plan: "套餐", unknown: "未知", custom: "自定义网关",
+        state: { CHAT_GPT: "已通过 ChatGPT 登录", API_KEY_CONFIGURED: "已配置 API key", SIGNED_IN: "已登录", SIGNED_OUT: "未登录", NOT_REQUIRED: "无需 OpenAI 登录", UNKNOWN: "未知" },
+      },
       auth: "账号",
       caps: {
         label: "能力与防护",

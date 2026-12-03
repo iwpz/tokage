@@ -92,10 +92,15 @@ export function ProviderStatusMenu() {
                       </span>
                       <span className="flex items-center gap-2 whitespace-nowrap">
                         <StatusDot
-                          gateway={p.authMethod === "gateway" || (p.account?.official === false && !!p.account.endpoint)}
+                          gateway={p.id !== "CODEX_CLI" && (p.authMethod === "gateway" || (p.account?.official === false && !!p.account.endpoint))}
                           status={isMelted(p.id) ? "MELTED" : p.status}
                           withLabel
                         />
+                        {p.codexSource?.gateway?.kind === "custom" && (
+                          <span className="min-w-0 truncate" title={t("settings.cli.codexSource.gateway")}>
+                            {p.codexSource.gateway.provider ?? p.codexSource.gateway.endpoint ?? t("settings.cli.codexSource.custom")}
+                          </span>
+                        )}
                         {pending.includes(p.id) && <CheckingBadge />}
                       </span>
                       {isMelted(p.id) && healthByProvider[p.id] && (

@@ -179,7 +179,14 @@ export interface ModelVerification {
   expiresAt: number | null;
 }
 
+export interface CodexSource {
+  login: "CHAT_GPT" | "API_KEY_CONFIGURED" | "SIGNED_IN" | "SIGNED_OUT" | "NOT_REQUIRED" | "UNKNOWN";
+  gateway: { kind: "openAi" } | { kind: "custom"; provider: string | null; endpoint: string | null } | null;
+}
+
 export interface ProviderInfo {
+  /** Older cached detections have no source proof. */
+  codexSource?: CodexSource | null;
   id: ProviderId;
   name: string;
   executable: string;

@@ -104,7 +104,7 @@ pub(crate) fn observe(exe: &Path, env: &ShellEnv, salt: &[u8]) -> Result<identit
     let s=source(exe, env, salt)?;
     Ok(identity::Observation { identity:s.identity, source_login:None, credential_revision:Some(s.credential_revision) })
 }
-async fn line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value, QueryFailure> {
+async fn line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R, limit: usize) -> Result<Value, QueryFailure> {
     let mut text = Vec::new();
     loop {
         let chunk = reader
@@ -118,7 +118,7 @@ async fn line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Result<Valu
             .iter()
             .position(|b| *b == b'\n')
             .map_or(chunk.len(), |i| i + 1);
-        if text.len() + n > 65536 {
+        if text.len() + n > limit {
             return Err(fail(QueryError::InvalidData));
         }
         text.extend_from_slice(&chunk[..n]);
@@ -135,6 +135,17 @@ async fn rpc<R: tokio::io::AsyncBufRead + Unpin>(
     method: &str,
     params: Value,
 ) -> Result<Value, QueryFailure> {
+    rpc_with_limit(reader, input, id, method, params, 65536).await
+}
+
+pub(crate) async fn rpc_with_limit<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    input: &mut tokio::process::ChildStdin,
+    id: u32,
+    method: &str,
+    params: Value,
+    limit: usize,
+) -> Result<Value, QueryFailure> {
     let mut bytes =
         serde_json::to_vec(&serde_json::json!({"id":id,"method":method,"params":params})).unwrap();
     bytes.push(b'\n');
@@ -143,7 +154,7 @@ async fn rpc<R: tokio::io::AsyncBufRead + Unpin>(
         .await
         .map_err(|_| fail(QueryError::Network))?;
     for _ in 0..128 {
-        let v = line(reader).await?;
+        let v = line(reader, limit).await?;
         // No approvals, external-token callbacks or other server requests are serviced.
         if v.get("method").is_some() {
             if v.get("id").is_some() {
@@ -498,7 +509,7 @@ mod tests {
         let input = vec![b'x'; 65537];
         let mut r = tokio::io::BufReader::new(input.as_slice());
         assert_eq!(
-            line(&mut r).await.unwrap_err().category,
+            line(&mut r, 65536).await.unwrap_err().category,
             QueryError::InvalidData
         );
     }

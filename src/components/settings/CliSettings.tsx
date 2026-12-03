@@ -1,3 +1,4 @@
+import { canQueryUsage } from "../../lib/usagePolicy";
 import { usageView } from "../../lib/usageView";
 import { formatModelName } from "../../lib/modelDisplay";
 import { useEffect, useState } from "react";
@@ -145,7 +146,8 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
   const consent = useOnlineUsage();
   const usageState = usageView(p, queryResult, { detecting: checking || scanning, pending: quotaRefreshing, active: quotaActive, enabled, consentReady: consent.ready, allowed: consent.allowOnlineUsageQuery && !consent.busy, transportError });
   const displayedResult = queryResult && (!consent.allowOnlineUsageQuery || consent.busy || !enabled || checking || scanning || (p.status === "NEEDS_LOGIN" && !p.usageQuery?.backend)) ? { ...queryResult, status: "UNVERIFIED" as const } : queryResult;
-  const displayedUsage = p.account?.usage;
+  const showAccountUsage = p.id !== "CODEX_CLI" || canQueryUsage(p);
+  const displayedUsage = showAccountUsage ? p.account?.usage : null;
   const refreshLabel = t(p.usageQuery?.backend === "deepseek" ? "settings.cli.refreshStatusWallet" : "settings.cli.refreshStatusUsage");
   const queryErrorLabel = queryResult?.error ? t(`settings.cli.usage.errors.${queryResult.error}`) : null;
   const verifyAntigravityKey = useProviders((s) => s.verifyAntigravityKey);
@@ -170,7 +172,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
           <span className="min-w-0 flex-1 break-words text-[13px] font-medium">{p.name}</span>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <StatusDot
-              gateway={p.authMethod === "gateway" || (p.account?.official === false && !!p.account.endpoint)}
+              gateway={p.id !== "CODEX_CLI" && (p.authMethod === "gateway" || (p.account?.official === false && !!p.account.endpoint))}
               status={
                 melted ? "MELTED" : installed && !enabled ? "DISABLED" : p.status
               }
@@ -238,10 +240,10 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
             <dd className="font-mono" data-selectable>{p.version ?? "—"}</dd>
             <dt className="text-subtle">{t("settings.cli.path")}</dt>
             <dd className="truncate font-mono" data-selectable>{p.path ?? "—"}</dd>
-            <dt className="text-subtle">{t("settings.cli.auth")}</dt>
-            <dd data-selectable>
-              <AccountLine authMethod={p.authMethod} account={p.account} />
-            </dd>
+            {p.id === "CODEX_CLI" ? <CodexAccountRows provider={p} /> : <>
+              <dt className="text-subtle">{t("settings.cli.auth")}</dt>
+              <dd data-selectable><AccountLine authMethod={p.authMethod} account={p.account} /></dd>
+            </>}
             {p.adapter && (
               <>
                 <dt className="text-subtle">{t("settings.cli.caps.label")}</dt>
@@ -292,7 +294,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
               <dt className="text-subtle">{t("settings.cli.wallet.title")}</dt>
               <dd><CliWallet result={displayedResult} provider={p.id} /></dd>
             </>}
-            {queryResult?.latestSuccess && !p.usageQuery?.backend && <>
+            {showAccountUsage && queryResult?.latestSuccess && !p.usageQuery?.backend && <>
               <dt className="text-subtle">{t("settings.cli.usage.label")}</dt>
               <dd><CliQuota result={displayedResult!} /></dd>
             </>}
@@ -512,6 +514,31 @@ function ClaudeStatuslineGuide({ account }: { account: Account | null }) {
       )}
     </div>
   );
+}
+
+function CodexAccountRows({ provider }: { provider: ProviderInfo }) {
+  const { t } = useTranslation();
+  const source = provider.codexSource;
+  const gateway = source?.gateway;
+  const unknown = t("settings.cli.codexSource.unknown");
+  const plan = gateway?.kind === "openAi" && source?.login === "CHAT_GPT" && provider.account?.official
+    ? provider.account.plan : null;
+  let route = unknown;
+  if (gateway?.kind === "openAi") route = "OpenAI";
+  if (gateway?.kind === "custom") {
+    route = [gateway.provider, gateway.endpoint].filter(Boolean).join(" · ") || t("settings.cli.codexSource.custom");
+  }
+  return <>
+    <dt className="text-subtle">{t("settings.cli.codexSource.login")}</dt>
+    <dd className="flex items-center gap-1.5" data-selectable>
+      <span>{t(`settings.cli.codexSource.state.${source?.login ?? "UNKNOWN"}`)}</span>
+      <SourceNotice variant="popover" />
+    </dd>
+    <dt className="text-subtle">{t("settings.cli.codexSource.gateway")}</dt>
+    <dd data-selectable>{route}</dd>
+    <dt className="text-subtle">{t("settings.cli.codexSource.plan")}</dt>
+    <dd data-selectable>{plan || unknown}</dd>
+  </>;
 }
 
 /** Auth method plus billing channel: subscription / pay-as-you-go, plan, custom endpoint. */

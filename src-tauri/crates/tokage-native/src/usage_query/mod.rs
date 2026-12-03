@@ -129,7 +129,7 @@ fn atomic_json(path: &Path, value: &impl serde::Serialize) -> Result<(), String>
         .map_err(|_| "Usage persistence unavailable")?;
     Ok(())
 }
-fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
     std::fs::File::open(path)

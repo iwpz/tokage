@@ -712,6 +712,10 @@ const en = {
       enabled: "Use for dispatch",
       customPath: "Custom executable path",
       customPathPlaceholder: "Leave empty to search PATH",
+      codexSource: {
+        login: "Login status", gateway: "Current gateway", plan: "Plan", unknown: "Unknown", custom: "Custom gateway",
+        state: { CHAT_GPT: "Signed in with ChatGPT", API_KEY_CONFIGURED: "API key configured", SIGNED_IN: "Signed in", SIGNED_OUT: "Signed out", NOT_REQUIRED: "OpenAI login not required", UNKNOWN: "Unknown" },
+      },
       auth: "Account",
       caps: {
         label: "Capabilities & Protections",

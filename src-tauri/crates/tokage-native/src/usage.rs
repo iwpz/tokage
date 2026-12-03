@@ -197,7 +197,7 @@ pub fn project_utilization_now(
 }
 
 impl Account {
-    fn new(billing: Billing) -> Self {
+    pub(crate) fn new(billing: Billing) -> Self {
         Account {
             billing,
             official: true,
@@ -257,7 +257,7 @@ pub fn display_url(url: &str) -> Option<String> {
 
 /// Known key prefixes, or a long run of mixed letters and digits (random ids, tokens).
 /// Readable path words ("v1", "openai", "chat-completions") are kept.
-fn looks_secret(seg: &str) -> bool {
+pub(crate) fn looks_secret(seg: &str) -> bool {
     const PREFIXES: [&str; 8] = ["sk-", "sk_", "ghp_", "gho_", "github_pat_", "xai-", "AIza", "AKIA"];
     if PREFIXES.iter().any(|p| seg.starts_with(p)) && seg.len() > 8 {
         return true;
@@ -520,64 +520,32 @@ pub fn is_official_host(url: &str, domains: &[&str]) -> bool {
 
 // ---------------------------------------------------------------- Codex CLI
 
-fn codex_home(env: &ShellEnv) -> Option<PathBuf> {
-    env_val(env, "CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home(env).map(|h| h.join(".codex")))
+/// Only called for an official ChatGPT login using the same file store as the CLI.
+pub(crate) fn codex_file_account(dir: &Path) -> Account {
+    let mut account = Account::new(Billing::Unknown);
+    let Some(auth) = crate::usage_query::read_bounded(&dir.join("auth.json"), 131072)
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+    else { return account };
+    if auth["auth_mode"] != "chatgpt" { return account }
+    let Some(id) = auth.pointer("/tokens/account_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) else { return account };
+    let Some(claims) = auth.pointer("/tokens/id_token").and_then(|v| v.as_str())
+        .and_then(|token| codex_account_claims(token, id)) else { return account };
+    account.billing = Billing::Subscription;
+    account.plan = claims["chatgpt_plan_type"].as_str().filter(|plan| {
+        !plan.is_empty() && !plan.eq_ignore_ascii_case("unknown") && !looks_secret(plan)
+            && plan.len() <= 64 && plan.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_+".contains(&b))
+    }).map(str::to_owned);
+    account.usage = latest_codex_rate_limits(&dir.join("sessions"))
+        .or_else(|| get_cached_usage(tokage_core::ProviderId::CodexCli));
+    account
 }
 
-pub fn codex_account(env: &ShellEnv) -> Account {
-    let Some(dir) = codex_home(env) else {
-        return Account::new(Billing::Unknown);
-    };
-    let auth = read_json(&dir.join("auth.json"));
-    let mode = auth
-        .as_ref()
-        .and_then(|a| a.get("auth_mode"))
-        .and_then(|m| m.as_str())
-        .map(str::to_ascii_lowercase);
-    let mut a = Account::new(match mode.as_deref() {
-        Some("chatgpt") => Billing::Subscription,
-        Some("apikey" | "api_key") => Billing::PayAsYouGo,
-        _ => Billing::Unknown,
-    });
-    if a.billing == Billing::Subscription {
-        a.plan = auth
-            .as_ref()
-            .and_then(|v| v.pointer("/tokens/id_token"))
-            .and_then(|t| t.as_str())
-            .and_then(codex_plan_from_jwt);
-    }
-    drop(auth);
-
-    let config = std::fs::read_to_string(dir.join("config.toml")).unwrap_or_default();
-    if let Some(url) = codex_custom_endpoint(&config).or_else(|| {
-        env_val(env, "OPENAI_BASE_URL")
-            .filter(|u| !is_official_host(u, &["openai.com", "chatgpt.com"]))
-            .map(str::to_string)
-    }) {
-        a.custom_endpoint(&url);
-        a.billing = Billing::PayAsYouGo;
-    }
-    if a.official && a.billing == Billing::Subscription {
-        a.usage = latest_codex_rate_limits(&dir.join("sessions"));
-        if a.usage.is_none() {
-            a.usage = get_cached_usage(tokage_core::provider::ProviderId::CodexCli);
-        }
-    }
-    a
-}
-
-/// Reads the `chatgpt_plan_type` claim. The signature isn't checked: this is a display hint
-/// about the user's own account, not an authorization decision.
-fn codex_plan_from_jwt(token: &str) -> Option<String> {
-    let payload = token.split('.').nth(1)?;
-    let bytes = base64url_decode(payload)?;
-    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    v.pointer("/https:~1~1api.openai.com~1auth/chatgpt_plan_type")
-        .and_then(|p| p.as_str())
-        .filter(|p| !p.is_empty())
-        .map(str::to_string)
+/// Local display hint. Account selection must agree with the plan claim in the same token.
+fn codex_account_claims(token: &str, account_id: &str) -> Option<serde_json::Value> {
+    let bytes = base64url_decode(token.split('.').nth(1)?)?;
+    let mut claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let auth = claims.get_mut("https://api.openai.com/auth")?;
+    (auth["chatgpt_account_id"].as_str()? == account_id).then(|| auth.take())
 }
 
 pub(crate) fn base64url_decode(s: &str) -> Option<Vec<u8>> {
@@ -600,52 +568,6 @@ pub(crate) fn base64url_decode(s: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
-}
-
-/// A non-default `model_provider` (top level of config.toml) routes Codex elsewhere. Returns
-/// that provider's `base_url`, or its name when no URL is set. A tiny line scanner is enough
-/// for these two keys and avoids a TOML dependency.
-fn codex_custom_endpoint(config: &str) -> Option<String> {
-    let unquote = |v: &str| {
-        v.split('#')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .trim_matches(['"', '\''])
-            .to_string()
-    };
-    let mut section = String::new();
-    let mut provider = None;
-    let mut base_urls: Vec<(String, String)> = Vec::new();
-    for line in config.lines() {
-        let t = line.trim();
-        if let Some(s) = t.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-            section = s.trim().to_string();
-            continue;
-        }
-        let Some((k, v)) = t.split_once('=') else {
-            continue;
-        };
-        let k = k.trim();
-        if section.is_empty() && k == "model_provider" {
-            provider = Some(unquote(v));
-        } else if k == "base_url" {
-            if let Some(name) = section.strip_prefix("model_providers.") {
-                base_urls.push((name.trim_matches(['"', '\'']).to_string(), unquote(v)));
-            }
-        } else if section.is_empty() && k == "openai_base_url" {
-            let url = unquote(v);
-            if !is_official_host(&url, &["openai.com", "chatgpt.com"]) {
-                return Some(url);
-            }
-        }
-    }
-    let provider = provider.filter(|p| p != "openai")?;
-    base_urls
-        .into_iter()
-        .find(|(n, _)| *n == provider)
-        .map(|(_, u)| u)
-        .or(Some(provider))
 }
 
 /// Codex appends `token_count` events carrying `rate_limits` to its rollout logs
@@ -862,18 +784,13 @@ mod tests {
             ),
         )
         .unwrap();
-        // id_token payload: {"https://api.openai.com/auth":{"chatgpt_plan_type":"plus"}}
+        // The same fixture workspace is present in the auth record and its plan claim.
         let (s1, s4) = (SECRETS[1], SECRETS[4]);
         std::fs::write(
             codex.join("auth.json"),
             format!(
-                r#"{{"auth_mode":"chatgpt","OPENAI_API_KEY":"{s1}","tokens":{{"id_token":"h.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJwbHVzIn19.s","access_token":"{s1}","refresh_token":"{s4}"}}}}"#
+                r#"{{"auth_mode":"chatgpt","OPENAI_API_KEY":"{s1}","tokens":{{"account_id":"a","id_token":"h.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYSIsImNoYXRncHRfcGxhbl90eXBlIjoicGx1cyJ9fQ.s","access_token":"{s1}","refresh_token":"{s4}"}}}}"#
             ),
-        )
-        .unwrap();
-        std::fs::write(
-            codex.join("config.toml"),
-            format!("model_provider = \"r\"\n[model_providers.r]\nbase_url = \"https://relay.example.org/{s1}\"\n"),
         )
         .unwrap();
         let env = ShellEnv {
@@ -893,12 +810,13 @@ mod tests {
         assert!(settings.has_token);
         let accounts = [
             claude_account(&settings, Some("api_key"), None, Some(&env)),
-            codex_account(&env),
             cursor_account(&env, Some(r#"{"subscriptionTier":"pro"}"#)),
             antigravity_account(&env),
         ];
-        for a in &accounts {
-            assert!(!a.official, "{a:?}");
+        assert!(accounts.iter().all(|a| !a.official));
+        let codex = codex_file_account(&codex);
+        assert_eq!(codex.plan.as_deref(), Some("plus"));
+        for a in accounts.iter().chain([&codex]) {
             let out = format!("{a:?}\n{}", serde_json::to_string(a).unwrap());
             for s in SECRETS {
                 assert!(!out.contains(s), "{s} leaked: {out}");
@@ -928,24 +846,6 @@ mod tests {
     }
 
     #[test]
-    fn codex_config_endpoint() {
-        let cfg = "model = \"x\"\nmodel_provider = \"proxy\" # c\n[model_providers.proxy]\nname = \"P\"\nbase_url = \"https://relay.example.org/v1\"\n";
-        assert_eq!(
-            codex_custom_endpoint(cfg).as_deref(),
-            Some("https://relay.example.org/v1")
-        );
-        assert_eq!(codex_custom_endpoint("model_provider = \"openai\"\n"), None);
-        assert_eq!(
-            codex_custom_endpoint("[profiles.a]\nmodel_provider = \"x\"\n"),
-            None
-        );
-        assert_eq!(
-            codex_custom_endpoint("model_provider = \"ollama\"\n").as_deref(),
-            Some("ollama")
-        );
-    }
-
-    #[test]
     fn codex_rate_limit_line() {
         let line = r#"{"timestamp":"2026-10-03T19:57:33.284Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":19.0,"window_minutes":300,"resets_at":1791071437},"secondary":{"used_percent":64.0,"window_minutes":10080,"resets_at":1791580413},"plan_type":"plus"}}}"#;
         let s = parse_codex_rate_limits(line).unwrap();
@@ -957,14 +857,10 @@ mod tests {
 
     #[test]
     fn jwt_plan_claim() {
-        // {"https://api.openai.com/auth":{"chatgpt_plan_type":"plus"}}
-        let payload =
-            "eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9wbGFuX3R5cGUiOiJwbHVzIn19";
-        assert_eq!(
-            codex_plan_from_jwt(&format!("h.{payload}.s")).as_deref(),
-            Some("plus")
-        );
-        assert_eq!(codex_plan_from_jwt("garbage"), None);
+        let token = "h.eyJodHRwczovL2FwaS5vcGVuYWkuY29tL2F1dGgiOnsiY2hhdGdwdF9hY2NvdW50X2lkIjoiYSIsImNoYXRncHRfcGxhbl90eXBlIjoicGx1cyJ9fQ.s";
+        assert_eq!(codex_account_claims(token, "a").unwrap()["chatgpt_plan_type"], "plus");
+        assert_eq!(codex_account_claims(token, "another-workspace"), None);
+        assert_eq!(codex_account_claims("garbage", "a"), None);
     }
 
     #[test]

@@ -709,15 +709,9 @@ fn usage_profile(provider: ProviderId, args: &[String]) -> SandboxProfile {
 
 /// Fixed local Codex management transport. Only configuration is requested over stdio.
 pub(crate) fn codex_config_command(exe: &Path, cwd: &Path, home: Option<&str>) -> Result<tokio::process::Command, String> {
-    // App Server opens its SQLite databases and diagnostic logs during startup.
-    // Keep those transient writes in the probe's own directory, including for launchers
-    // which choose a private CODEX_HOME. Neither override selects an account or provider.
-    let scratch = toml::Value::String(cwd.to_str().ok_or("Invalid probe directory")?.to_owned());
-    let args = [
-        "app-server".into(), "-c".into(), "mcp_servers={}".into(),
-        "-c".into(), format!("sqlite_home={scratch}"), "-c".into(), format!("log_dir={scratch}"),
-        "--listen".into(), "stdio://".into(),
-    ];
+    // Keep the CLI's existing state directory. An empty SQLite directory makes
+    // startup re-index the user's session history before it can answer config/read.
+    let args = ["app-server", "-c", "mcp_servers={}", "--listen", "stdio://"].map(String::from);
     let provider = ProviderId::CodexCli;
     #[cfg(target_os = "macos")]
     {

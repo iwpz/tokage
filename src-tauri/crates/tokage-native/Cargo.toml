@@ -5,6 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 description = "Tokage native environment: CLI detection, headless adapters, process groups"
 
+[features]
+default = []
+## Scripted FakeAdapter harness for unit/acceptance tests (not linked into release apps).
+test-harness = []
+
 [dependencies]
 rusqlite = { workspace = true }
 sha2 = "0.10"

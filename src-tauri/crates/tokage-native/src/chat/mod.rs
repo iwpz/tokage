@@ -27,6 +27,7 @@ mod cursor;
 pub mod error;
 pub mod debug;
 pub mod demo;
+#[cfg(any(test, feature = "test-harness"))]
 pub mod fake;
 mod files;
 pub mod filter;

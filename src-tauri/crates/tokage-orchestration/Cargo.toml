@@ -20,3 +20,4 @@ thiserror = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 libc = { workspace = true }
+tokage-native = { path = "../tokage-native", features = ["test-harness"] }

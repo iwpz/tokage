@@ -509,6 +509,8 @@ pub fn terminal_resume_argv_line(provider: ProviderId, session_id: &str) -> Opti
 }
 
 /// Fuzzy-parse provider strings from repair / allocation (`codex`, `CLAUDE_CODE`, …).
+/// Best-effort provider id from free text (repair/resume hints). Detect-only CLIs
+/// without a chat adapter still parse when their name appears, but `adapter(id)` is `None`.
 pub fn parse_provider_id_fuzzy(s: &str) -> Option<ProviderId> {
     let trimmed = s.trim();
     if trimmed.is_empty() {

@@ -28,9 +28,84 @@ pub fn read_native_sessions(
     }
 }
 
+/// Which Cursor-family store a listing may read. `None` keeps both stores.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CursorSessionFamily {
+    Legacy,
+    Unified,
+}
+
 /// Read all native sessions across all supported providers, sorted by updated_at descending.
 pub fn read_all_native_sessions(project_filter: Option<&Path>) -> Vec<NativeSession> {
     all_sessions(project_filter, read_cursor_sessions(project_filter))
+}
+
+fn shell_home(env: &crate::env::ShellEnv) -> Option<PathBuf> {
+    env.vars
+        .get("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env.vars.get("USERPROFILE").filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
+fn codex_root(env: &crate::env::ShellEnv) -> Option<PathBuf> {
+    env.vars
+        .get("CODEX_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| shell_home(env).map(|home| home.join(".codex")))
+}
+
+/// Codex sessions from the same home the CLI child inherits (`CODEX_HOME`, else `~/.codex`).
+pub fn codex_sessions_in(
+    env: &crate::env::ShellEnv,
+    project_filter: Option<&Path>,
+) -> Vec<NativeSession> {
+    let Some(sessions_dir) = codex_root(env).map(|root| root.join("sessions")) else {
+        return Vec::new();
+    };
+    if !sessions_dir.is_dir() {
+        return Vec::new();
+    }
+    let mut sessions = Vec::new();
+    scan_codex_dir_recursive(&sessions_dir, project_filter, &mut sessions, 0);
+    sessions
+}
+
+/// Antigravity summaries from the login-shell home, the same directory as its settings file.
+pub fn antigravity_sessions_in(
+    env: &crate::env::ShellEnv,
+    project_filter: Option<&Path>,
+) -> Vec<NativeSession> {
+    let Some(home) = shell_home(env) else {
+        return Vec::new();
+    };
+    read_antigravity_db(
+        &home.join(".gemini/antigravity-cli/conversation_summaries.db"),
+        project_filter,
+    )
+}
+
+/// Sessions for every provider, with Codex, Cursor/Grok and Antigravity read from `env`.
+pub fn all_sessions_in(
+    env: &crate::env::ShellEnv,
+    project_filter: Option<&Path>,
+    cursor_family: Option<CursorSessionFamily>,
+) -> Vec<NativeSession> {
+    let mut sessions = cursor_sessions_for(env, project_filter, cursor_family);
+    sessions.extend(read_claude_sessions(project_filter));
+    sessions.extend(codex_sessions_in(env, project_filter));
+    sessions.extend(read_copilot_sessions(project_filter));
+    sessions.extend(read_reasonix_sessions(project_filter));
+    sessions.extend(antigravity_sessions_in(env, project_filter));
+    if let Some(home) = shell_home(env).or_else(home_dir) {
+        sessions.extend(read_kiro_sessions(
+            &home.join(".kiro/sessions"),
+            project_filter,
+        ));
+    }
+    sessions.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    sessions
 }
 
 pub fn all_sessions(project_filter: Option<&Path>, mut sessions: Vec<NativeSession>) -> Vec<NativeSession> {
@@ -434,16 +509,31 @@ pub fn cursor_sessions_in(
     env: &crate::env::ShellEnv,
     project: Option<&Path>,
 ) -> Vec<NativeSession> {
-    let mut rows = env
-        .vars
-        .get("CURSOR_DATA_DIR")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env.vars.get("HOME").map(|v| Path::new(v).join(".cursor")))
-        .map(|root| legacy_cursor_sessions(&root.join("chats"), project))
-        .unwrap_or_default();
-    if let Some(root) = crate::providers::cursor_cli::grok_home(env) {
-        rows.extend(grok_sessions(&root, project));
+    cursor_sessions_for(env, project, None)
+}
+
+/// `family` limits the listing to the selected CLI. Legacy and unified stores are not interchangeable.
+pub fn cursor_sessions_for(
+    env: &crate::env::ShellEnv,
+    project: Option<&Path>,
+    family: Option<CursorSessionFamily>,
+) -> Vec<NativeSession> {
+    let mut rows = Vec::new();
+    if family != Some(CursorSessionFamily::Unified) {
+        rows.extend(
+            env.vars
+                .get("CURSOR_DATA_DIR")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(|| env.vars.get("HOME").map(|v| Path::new(v).join(".cursor")))
+                .map(|root| legacy_cursor_sessions(&root.join("chats"), project))
+                .unwrap_or_default(),
+        );
+    }
+    if family != Some(CursorSessionFamily::Legacy) {
+        if let Some(root) = crate::providers::cursor_cli::grok_home(env) {
+            rows.extend(grok_sessions(&root, project));
+        }
     }
     rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
     rows
@@ -1097,5 +1187,98 @@ mod grok_session_tests {
         meta["sessionId"] = "wrong".into();
         write(&meta);
         assert!(cursor_sessions_in(&env, None).is_empty());
+    }
+
+    #[test]
+    fn selected_family_does_not_read_the_other_store() {
+        let home = tempfile::tempdir().unwrap();
+        let env = crate::env::ShellEnv {
+            vars: [("HOME".into(), home.path().display().to_string())].into(),
+        };
+        let legacy = home.path().join(".cursor/chats/hash/legacy-1");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("meta.json"), r#"{"cwd":"/project","updatedAtMs":1796280835148}"#).unwrap();
+        let grok = home.path().join(".grok/agent-host/sessions/abc-012");
+        fs::create_dir_all(&grok).unwrap();
+        fs::write(
+            grok.join("meta.json"),
+            r#"{"schemaVersion":1,"sessionId":"abc-012","workspacePaths":["/project"],"title":"Grok","updatedAtMs":1796280835148,"isArchived":false}"#,
+        )
+        .unwrap();
+        let legacy_rows = cursor_sessions_for(&env, None, Some(CursorSessionFamily::Legacy));
+        let unified_rows = cursor_sessions_for(&env, None, Some(CursorSessionFamily::Unified));
+        assert_eq!(legacy_rows.len(), 1);
+        assert_eq!(legacy_rows[0].id, "legacy-1");
+        assert_eq!(unified_rows.len(), 1);
+        assert_eq!(unified_rows[0].id, "grok:abc-012");
+        assert_eq!(cursor_sessions_in(&env, None).len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod codex_home_tests {
+    use super::*;
+
+    fn rollout(dir: &Path, id: &str) {
+        let file = dir.join("sessions/2026/12/03").join(format!("rollout-{id}.jsonl"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(
+            file,
+            format!(
+                "{{\"type\":\"session_meta\",\"timestamp\":\"2026-12-03T00:00:00Z\",\"payload\":{{\"session_id\":\"{id}\",\"cwd\":\"/work\"}}}}\n{{\"type\":\"response_item\",\"payload\":{{\"role\":\"user\",\"content\":[{{\"text\":\"hello\"}}]}}}}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn codex_home_overrides_the_default_session_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let custom = root.path().join("custom-codex");
+        let home = root.path().join("home");
+        rollout(&custom, "from-codex-home");
+        rollout(&home.join(".codex"), "from-default-home");
+        let env = crate::env::ShellEnv {
+            vars: [
+                ("HOME".into(), home.display().to_string()),
+                ("CODEX_HOME".into(), custom.display().to_string()),
+            ]
+            .into(),
+        };
+        let rows = codex_sessions_in(&env, Some(Path::new("/work")));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "from-codex-home");
+        let fallback = crate::env::ShellEnv {
+            vars: [
+                ("HOME".into(), home.display().to_string()),
+                ("CODEX_HOME".into(), String::new()),
+            ]
+            .into(),
+        };
+        let rows = codex_sessions_in(&fallback, Some(Path::new("/work")));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "from-default-home");
+    }
+
+    #[test]
+    fn antigravity_sessions_follow_the_login_shell_home() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("shell-home");
+        let db = home.join(".gemini/antigravity-cli/conversation_summaries.db");
+        fs::create_dir_all(db.parent().unwrap()).unwrap();
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch("CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, workspace_uris TEXT, last_modified_time TEXT, parent_conversation_id TEXT)").unwrap();
+        conn.execute(
+            "INSERT INTO conversation_summaries VALUES ('agy-1', 'title', ?, '2026-12-03 00:00:00+00:00', '')",
+            rusqlite::params![r#"["file:///work"]"#],
+        )
+        .unwrap();
+        drop(conn);
+        let env = crate::env::ShellEnv {
+            vars: [("HOME".into(), home.display().to_string())].into(),
+        };
+        let rows = antigravity_sessions_in(&env, Some(Path::new("/work")));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "agy-1");
     }
 }

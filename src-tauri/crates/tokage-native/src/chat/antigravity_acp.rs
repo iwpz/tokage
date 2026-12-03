@@ -274,13 +274,21 @@ impl Acp {
                 let usage = &result["usage"];
                 let input = usage["inputTokens"].as_u64();
                 let output = usage["outputTokens"].as_u64();
+                let cache_read = usage["cachedReadTokens"].as_u64().unwrap_or_default();
+                // `usage_update.used` is the CLI's context counter. When that event
+                // is absent, the prompt receipt's input plus cache read is the
+                // context this turn actually sent.
+                let context_tokens = self.context_tokens.or_else(|| {
+                    let total = input?.saturating_add(cache_read);
+                    (total > 0).then_some(total)
+                });
                 out.emit(EventKind::Done {
                     input_tokens: input.unwrap_or_default(),
                     output_tokens: output.unwrap_or_default(),
-                    cache_read_tokens: usage["cachedReadTokens"].as_u64().unwrap_or_default(),
+                    cache_read_tokens: cache_read,
                     cache_write_tokens: usage["cachedWriteTokens"].as_u64().unwrap_or_default(),
                     api_calls: None,
-                    context_tokens: self.context_tokens,
+                    context_tokens,
                     cost_usd: None,
                     premium_requests: None,
                     credits: None,
@@ -741,6 +749,64 @@ mod tests {
             .evs
             .iter()
             .any(|e| matches!(e, Ev::Emit(EventKind::Text { text }) if text == "wrong")));
+    }
+
+    fn open_until_prompt(parser: &mut Acp, out: &mut Out) {
+        assert_eq!(queue_reply(parser, out, hello())[0]["method"], "session/new");
+        assert_eq!(
+            queue_reply(
+                parser,
+                out,
+                json!({"sessionId":"ag1","configOptions":options("default")}),
+            )[0]["method"],
+            "session/set_config_option"
+        );
+        assert_eq!(
+            queue_reply(parser, out, json!({"configOptions": options("accept-edits")}))[0]
+                ["method"],
+            "session/prompt"
+        );
+        parser.line(
+            &json!({"jsonrpc":"2.0","method":"session/update","params":{
+                "sessionId":"ag1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}
+            }}),
+            out,
+        );
+    }
+
+    #[test]
+    fn context_tokens_prefer_the_cli_counter_over_prompt_usage() {
+        let mut out = Out::default();
+        let mut parser = Acp::new("/workspace", None, Auth::Google, Some(turn("accept-edits")));
+        open_until_prompt(&mut parser, &mut out);
+        parser.line(
+            &json!({"jsonrpc":"2.0","method":"session/update","params":{
+                "sessionId":"ag1","update":{"sessionUpdate":"usage_update","used":0}
+            }}),
+            &mut out,
+        );
+        queue_reply(
+            &mut parser,
+            &mut out,
+            json!({"stopReason":"end_turn","usage":{"inputTokens":24,"outputTokens":8,"cachedReadTokens":3}}),
+        );
+        assert!(out.evs.iter().any(|e| matches!(
+            e,
+            Ev::Emit(EventKind::Done { context_tokens: Some(0), input_tokens: 24, cache_read_tokens: 3, .. })
+        )));
+
+        let mut out = Out::default();
+        let mut parser = Acp::new("/workspace", None, Auth::Google, Some(turn("accept-edits")));
+        open_until_prompt(&mut parser, &mut out);
+        queue_reply(
+            &mut parser,
+            &mut out,
+            json!({"stopReason":"end_turn","usage":{"inputTokens":24,"outputTokens":8,"cachedReadTokens":3}}),
+        );
+        assert!(out.evs.iter().any(|e| matches!(
+            e,
+            Ev::Emit(EventKind::Done { context_tokens: Some(27), .. })
+        )));
     }
 
     #[test]

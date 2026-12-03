@@ -22,6 +22,15 @@ it("keeps the unified subscription separate from the legacy pool, a configured k
     expect(applySourceLogin(current, proof)).toBe(current);
   }
 });
+it("queries Antigravity only for the Google subscription, not an API key or gateway", () => {
+  const google = { id: "ANTIGRAVITY_CLI", status: "UNKNOWN_AUTH",
+    usageQuery: { state: "IDENTITY_REQUIRED", method: "CLI", authentication: "OFFICIAL_SUBSCRIPTION" } } as ProviderInfo;
+  expect(canQueryUsage(google)).toBe(true);
+  expect(canQueryUsage({ ...google, status: "NEEDS_LOGIN" })).toBe(false);
+  const account = { official: true, billing: "PAY_AS_YOU_GO" as const, endpoint: null, plan: null, balance: null, usage: null };
+  expect(canQueryUsage({ ...google, status: "READY", account })).toBe(false);
+  expect(canQueryUsage({ ...google, status: "READY", account: { ...account, official: false } })).toBe(false);
+});
 it("requires a supported source and separates named wallets from session login", () => {
   const p={status:"READY",usageQuery:{state:"IDENTITY_REQUIRED",method:"CLI",authentication:"OFFICIAL_SUBSCRIPTION"},account:{official:true,billing:"SUBSCRIPTION"}} as ProviderInfo;
   expect(canQueryUsage(p)).toBe(true);

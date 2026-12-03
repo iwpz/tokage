@@ -307,6 +307,12 @@ pub fn capability(id: tokage_core::ProviderId) -> QueryCapability {
             state: "IDENTITY_REQUIRED",
             authentication: "OFFICIAL_ACCOUNT",
         },
+        AntigravityCli => QueryCapability {
+            backend: None,
+            method: "CLI",
+            state: "IDENTITY_REQUIRED",
+            authentication: "OFFICIAL_SUBSCRIPTION",
+        },
         _ => QueryCapability {
             backend: None,
             method: "NONE",

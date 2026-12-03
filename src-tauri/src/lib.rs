@@ -26,6 +26,28 @@ use tokio::sync::RwLock;
 
 fn legacy_data_directory(app: &AppHandle) -> Result<PathBuf,String>{app.path().app_data_dir().map_err(|e|e.to_string())}
 
+fn cursor_session_family(providers: &[ProviderInfo]) -> Option<tokage_native::session::CursorSessionFamily> {
+    match providers.iter().find(|p| p.id == ProviderId::CursorCli).and_then(|p| p.cursor_family) {
+        Some(providers::CursorFamily::Legacy) => Some(tokage_native::session::CursorSessionFamily::Legacy),
+        Some(providers::CursorFamily::Unified) => Some(tokage_native::session::CursorSessionFamily::Unified),
+        _ => None,
+    }
+}
+
+fn native_sessions_for(
+    env: &env::ShellEnv,
+    id: ProviderId,
+    cwd: Option<&std::path::Path>,
+    family: Option<tokage_native::session::CursorSessionFamily>,
+) -> Vec<tokage_core::NativeSession> {
+    match id {
+        ProviderId::CursorCli => tokage_native::session::cursor_sessions_for(env, cwd, family),
+        ProviderId::CodexCli => tokage_native::session::codex_sessions_in(env, cwd),
+        ProviderId::AntigravityCli => tokage_native::session::antigravity_sessions_in(env, cwd),
+        other => tokage_native::session::read_native_sessions(other, cwd),
+    }
+}
+
 /// Frontend event carrying one turn's output (`ChatEvent`).
 const CHAT_EVENT: &str = "chat-event";
 /// Frontend event when a turn ends (normal, failed, or cancelled).
@@ -543,9 +565,10 @@ async fn task_recovery_evidence(app: AppHandle, state: State<'_, AppState>, turn
     let launch_recorded = tokage_native::recovery::verify_launch(&receipts, &turn_id, &cwd).map_err(|e| e.to_string())?;
     if runtime_idle && launch_recorded { db.get()?.record_recovery_usage_gap(turn_id.clone()).await?; }
     let env = state.env().await;
+    let family = cursor_session_family(&state.providers.read().await);
     let native = provider.as_deref().and_then(|id| serde_json::from_value::<ProviderId>(serde_json::Value::String(id.to_string())).ok())
         .filter(|id| matches!(id, ProviderId::ClaudeCode | ProviderId::CodexCli | ProviderId::CursorCli | ProviderId::CopilotCli | ProviderId::Reasonix | ProviderId::AntigravityCli | ProviderId::KiroCli))
-        .map(|id| if id == ProviderId::CursorCli { tokage_native::session::cursor_sessions_in(&env, Some(std::path::Path::new(&cwd))) } else { tokage_native::session::read_native_sessions(id, Some(std::path::Path::new(&cwd))) })
+        .map(|id| native_sessions_for(&env, id, Some(std::path::Path::new(&cwd)), family))
         .map(|rows| rows
             .iter().any(|session| Some(&session.id) == thread_id.as_ref()));
     Ok(serde_json::json!({ "runtimeIdle": runtime_idle, "launchRecorded": launch_recorded, "nativeSessionPresent": native }))
@@ -2753,13 +2776,13 @@ async fn list_native_sessions(
     project_path: Option<String>,
 ) -> Result<Vec<tokage_core::NativeSession>, String> {
     let env = state.env().await;
+    let family = cursor_session_family(&state.providers.read().await);
     let p_path = project_path.map(std::path::PathBuf::from);
     tokio::task::spawn_blocking(move || {
         let p_ref = p_path.as_deref();
         match provider {
-            Some(ProviderId::CursorCli) => tokage_native::session::cursor_sessions_in(&env,p_ref),
-            Some(pid) => tokage_native::session::read_native_sessions(pid, p_ref),
-            None => tokage_native::session::all_sessions(p_ref,tokage_native::session::cursor_sessions_in(&env,p_ref)),
+            Some(pid) => native_sessions_for(&env, pid, p_ref, family),
+            None => tokage_native::session::all_sessions_in(&env, p_ref, family),
         }
     })
     .await

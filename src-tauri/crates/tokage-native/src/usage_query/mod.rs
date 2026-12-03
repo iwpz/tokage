@@ -1,4 +1,5 @@
 //! Identity-bound account quota. No task usage events are rewritten by this service.
+pub(crate) mod antigravity;
 pub(crate) mod claude;
 mod claude_diagnostics;
 pub mod aider;
@@ -611,6 +612,8 @@ impl UsageQueryService {
                 kiro::query(&permit, &request.exe, &query_env, &proxy).await
             } else if request.provider == ProviderId::CopilotCli {
                 copilot::query(&request.exe, &query_env).await
+            } else if request.provider == ProviderId::AntigravityCli {
+                antigravity::query(&permit, &request.exe, &query_env, &proxy).await
             } else {
                 crate::chat::quota::query_with_permit(
                     &permit,
@@ -854,6 +857,7 @@ fn normalize(
                 ProviderId::Reasonix => "deepseek",
                 ProviderId::Opencode | ProviderId::Aider => "deepseek",
                 ProviderId::KiroCli => "kiro",
+                ProviderId::AntigravityCli => "antigravity",
                 _ => "unknown",
             }
             .into(),
@@ -1254,9 +1258,8 @@ mod tests {
         assert_eq!(s.inspect(ProviderId::CodexCli).status,QueryStatus::NotRequested);
         assert_eq!(s.inspect(ProviderId::GrokCli).status,QueryStatus::Unsupported);
         let id = ProviderId::AntigravityCli;
-        s.bind(id, "old-subscription");
-        assert_eq!(s.inspect(id).status, QueryStatus::Unsupported);
-        assert!(!contract::binds_dispatch(id));
+        assert_eq!(s.inspect(id).status, QueryStatus::NotRequested);
+        assert!(contract::binds_dispatch(id));
     }
     #[test]
     fn retry_after_applies_to_manual_and_automatic_and_old_generation_is_rejected() {

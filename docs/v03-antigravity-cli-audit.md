@@ -16,7 +16,7 @@ Google 登录现可选为桌面对话模型、规划模型、执行模型及其�
 | 模型和对话 | 原版 AGY 的 ACP 回环实测获得模型、思考级别和权限模式选项，并分段返回文本及 token 用量。Tokage 使用现有 ACP 解析和会话请求处理代理任务。 |
 | 会话 | ACP 声明支持加载、续接和列出会话。隔离回环实测了本地会话列表，以及第二个进程用同一个 ID 延续会话。原生分支功能未在 Tokage 启用。 |
 | 上下文压缩 | 官方 `/compact` 支持原生终端及官方 headless。另有 `agy conversations compact --dry-run` 预览磁盘整理。Tokage 仍未声明 AGY 原生压缩执行能力。 |
-| 额度 | 本机官方 `agy usage --json` 帮助已确认。Tokage 的在线订阅额度查询等待已登录回执与账号归属验证。 |
+| 额度 | 官方 `agy --print /usage --output-format json`。只接受 `status=SUCCESS`、`command.name=usage`、`num_turns=0` 且本次 token 为 0 的回执。不读取 OAuth。Gemini API key 与自定义网关不借用 Google 订阅额度。本机账号的在线验收仍待做。 |
 
 [官方 Headless 文档](https://antigravity.google/docs/cli/headless/) · [官方会话管理](https://antigravity.google/docs/cli/conversations/) · [官方 /compact 文档](https://antigravity.google/docs/commands/compact/) · [官方额度说明](https://antigravity.google/docs/cli/commands/usage/)
 

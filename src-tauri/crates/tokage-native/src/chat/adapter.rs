@@ -246,7 +246,7 @@ static ANTIGRAVITY: AdapterMeta = AdapterMeta {
     versions: VersionRange { min: "1.5.1", below: Some("2") },
     // Current CLI has no per-launch allow/deny tools or secret-env-vars flags.
     caps: BASE.with(Caps::DENIAL_EVENT).with(Caps::OS_SANDBOX)
-        .with(Caps::NATIVE_SESSIONS),
+        .with(Caps::NATIVE_SESSIONS).with(Caps::USAGE_QUERY),
     tested: "1.5.22",
     sample: "antigravity-acp.jsonl",
 };
@@ -717,7 +717,7 @@ mod tests {
                     assert_eq!(usage.cache_read_tokens, 0);
                     assert_eq!(usage.cache_write_tokens, 0);
                     assert_eq!(usage.api_calls, None);
-                    assert_eq!(usage.context_tokens, None);
+                    assert_eq!(usage.context_tokens, Some(20));
                     assert_eq!(usage.cost_usd, None);
                     assert_eq!(usage.premium_requests, None);
                 }

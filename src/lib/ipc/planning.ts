@@ -11,6 +11,7 @@ import { browserDemoPlans, mockDecideRepairAction } from "./mock";
 import { getProviderUtilizationNow, listProviderHealth } from "./runtime";
 import type { AppendMessageRoute, AttemptRow, AvailableModel, CalibrationStatus, CompactIntent, ContextActionHistoryRow, DeliverySummary, DispatchIneligibleReason, FailureEvidence, GateCommandResult, GateRunRow, LearnedStatRow, PersistPlanResult, PickDispatchInput, PickDispatchOutput, PipelineState, Plan, PlanAllocationResult, PlanDiff, PlanSpec, RecordPlanApprovedResult, RepairDecision, RepairStep, RepoDigest, ScopeValidationResult, TaskAssignment, TaskBriefInput, TaskExecutionReport, TaskItem, TaskOutcomeRow, TaskReport, TaskReportRow, TaskSize, TriageMessageParams, TriageResult, ValidationResult, WindowConfig } from "./types";
 import type { ProviderId } from "./providerTypes";
+import { fallbackTerminalResumeArgv } from "../nativeSessionResume";
 
 export async function getRepoDigest(
   path: string,
@@ -728,17 +729,7 @@ export async function terminalResumeCommand(
   if (!inTauri && threadId?.startsWith("tokage-debug:")) return null;
   if (!inTauri) {
     if (!threadId) return null;
-    if (provider === "AIDER") return null;
-    const argvByProvider: Partial<Record<ProviderId, string[]>> = {
-      REASONIX: ["reasonix", "--resume", threadId],
-      CLAUDE_CODE: ["claude", "--resume", threadId],
-      CODEX_CLI: ["codex", "resume", threadId],
-      CURSOR_CLI: ["cursor-agent", "--resume", threadId],
-      COPILOT_CLI: ["copilot", "--resume", threadId],
-      ANTIGRAVITY_CLI: ["agy", "--conversation", threadId],
-      OPENCODE: ["opencode", "--session", threadId],
-    };
-    const argv = argvByProvider[provider];
+    const argv = fallbackTerminalResumeArgv(provider, threadId);
     if (!argv) return null;
     const escaped = `'${cwd.replace(/'/g, `'\\''`)}'`;
     return `cd ${escaped} && ${argv.join(" ")}`;

@@ -814,6 +814,8 @@ async fn probe_cursor(
                         p.status = Some(ProviderStatus::Ready);
                         p.auth_method = key.map(str::to_owned);
                     }
+                } else if cursor_auth_failure(&out) && keyed && family == CursorFamily::Unified {
+                    p.status = Some(ProviderStatus::Degraded);
                 } else if cursor_auth_failure(&out) {
                     p.status = Some(ProviderStatus::NeedsLogin);
                     p.auth_method = None;
@@ -825,6 +827,14 @@ async fn probe_cursor(
             }
             None if keyed || custom_endpoint => p.status = Some(ProviderStatus::UnknownAuth),
             None => p.guidance.push(guidance(GuidanceCode::NoModels, "models")),
+        }
+    }
+    if family == CursorFamily::Unified {
+        if let Some(key) = key {
+            p.auth_method = Some(key.to_owned());
+        }
+        if p.status != Some(ProviderStatus::Ready) {
+            p.account = Some(usage::cursor_account_for(family, env, None));
         }
     }
     match p.status {
@@ -842,7 +852,9 @@ async fn probe_cursor(
                     .push(guide(GuidanceCode::ThirdPartyBackend, None));
             }
         }
+        Some(ProviderStatus::Degraded) if keyed => p.guidance.push(guidance(GuidanceCode::SetApiKey, "models")),
         Some(ProviderStatus::NeedsLogin) => p.guidance.push(guidance(GuidanceCode::Login, "login")),
+        _ if keyed && family == CursorFamily::Unified => p.guidance.push(guidance(GuidanceCode::VerifyLogin, "models")),
         _ => p
             .guidance
             .push(guidance(GuidanceCode::VerifyLogin, "status --format json")),

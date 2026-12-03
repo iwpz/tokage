@@ -284,10 +284,11 @@ impl UsageQueryService {
         let observed_generation = binding.map(|(_,generation)|generation);
         if capability(id).method == "NONE" || (expected.is_none() && id != ProviderId::CursorCli) { return; }
         let Some(salt) = self.salt else { return; };
-        let filtered = ShellEnv { vars: crate::chat::child_env::assemble(id, env, &[]) };
         let mut login = None;
         let mut credential_revision = None;
         let current = if let Some(exe) = exe {
+            let process = crate::providers::cursor_cli::process_for(id, exe, env).await;
+            let filtered = ShellEnv { vars: crate::chat::child_env::assemble(process, env, &[]) };
             match identity::observe(id, exe, &filtered, &salt).await {
                 Ok(o) => { login=o.source_login; credential_revision=o.credential_revision; Some(o.identity) },
                 Err(error) if Self::transient_source_error(&error) => { self.source_unavailable(id, observed_generation, error); return; }
@@ -847,6 +848,7 @@ fn normalize(
             backend: match id {
                 ProviderId::ClaudeCode => "anthropic",
                 ProviderId::CodexCli => "openai",
+                ProviderId::CursorCli if matches!(output.source, QuerySource::GrokBuildCli) => "grok-build",
                 ProviderId::CursorCli => "cursor",
                 ProviderId::CopilotCli => "github",
                 ProviderId::Reasonix => "deepseek",
@@ -865,7 +867,7 @@ fn normalize(
         fetched_at: time,
         valid_until: time + 600,
         source: match output.source {
-            QuerySource::Cli => "CLI",
+            QuerySource::Cli | QuerySource::GrokBuildCli => "CLI",
             QuerySource::Http => "HTTP",
         }
         .into(),
@@ -1003,6 +1005,31 @@ mod tests {
             }),
             balance: None,
         })
+    }
+    #[test]
+    fn grok_quota_keeps_the_unified_backend_on_the_shared_cursor_provider() {
+        let mut quota = output(33.0);
+        quota.source = QuerySource::GrokBuildCli;
+        let snapshot = normalize(ProviderId::CursorCli, "bound", 1, quota, 10);
+        assert_eq!(snapshot.scope.backend, "grok-build");
+        assert_eq!(snapshot.source, "CLI");
+        assert_eq!(normalize(ProviderId::CursorCli, "bound", 1, output(33.0), 10).scope.backend, "cursor");
+    }
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn rescan_does_not_bind_a_browser_subscription_when_grok_uses_an_api_key() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, service) = fixture();
+        let exe = dir.path().join("grok");
+        std::fs::write(&exe, "#!/bin/sh\ncase \"$1\" in\n--version) echo 'grok 2.0.9 [unified]';;\nstatus) echo '{\"status\":\"authenticated\",\"isAuthenticated\":true,\"userInfo\":{\"userId\":\"fixture\"}}';;\nesac\n").unwrap();
+        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut env = ShellEnv { vars: [("HOME".into(), dir.path().display().to_string())].into() };
+        let id = ProviderId::CursorCli;
+        service.reconcile_source(id, Some(&exe), &env).await;
+        assert!(service.inspect(id).source_login.is_some());
+        env.vars.insert("XAI_API_KEY".into(), "fixture".into());
+        service.reconcile_source(id, Some(&exe), &env).await;
+        assert!(service.inspect(id).source_login.is_none());
     }
     #[tokio::test]
     async fn cursor_login_projection_requires_current_status_proof_not_quota_history() {

@@ -105,8 +105,8 @@ pub(crate) async fn select(
         paths.push((exe, name));
     } else {
         for &name in names {
-            if let Ok(exe) = which::which_in(name, env.path(), &cwd) {
-                paths.push((exe, Some(name)));
+            if let Ok(candidates) = which::which_in_all(name, env.path(), &cwd) {
+                paths.extend(candidates.map(|exe| (exe, Some(name))));
             }
         }
     }
@@ -262,7 +262,7 @@ mod tests {
         stub(&legacy, "2026.11.22-e9042b2");
         stub(&new, "grok 2.0.9 (public 1.0.100) [unified]");
         stub(&stock, "grok 1.0.100");
-        let env = ShellEnv {
+        let mut env = ShellEnv {
             vars: [
                 ("PATH".into(), d.path().display().to_string()),
                 ("HOME".into(), d.path().display().to_string()),
@@ -309,6 +309,25 @@ mod tests {
                 .await
                 .unwrap(),
             stock
+        );
+        let first = d.path().join("standalone-bin");
+        std::fs::create_dir(&first).unwrap();
+        stub(&first.join("grok"), "grok 1.0.100");
+        std::os::unix::fs::symlink("grok", first.join("agent")).unwrap();
+        env.vars.insert(
+            "PATH".into(),
+            std::env::join_paths([first.as_path(), d.path()])
+                .unwrap()
+                .into_string()
+                .unwrap(),
+        );
+        assert_eq!(
+            select(ProviderId::CursorCli, &env, None).await.unwrap().exe,
+            stock
+        );
+        assert_eq!(
+            select(ProviderId::GrokCli, &env, None).await.unwrap().exe,
+            first.join("grok")
         );
     }
 }

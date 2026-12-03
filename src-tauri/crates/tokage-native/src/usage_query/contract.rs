@@ -24,6 +24,7 @@ pub enum QueryError {
     Redirect,
     Network,
     InvalidData,
+    NoPersonalQuota,
     Timeout,
     Identity,
     Cancelled,
@@ -46,6 +47,7 @@ impl QueryFailure {
             "token revoked",
             "invalid_grant",
             "not logged in",
+            "not signed in",
             "authentication rejected",
             "authentication failed",
             "authentication required",
@@ -59,6 +61,8 @@ impl QueryFailure {
         .any(|s| lower.contains(s))
         {
             QueryError::Authentication
+        } else if lower.contains("no personal quota") {
+            QueryError::NoPersonalQuota
         } else if lower.contains("429") {
             QueryError::RateLimited
         } else if lower.contains("timed out") || lower.contains("timeout") {
@@ -101,6 +105,7 @@ pub struct Quantity {
 #[derive(Clone, Copy, Debug)]
 pub enum QuerySource {
     Cli,
+    GrokBuildCli,
     Http,
 }
 /// Adapter-neutral output: HTTP balances and scoped CLI windows use the same
@@ -157,6 +162,7 @@ impl SourceLogin {
         use crate::providers::{GuidanceCode, ProviderStatus};
         if provider.id != tokage_core::ProviderId::CursorCli || provider.path.as_deref() != Some(&self.path)
             || !matches!(provider.status, ProviderStatus::Ready | ProviderStatus::UnknownAuth | ProviderStatus::NeedsLogin) { return; }
+        if provider.account.as_ref().is_some_and(|account| !account.official || account.billing == crate::usage::Billing::PayAsYouGo) { return; }
         // A stored-account status cannot overrule an explicit rejection from the
         // login/model probe. A normal rescan after re-login must clear that state.
         if provider.status == ProviderStatus::NeedsLogin && matches!(self.status, SourceLoginStatus::Ready) { return; }

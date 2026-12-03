@@ -23,7 +23,7 @@ import {
   type ProviderRecoveredEvent,
 } from "../lib/ipc";
 import { createUsageQueue } from "../lib/usageQueue";
-import { canQueryUsage } from "../lib/usagePolicy";
+import { canQueryUsage, matchesUsageBackend } from "../lib/usagePolicy";
 import { applySourceLogin } from "../lib/providerSourceLogin";
 import { useOnlineUsage } from "./onlineUsage";
 import { useSettings } from "./settings";
@@ -179,6 +179,9 @@ export const useProviders = create<ProvidersState>()((set, get) => ({
         const realProviders = s.realProviders.map((original) => {
           const p = original.id === id ? applySourceLogin(original, result) : original;
           if (p.id !== id || !p.account || p.usageQuery?.backend) return p;
+          if (p.id === "CURSOR_CLI" && (!canQueryUsage(p) || (snapshot && !matchesUsageBackend(p, snapshot)))) {
+            return { ...p, account: { ...p.account, usage: null, balance: null } };
+          }
           const quantities = snapshot?.quantities?.filter((q) => q.unit === "currency" && q.remaining != null) ?? [];
           return { ...p, account: { ...p.account,
             usage: identityChanged ? null : snapshot?.display ?? p.account.usage,

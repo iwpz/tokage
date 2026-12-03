@@ -128,7 +128,7 @@ export interface AccountUsageResult {
   identityKey: string | null; identityGeneration: number | null; stateRevision?: number | null;
   sourceLogin?: { path: string; observedAt: number; status: "READY" | "NEEDS_LOGIN"; authMethod: string | null; account: Account | null } | null;
   latestSuccess: AccountUsageSnapshot | null; fromCache: boolean; attemptedAt: number; nextRetryAt: number | null;
-  error: "AUTHENTICATION" | "RATE_LIMITED" | "REDIRECT" | "NETWORK" | "INVALID_DATA" | "TIMEOUT" | "IDENTITY" | "CANCELLED" | "PERSISTENCE" | null;
+  error: "AUTHENTICATION" | "RATE_LIMITED" | "REDIRECT" | "NETWORK" | "INVALID_DATA" | "NO_PERSONAL_QUOTA" | "TIMEOUT" | "IDENTITY" | "CANCELLED" | "PERSISTENCE" | null;
 }
 export interface UsageQueryCapability {
   backend?: string | null;

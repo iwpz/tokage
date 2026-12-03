@@ -442,8 +442,12 @@ fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
     use crate::usage_query::contract::{QueryOutput, QuerySource, QuotaWindow};
     let value: serde_json::Value =
         serde_json::from_slice(raw).map_err(|_| "Invalid Grok usage JSON")?;
-    if value["status"] != "ok" {
-        return Err("Grok did not report a personal plan limit".into());
+    match value["status"].as_str() {
+        Some("ok") => {}
+        Some("managedByTeam" | "apiKey" | "modelEndpoint" | "selfMetered" | "noBillingData") => {
+            return Err("Grok reported no personal quota for this account".into());
+        }
+        _ => return Err("Invalid Grok usage status".into()),
     }
     let limit = value
         .get("limit")
@@ -480,7 +484,7 @@ fn parse_grok_plan(raw: &[u8]) -> Result<CliQueryOutput, String> {
     };
     let scoped = QueryOutput {
         available: None,
-        source: QuerySource::Cli,
+        source: QuerySource::GrokBuildCli,
         quantities: vec![],
         display: Some(snapshot.clone()),
         windows: vec![QuotaWindow {
@@ -1098,6 +1102,9 @@ mod grok_plan_tests {
     use super::*;
     #[test]
     fn only_personal_plan_limits_have_account_scope() {
+        use crate::usage_query::contract::{QueryError, QueryFailure};
+        let unavailable = parse_grok_plan(br#"{"status":"noBillingData"}"#).err().unwrap();
+        assert_eq!(QueryFailure::cli(&unavailable).category, QueryError::NoPersonalQuota);
         for raw in [
             r#"{"status":"modelEndpoint"}"#,
             r#"{"status":"apiKey"}"#,

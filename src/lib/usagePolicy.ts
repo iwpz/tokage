@@ -1,4 +1,8 @@
-import type { AccountUsageResult, ProviderInfo } from "./ipc";
+import type { AccountUsageResult, AccountUsageSnapshot, ProviderInfo } from "./ipc";
+
+export function matchesUsageBackend(p: ProviderInfo, snapshot: AccountUsageSnapshot): boolean {
+  return p.id !== "CURSOR_CLI" || snapshot.scope.backend === (p.cursorFamily === "unified" ? "grok-build" : "cursor");
+}
 
 export function canQueryUsage(p: ProviderInfo): boolean {
   const q = p.usageQuery;
@@ -7,6 +11,9 @@ export function canQueryUsage(p: ProviderInfo): boolean {
   if (p.id === "CODEX_CLI") {
     return p.status !== "NEEDS_LOGIN" && p.codexSource?.login === "CHAT_GPT" &&
       p.codexSource.gateway?.kind === "openAi" && p.account?.official === true && p.account.billing === "SUBSCRIPTION";
+  }
+  if (p.cursorFamily === "unified") {
+    return p.status !== "NEEDS_LOGIN" && p.account?.official === true && p.account.billing === "SUBSCRIPTION";
   }
   return p.status !== "NEEDS_LOGIN" && p.account?.official !== false && !(q.authentication === "OFFICIAL_SUBSCRIPTION" && p.account?.billing === "PAY_AS_YOU_GO");
 }

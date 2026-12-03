@@ -1,6 +1,27 @@
 import { expect, it } from "vitest";
-import type { AccountUsageResult, ProviderInfo } from "./ipc";
-import { canQueryUsage, usageDue } from "./usagePolicy";
+import type { AccountUsageResult, AccountUsageSnapshot, ProviderInfo } from "./ipc";
+import { canQueryUsage, matchesUsageBackend, usageDue } from "./usagePolicy";
+import { applySourceLogin } from "./providerSourceLogin";
+
+it("keeps the unified subscription separate from the legacy pool, a configured key and a custom gateway", () => {
+  const subscription = { id: "CURSOR_CLI", cursorFamily: "unified", status: "READY", path: "/bin/grok",
+    usageQuery: { state: "IDENTITY_REQUIRED", method: "CLI", authentication: "OFFICIAL_SUBSCRIPTION" },
+    account: { official: true, billing: "SUBSCRIPTION" } } as ProviderInfo;
+  const snapshot = (backend: string) => ({ scope: { backend } } as AccountUsageSnapshot);
+  expect(canQueryUsage(subscription)).toBe(true);
+  expect(matchesUsageBackend(subscription, snapshot("grok-build"))).toBe(true);
+  expect(matchesUsageBackend(subscription, snapshot("cursor"))).toBe(false);
+  expect(canQueryUsage({ ...subscription, account: null })).toBe(false);
+  const proof = { sourceLogin: { path: subscription.path, status: "READY", account: subscription.account } } as AccountUsageResult;
+  for (const account of [
+    { ...subscription.account!, billing: "PAY_AS_YOU_GO" as const },
+    { ...subscription.account!, official: false, endpoint: "http://localhost" },
+  ]) {
+    const current = { ...subscription, account };
+    expect(canQueryUsage(current)).toBe(false);
+    expect(applySourceLogin(current, proof)).toBe(current);
+  }
+});
 it("requires a supported source and separates named wallets from session login", () => {
   const p={status:"READY",usageQuery:{state:"IDENTITY_REQUIRED",method:"CLI",authentication:"OFFICIAL_SUBSCRIPTION"},account:{official:true,billing:"SUBSCRIPTION"}} as ProviderInfo;
   expect(canQueryUsage(p)).toBe(true);

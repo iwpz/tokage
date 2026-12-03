@@ -1,4 +1,4 @@
-import { canQueryUsage } from "../../lib/usagePolicy";
+import { canQueryUsage, matchesUsageBackend } from "../../lib/usagePolicy";
 import { usageView } from "../../lib/usageView";
 import { formatModelName } from "../../lib/modelDisplay";
 import { useEffect, useState } from "react";
@@ -146,7 +146,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
   const consent = useOnlineUsage();
   const usageState = usageView(p, queryResult, { detecting: checking || scanning, pending: quotaRefreshing, active: quotaActive, enabled, consentReady: consent.ready, allowed: consent.allowOnlineUsageQuery && !consent.busy, transportError });
   const displayedResult = queryResult && (!consent.allowOnlineUsageQuery || consent.busy || !enabled || checking || scanning || (p.status === "NEEDS_LOGIN" && !p.usageQuery?.backend)) ? { ...queryResult, status: "UNVERIFIED" as const } : queryResult;
-  const showAccountUsage = p.id !== "CODEX_CLI" || canQueryUsage(p);
+  const showAccountUsage = (p.id !== "CODEX_CLI" && p.id !== "CURSOR_CLI") || canQueryUsage(p);
   const displayedUsage = showAccountUsage ? p.account?.usage : null;
   const refreshLabel = t(p.usageQuery?.backend === "deepseek" ? "settings.cli.refreshStatusWallet" : "settings.cli.refreshStatusUsage");
   const queryErrorLabel = queryResult?.error ? t(`settings.cli.usage.errors.${queryResult.error}`) : null;
@@ -294,7 +294,7 @@ export function ProviderCard({ provider: p, removable }: { provider: ProviderInf
               <dt className="text-subtle">{t("settings.cli.wallet.title")}</dt>
               <dd><CliWallet result={displayedResult} provider={p.id} /></dd>
             </>}
-            {showAccountUsage && queryResult?.latestSuccess && !p.usageQuery?.backend && <>
+            {showAccountUsage && queryResult?.latestSuccess && matchesUsageBackend(p, queryResult.latestSuccess) && !p.usageQuery?.backend && <>
               <dt className="text-subtle">{t("settings.cli.usage.label")}</dt>
               <dd><CliQuota result={displayedResult!} /></dd>
             </>}
@@ -547,6 +547,7 @@ function GrokAccountRows({ provider }: { provider: ProviderInfo }) {
   const method = provider.authMethod;
   const login = method?.endsWith("_API_KEY")
     ? t("settings.cli.grokKeyConfigured", { key: method })
+    : method === "Cursor account" ? t("settings.cli.codexSource.state.SIGNED_IN")
     : method || (provider.status === "NEEDS_LOGIN" ? t("settings.cli.codexSource.state.SIGNED_OUT") : unknown);
   const account = provider.account;
   return <>

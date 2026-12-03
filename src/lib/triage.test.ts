@@ -1,11 +1,10 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import domainKeywordsJson from "./domain-keywords.json";
 import { DOMAIN_KEYWORDS, isModelBlocked, pickCheapest, selectableGroups, triage } from "./models";
 
 describe("shared domain keywords", () => {
   it("matches the committed JSON single source", () => {
-    const fromDisk = JSON.parse(readFileSync(new URL("./domain-keywords.json", import.meta.url), "utf8")) as Record<string, string[]>;
-    expect(DOMAIN_KEYWORDS).toEqual(fromDisk);
+    expect(DOMAIN_KEYWORDS).toEqual(domainKeywordsJson);
     expect(Object.keys(DOMAIN_KEYWORDS).sort()).toEqual([
       "algorithm", "backend-api", "data-model", "docs", "frontend-ui",
       "infra", "integration", "refactor", "review", "testing",

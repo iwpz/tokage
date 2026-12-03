@@ -474,16 +474,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn isolate_sets_nice_plus_five() {
+    async fn isolate_lowers_inherited_priority_by_five() {
         #[cfg(unix)]
         {
+            // The nice adjustment is relative to the priority inherited from the runner.
+            let inherited_nice = unsafe { libc::getpriority(libc::PRIO_PROCESS, 0) };
             let mut cmd = tokio::process::Command::new("/bin/sh");
-            cmd.args(["-c", "python3 -c 'import os; print(os.getpriority(os.PRIO_PROCESS, 0))' 2>/dev/null || nice"]);
+            cmd.args(["-c", "ps -o ni= -p $$"]);
             isolate(&mut cmd);
             let out = cmd.output().await.expect("execute command");
             assert!(out.status.success());
-            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            assert_eq!(stdout, "5", "process priority should be set to nice +5");
+            let child_nice: i32 = String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .parse()
+                .expect("read child niceness");
+            let adjusted_nice = (inherited_nice + 5).min(libc::PRIO_MAX - 1);
+            // A low-priority runner already above nice()'s limit can retain its value.
+            assert!(
+                (adjusted_nice..=adjusted_nice.max(inherited_nice)).contains(&child_nice),
+                "child niceness {child_nice} should reflect a +5 adjustment from {inherited_nice}"
+            );
         }
     }
 

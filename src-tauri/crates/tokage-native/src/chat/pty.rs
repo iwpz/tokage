@@ -262,13 +262,8 @@ pub async fn execute_pty_interactive_after(
     // Set TERM to xterm-256color for clean VT100/ANSI emulation
     cmd.env("TERM", "xterm-256color");
 
-    let child = pair
-        .slave
-        .spawn_command(cmd)
-        .map_err(|e| format!("Failed to spawn child in PTY: {e}"))?;
-    let mut child = PtyChildGuard(child);
-
-    drop(pair.slave);
+    // On Unix the writer sends a newline on drop. Keep it alive until the child
+    // guard has stopped the CLI so teardown cannot answer a trust prompt.
     let mut writer = pair
         .master
         .take_writer()
@@ -277,6 +272,12 @@ pub async fn execute_pty_interactive_after(
         .master
         .try_clone_reader()
         .map_err(|e| format!("Failed to clone PTY reader: {e}"))?;
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("Failed to spawn child in PTY: {e}"))?;
+    let mut child = PtyChildGuard(child);
+    drop(pair.slave);
 
     // Background thread reading from PTY master reader
     let (tx, mut rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);

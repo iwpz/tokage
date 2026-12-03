@@ -44,6 +44,7 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 it("keeps explanations inside their controls and shows the effective Codex permission", async () => {
+  updateComposerDraft("chat:s", "Plan this change");
   await render();
   const mode = button('button[aria-label="Current mode: Chat mode"]');
   const picker = button('button[aria-haspopup="tree"]');
@@ -67,6 +68,10 @@ it("keeps explanations inside their controls and shows the effective Codex permi
   await act(async () => { strategy.value = "fixed"; strategy.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(useSettings.getState().lastMode).toBe("fixed");
   expect(button('button[aria-label="Current mode: Orchestration mode"]')).toBeTruthy();
+  await act(async () => root.render(null)); await render();
+  expect(host.querySelector("textarea")?.value).toBe("Plan this change");
+  await click(button('button[aria-label="Current mode: Orchestration mode"]'));
+  expect(host.querySelector("select")?.value).toBe("fixed");
 });
 
 it("offers one repair action for a missing session model and keeps the draft through a settings visit", async () => {

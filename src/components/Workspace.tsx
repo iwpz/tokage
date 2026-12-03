@@ -8,7 +8,7 @@ import { buildHandoffBrief, handoffSource } from "../lib/handoff";
 import { upgradeDirectSession } from "../lib/planUpgrade";
 import { legacyContextInputRequest } from "../lib/contextInputs";
 import { useContextInputs } from "../lib/useContextInputs";
-import { updateComposerDraft, useComposerDraft } from "../lib/composerDraft";
+import { restoreComposerDraft, useComposerDraft, type ComposerMode } from "../lib/composerDraft";
 import { useModelDisplay, useModelLabel } from "../lib/useModelLabel";
 import {
   getActiveSessionModelRef,
@@ -24,7 +24,7 @@ import { useRuntime } from "../stores/runtime";
 import { builtinDebugCatalog } from "../lib/debugProvider";
 import { DemoChecks } from "./workspace/DemoChecks";
 import { demoIdentity, DEMO_PROJECT_ID } from "../lib/demoIdentity";
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowUp, ChevronDown, ListPlus, Folder, FolderPlus, GitFork, MessagesSquare, Network, Square, Workflow, ScrollText } from "lucide-react";
 import { cn } from "../lib/cn";
@@ -424,7 +424,6 @@ function ComposerContext({ worktree, onWorktree }: { worktree: boolean; onWorktr
 }
 
 const MODES = ["direct", "plan"] as const;
-type ComposerMode = Exclude<RequestMode, "auto">;
 
 /** What a message means while a plan is executing (replaces MODES until the plan is done). */
 type ExecMode = "supplement" | "replan" | "ask";
@@ -474,20 +473,25 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
   const [switchDialog, setSwitchDialog] = useState<ModelSwitchDialogState | null>(null);
   const setWorkspaceTab = useUi((s) => s.setWorkspaceTab);
   const openTrustPrompt = useUi((s) => s.openTrustPrompt);
-  const [mode, setModeState] = useState<ComposerMode>(defaultMode === "auto" ? "direct" : defaultMode);
+  const draftKey = activeSessionId ? `chat:${activeSessionId}` : `project:${project?.id}`;
+  const [text, saveDraft, draftMode] = useComposerDraft(draftKey);
+  const [selectedMode, setModeState] = useState<ComposerMode>(draftMode ?? (defaultMode === "auto" ? "direct" : defaultMode));
+  const mode = draftMode ?? selectedMode;
+  const setText = (update: SetStateAction<string>) => saveDraft(update, mode);
   useEffect(()=>{
     const conv=activeSessionId?useChat.getState().conversations[activeSessionId]:undefined;
     const last=[...conv?.messages??[]].reverse().find(m=>m.role==="assistant"&&m.origin!=="tokage");
-    if(last?.mode)setModeState(last.mode==="direct"?"direct":conv?.lockedModel?"fixed":"plan");
-    else if(!activeSessionId)setModeState(defaultMode==="auto"?"direct":defaultMode);
-  },[activeSessionId]);
+    const fallback = defaultMode === "auto" ? "direct" : defaultMode;
+    const previous = last?.mode === "plan" && conv?.lockedModel ? "fixed" : last?.mode;
+    setModeState(draftMode ?? previous ?? fallback);
+  },[draftKey]);
   // Always recorded, so turning "remember" on later starts from the latest choice.
   const setMode = (m: ComposerMode) => {
     setError(null);
     setModeState(m);
+    if (text) saveDraft(text, m);
     setSetting("lastMode", m);
   };
-  const [text, setText] = useComposerDraft(activeSessionId ? `chat:${activeSessionId}` : `project:${project?.id}`);
   const [importOpen,setImportOpen]=useState(false);
   const [importText,setImportText]=useState("");
   const [importRequirement,setImportRequirement]=useState("");
@@ -765,7 +769,7 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     } catch (cause) {
       setError(String(cause));
     }
-    updateComposerDraft(`chat:${sessionId}`, current => current || prompt);
+    restoreComposerDraft(`chat:${sessionId}`, prompt, mode);
   };
 
   const submit=async(proposal = false)=>{

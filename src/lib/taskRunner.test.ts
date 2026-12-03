@@ -2,19 +2,21 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import * as ipc from "./ipc";
 import {
   resolveTaskProviderAndModel,
-  processSubAgentCompletion as actual_processSubAgentCompletion,
   buildSubAgentPrompt,
   handleSubAgentChatEvent,
   handleSubAgentChatEnded,
   registerRunningSubAgent as actual_registerRunningSubAgent,
   resetSubAgentEventListener,
+  getRunningSubAgent,
+} from "./legacyTaskRunner";
+import {
+  processSubAgentCompletion as actual_processSubAgentCompletion,
   dispatchReadyTasks,
   dispatchSubAgentTask,
   completeTakeoverAndRerunGates as actual_completeTakeoverAndRerunGates,
   confirmContractDeviation,
   ensureSessionIntegration,
   formatTaskWaitReason,
-  getRunningSubAgent,
   getTaskTerminalResumeCommand,
   cancelTask,
   applyRepairLadder,

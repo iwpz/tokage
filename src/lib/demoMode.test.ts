@@ -12,7 +12,8 @@ import { demoPlan, demoScript } from "./demoScript";
 import { allocatePlanModels, loadPlan, persistPlan, onChatEvent, startChatTurn, cancelChatTurn, onChatEnded } from "./ipc";
 import { currentAvailableModels } from "./models";
 import { dispatchAsync } from "./dispatch";
-import { dispatchReadyTasks, maybeStartPlanDelivery, resetSubAgentEventListener } from "./taskRunner";
+import { resetSubAgentEventListener } from "./legacyTaskRunner";
+import { dispatchReadyTasks, maybeStartPlanDelivery } from "./taskRunner";
 import { useDemoAudit } from "./demoAudit";
 import { planIdentity } from "./planIdentity";
 

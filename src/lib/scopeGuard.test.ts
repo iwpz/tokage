@@ -3,7 +3,8 @@ import * as ipc from "./ipc";
 import { checkTaskScope, prepareScopeBaseline, releaseScopeOwner, pinScopeOwner, resetScopeOwners } from "./scopeGuard";
 import { flushPipelines, useExecution } from "../stores/execution";
 import { useSettings } from "../stores/settings";
-import { processSubAgentCompletion, resetSubAgentEventListener, completeTakeoverAndRerunGates } from "./taskRunner";
+import { resetSubAgentEventListener } from "./legacyTaskRunner";
+import { processSubAgentCompletion, completeTakeoverAndRerunGates } from "./taskRunner";
 
 const task: ipc.TaskItem = { id: "T1", title: "scope", goal: "scope", domain: "backend", depends_on: [],
   contracts: [], write_scope: ["src/a", "src/new"], deliverables: [],

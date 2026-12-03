@@ -4,7 +4,7 @@ import type { ModelGroup, ProviderId, ProviderInfo } from "./ipc";
 import { currentAvailableModels, effectiveOptions, optionAxes, resolveVariant, selectableGroups } from "./models";
 import { findInCatalog, formatSpec, idMatches, locateSpec, normalizeProviderId, optionsOf, paramsOf, parseSpec } from "./modelSpec";
 import { reconcileModel } from "./modelReconcile";
-import { resolveTaskProviderAndModel } from "./taskRunner";
+import { resolveTaskProviderAndModel } from "./legacyTaskRunner";
 import { useProviders } from "../stores/providers";
 import { useSettings } from "../stores/settings";
 

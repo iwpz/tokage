@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as ipc from "./ipc";
 import { checkpointPipeline, flushPipelines, retryPipelinePersistence, useExecution } from "../stores/execution";
 import { useSettings } from "../stores/settings";
-import { continueTask, completeTakeoverAndRerunGates, processSubAgentCompletion, resetSubAgentEventListener, dispatchReadyTasks, cancelTask } from "./taskRunner";
+import { resetSubAgentEventListener } from "./legacyTaskRunner";
+import { continueTask, completeTakeoverAndRerunGates, processSubAgentCompletion, dispatchReadyTasks, cancelTask } from "./taskRunner";
 
 const task: ipc.TaskItem = { id: "T1", title: "delivery", goal: "test", domain: "backend", depends_on: [],
   contracts: [], write_scope: ["a"], deliverables: [], acceptance: { commands: ["test"], criteria: [] }, size: "S", difficulty: 1 };

@@ -20,4 +20,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 libc = { workspace = true }
+# Acceptance tests import `chat::fake`. Dev-dependency features apply only while testing
+# this crate, so release consumers of tokage-orchestration do not link FakeAdapter.
 tokage-native = { path = "../tokage-native", features = ["test-harness"] }

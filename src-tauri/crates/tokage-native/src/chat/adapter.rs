@@ -460,7 +460,11 @@ static REGISTRY: [&dyn ProviderAdapter; 9] = [
     &Kiro,
 ];
 
-/// The adapter for a CLI; `None` for whitelisted CLIs that are only detected.
+/// The adapter for a CLI.
+///
+/// Returns `None` for whitelist entries that are detect-only and have no chat adapter:
+/// Grok, Qwen, Kimi, Qoder, Amp, Crush, Goose, Cline, Droid, Auggie, Muse, and Trae.
+/// Those [`ProviderId`]s stay on the detection whitelist.
 pub fn adapter(id: ProviderId) -> Option<&'static dyn ProviderAdapter> {
     REGISTRY.iter().copied().find(|a| a.meta().id == id)
 }

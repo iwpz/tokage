@@ -288,7 +288,6 @@ pub fn assemble_gate_env(env: &ShellEnv, allow: &[String]) -> HashMap<String, St
 
 /// The environment one CLI's process starts with:
 /// login env − all credentials + that CLI's own allow-list − `remove` (host session vars).
-#[allow(dead_code)]
 pub fn assemble(id: ProviderId, env: &ShellEnv, remove: &[String]) -> HashMap<String, String> {
     assemble_with_proxy(id, env, remove, None)
 }

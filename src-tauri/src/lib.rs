@@ -2543,13 +2543,16 @@ async fn list_approvals(
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(dead_code)]
 struct ResolveApprovalRequest {
     id: String,
     session_id: Option<String>,
     turn_id: Option<String>,
     attempt_id: Option<String>,
-    tool_id: Option<String>,
+    /// Frontend sends `toolId` (`ResolveApprovalRequest` in `src/lib/ipc.ts`).
+    /// `approvals` / `ApprovalRecord` have no tool_id column (`V3__approvals.sql`),
+    /// so the value is accepted for wire compatibility and is not persisted.
+    #[serde(rename = "toolId")]
+    _tool_id: Option<String>,
     command: String,
     decision: tokage_core::auth::UserDecision,
     pattern: Option<String>,

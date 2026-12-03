@@ -1,0 +1,34 @@
+# V03 · Cursor Agent 与 Grok Build CLI
+
+2026-12-03，macOS 27.0 arm64。Grok Build 统一版保留了 `agent`。在空目录全新安装官方 `2.0.9` 时，`grok`、`agent`、`cursor-agent` 指向同一份二进制。在已经装有旧 Cursor 的目录安装统一版时，`agent` 和 `grok` 启动新版，原有 `cursor-agent` 仍启动旧版。Tokage 在这个实际并存的环境中选了旧版。[官方迁移说明](https://docs.grok.com/build/whats-new)、[本机脱敏证据](reliability-evidence/cli-gaps/v03-cursor-grok-macos-20261203.json)
+
+## 命令名与安装方式
+
+| 环境 | `agent --version` | `cursor-agent --version` | `grok --version` | Tokage 自动选择 |
+| --- | --- | --- | --- | --- |
+| 日常 Mac，登录 shell | `2026.11.22-e9042b2` | 同一旧版 | PATH 中无此命令 | 日常旧版 `cursor-agent`，卡片就绪 |
+| 空 HOME 安装官方统一版 | `grok 2.0.9 … [unified]` | 同一统一版 | 同一统一版 | 新版 `cursor-agent` |
+| 独立 HOME 先装 Cursor `2026.12.02-8b70b6c`，再运行统一版安装器 | `grok 2.0.9 … [unified]` | `2026.12.02-8b70b6c` | 同 `agent` | 仍选旧版 `cursor-agent` |
+| PATH 中只保留统一版 `grok` | 无 | 无 | `grok 2.0.9 … [unified]` | 未安装 |
+
+Tokage 按命令名先搜索全部 PATH 中的 `cursor-agent`，然后搜索 `agent`。只提供新版 `agent` 时识别成功。把新版 `agent` 放在 PATH 的第一项、旧版 `cursor-agent` 放在第二项，仍会选中旧版。桌面可通过「自定义可执行路径」明确选择三个入口中的任意一个。[可执行文件发现](../src-tauri/crates/tokage-native/src/providers.rs)
+
+官方给现有 Cursor 用户的就地迁移命令是 `cursor-agent update --channel grok`。在两个未登录的测试 HOME 中，11 月 22 日版和 12 月 2 日版均识别了该命令，并要求先登录。上表的并存测试走的是公开安装器。当天统一版安装器提供 `2.0.9`，通用 Grok 安装器在另一空 HOME 中提供 `1.0.100`。检查 `--version` 可以区分这两个渠道。日常账号的命令和 shell 配置在核查前后比对一致。[官方统一版安装器](https://x.ai/cli/unified/install.sh)、[通用安装器](https://x.ai/cli/install.sh)
+
+## Tokage 对接情况
+
+| 项目 | 观察与边界 |
+| --- | --- |
+| 登录和模型列表 | 日常旧版的 `status --format json` 返回已登录，`about --format json` 有订阅字段，`models` 可列出账号模型。统一版的三个入口均兼容现有 `status` 和 `about` JSON 命令。空 HOME 的状态明确为未登录，模型列表只给出 `default` 占位项。签名隔离桌面逐个选择三个入口，版本均为 `2.0.9`，状态均为「需要登录」。切回日常旧版后恢复就绪。 |
+| 版本判断 | 生产适配器的范围是 `>= 2026.10.01`，记录样本也是日期版本。生产比较器接受本机旧版，判定 `2.0.9` 越界。按现有代码，其他探测本应返回「就绪」的统一版会被标为「版本不支持」。空账号桌面优先显示登录状态。 |
+| 发起任务和流式输出 | 两个旧别名和 `grok` 均接受 Tokage 的 `-p --output-format stream-json --stream-partial-output`、`--model`、`--trust --workspace`、只读角色的 `--mode ask` 和 `--resume`。在断网的空 HOME 中运行三组实际参数，均到达登录检查，退出码为 1，没有输出模型事件。成功文本、工具事件、拒绝事件和完成标记仍需登录样本。 |
+| 会话与权限 | 统一版文档给出的会话目录是 `~/.grok/sessions`。Tokage 当前扫描 `~/.cursor/chats`，Direct 的权限检查读取旧 Cursor 配置。在独立 HOME 中以生产 macOS Cursor 沙箱创建空文件，旧目录成功，Grok 会话目录返回 EPERM。终端接管命令还固定使用 `cursor-agent --resume`，并存时可能指向另一份 CLI。 |
+| 用量和认证来源 | 当前 Cursor 路径识别 `CURSOR_API_KEY`，额度查询使用旧交互界面的 `/usage`。统一版帮助提供 `grok usage --json`，官方也支持 `XAI_API_KEY`。本轮没有使用有效的 xAI key 或已登录的 Grok 订阅，也没有发起在线额度查询。 |
+
+统一版的 ACP 入口 `grok agent stdio` 接受真实的 `initialize` 并声明支持加载会话。创建空会话时返回需要认证。Tokage 现有 Cursor 适配器使用 headless CLI 和自己的流解析器，ACP 握手仅证明 CLI 提供该入口。[Tokage 启动参数与解析器](../src-tauri/crates/tokage-native/src/chat/cursor.rs)、[版本范围与终端接管](../src-tauri/crates/tokage-native/src/chat/adapter.rs)、[Tokage 会话读取](../src-tauri/crates/tokage-native/src/session.rs)、[官方会话目录](https://docs.grok.com/build/features/sessions)、[Grok 脚本和 ACP](https://docs.grok.com/build/cli/headless-scripting)
+
+## 下一步
+
+先让 Tokage 按别名解析出的实际版本区分旧 Cursor、Grok 1.x 和统一版 2.x，处理只装 `grok`、新旧并存及手动指定路径三种情况，并让终端恢复沿用选中的入口。随后补统一版的会话目录和权限读取，在已登录的隔离账号中验证流式任务、工具拒绝、跨进程恢复和额度归属。
+
+核查基线为 `1c30aec`。独立构建的 Tokage CLI 执行了发现测试，桌面使用签名测试 App，对应产品提交 `c036c3f`，两者的应用源码相同。Cursor 原生回归 22 项通过，2 项真实调用测试跳过。模型调用和在线额度查询均为 0，测试 App 原生请求记录前后均为 15 条。[验证记录](reliability-evidence/cli-gaps/v03-cursor-grok-macos-20261203.json)

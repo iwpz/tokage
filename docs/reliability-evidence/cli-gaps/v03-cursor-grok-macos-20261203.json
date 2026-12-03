@@ -1,0 +1,275 @@
+{
+  "date": "2026-12-03",
+  "platform": "macOS 27.0 arm64",
+  "protocol": "external-ui-v1",
+  "source": "1c30aecfd34c6e39db26822fd6d7ac44b32cf2e9",
+  "desktopSource": "c036c3ff19214a6abe579f5c7625b04f44b9d6e5",
+  "desktopBinarySha256": "29e27fb6a30369971c6cf20ecd2f5c70814ba0867541e1066faa694b8e713403",
+  "method": "The normal signed isolated desktop Settings and the public Tokage CLI providers list used the same application sources. Temporary launcher scripts only selected vendor executables and isolated their environments. Raw account responses, user identity and credentials are excluded.",
+  "evidenceDirectory": "~/Documents/tokage-validation/v03-cursor-grok-0xj88qzo",
+  "modelCalls": 0,
+  "onlineQuotaQueries": 0,
+  "officialReferences": {
+    "announcement": "https://grok.com/news/cursor-is-now-grok-build",
+    "migration": "https://docs.grok.com/build/whats-new",
+    "installer": "https://x.ai/cli/unified/install.sh",
+    "headless": "https://docs.grok.com/build/cli/headless-scripting",
+    "sessions": "https://docs.grok.com/build/features/sessions"
+  },
+  "dailyShell": {
+    "agent": {
+      "type": "command",
+      "onPath": true,
+      "version": "2026.11.22-e9042b2"
+    },
+    "cursor-agent": {
+      "type": "command",
+      "onPath": true,
+      "version": "2026.11.22-e9042b2"
+    },
+    "grok": {
+      "type": "none",
+      "onPath": false
+    },
+    "grok-build": {
+      "type": "none",
+      "onPath": false
+    },
+    "cursor": {
+      "type": "command",
+      "onPath": true
+    }
+  },
+  "dailyLegacyStatus": {
+    "statusJsonAuthenticated": true,
+    "aboutJsonHasSubscriptionField": true,
+    "modelsListed": true
+  },
+  "freshUnified": {
+    "publishedVersion": "grok 2.0.9 (a43f92cc35ed, public 1.0.100) [unified]",
+    "sha256MatchesVendor": true,
+    "binarySha256": "ae306146385d3b35419c719e580042b08ed6dab6ebb156338722f5a012fa71e9",
+    "sameExecutableVia": [
+      "agent",
+      "cursor-agent",
+      "grok"
+    ],
+    "grokBuildDashedAliasPresent": false
+  },
+  "standardGrokFeedControl": {
+    "url": "https://x.ai/cli/install.sh",
+    "version": "grok 1.0.100 (a43f92cc35ed)",
+    "links": [
+      "agent",
+      "grok"
+    ]
+  },
+  "vendorInstallOverExistingLegacy": {
+    "before": {
+      "grok": null,
+      "agent": {
+        "version": "2026.12.02-8b70b6c",
+        "target": ".local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
+      },
+      "cursor-agent": {
+        "version": "2026.12.02-8b70b6c",
+        "target": ".local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
+      }
+    },
+    "after": {
+      "grok": {
+        "version": "grok 2.0.9 (a43f92cc35ed, public 1.0.100) [unified]",
+        "target": ".grok/downloads/agent-host-2.0.9-macos-aarch64"
+      },
+      "agent": {
+        "version": "grok 2.0.9 (a43f92cc35ed, public 1.0.100) [unified]",
+        "target": ".grok/downloads/agent-host-2.0.9-macos-aarch64"
+      },
+      "cursor-agent": {
+        "version": "2026.12.02-8b70b6c",
+        "target": ".local/share/cursor-agent/versions/2026.12.02-8b70b6c/cursor-agent"
+      }
+    },
+    "tokageExecutable": "cursor-agent",
+    "tokageVersion": "2026.12.02-8b70b6c",
+    "tokageStatus": "NEEDS_LOGIN"
+  },
+  "authenticatedChannelMigration": {
+    "switchCommand": "cursor-agent update --channel grok",
+    "testedInEmptyHomesWith": [
+      "2026.11.22-e9042b2",
+      "2026.12.02-8b70b6c"
+    ],
+    "exit": 1,
+    "requiresCursorLoginFirst": true,
+    "successfulAccountMigrationVerified": false
+  },
+  "tokageDiscovery": {
+    "legacy-only": {
+      "status": "NEEDS_LOGIN",
+      "version": "2026.11.22-e9042b2",
+      "selectedExecutable": "cursor-agent",
+      "inFirstPathEntry": true,
+      "adapterRange": ">= 2026.10.01",
+      "sample": "2026.10.01",
+      "modelRows": 0
+    },
+    "unified-installer": {
+      "status": "NEEDS_LOGIN",
+      "version": "2.0.9",
+      "selectedExecutable": "cursor-agent",
+      "inFirstPathEntry": true,
+      "adapterRange": ">= 2026.10.01",
+      "sample": "2026.10.01",
+      "modelRows": 0
+    },
+    "only-agent": {
+      "status": "NEEDS_LOGIN",
+      "version": "2.0.9",
+      "selectedExecutable": "agent",
+      "inFirstPathEntry": true,
+      "adapterRange": ">= 2026.10.01",
+      "sample": "2026.10.01",
+      "modelRows": 0
+    },
+    "only-grok": {
+      "status": "NOT_INSTALLED",
+      "version": null,
+      "selectedExecutable": null,
+      "inFirstPathEntry": null,
+      "adapterRange": ">= 2026.10.01",
+      "sample": "2026.10.01",
+      "modelRows": 0
+    },
+    "new-agent-first-legacy-cursor-second": {
+      "status": "NEEDS_LOGIN",
+      "version": "2026.11.22-e9042b2",
+      "selectedExecutable": "cursor-agent",
+      "inFirstPathEntry": false,
+      "adapterRange": ">= 2026.10.01",
+      "sample": "2026.10.01",
+      "modelRows": 0
+    }
+  },
+  "desktop": {
+    "daily-legacy": {
+      "status": "Ready",
+      "version": "2026.11.22-e9042b2",
+      "displayedPathMatches": true
+    },
+    "unified-cursor-agent": {
+      "status": "Needs login",
+      "version": "2.0.9",
+      "displayedPathMatches": true
+    },
+    "unified-agent": {
+      "status": "Needs login",
+      "version": "2.0.9",
+      "displayedPathMatches": true
+    },
+    "unified-grok": {
+      "status": "Needs login",
+      "version": "2.0.9",
+      "displayedPathMatches": true
+    },
+    "restored": {
+      "status": "Ready",
+      "version": "2026.11.22-e9042b2",
+      "displayedPathMatches": true
+    }
+  },
+  "worktreeSandbox": {
+    "versionComparisons": [
+      "2026.11.22-e9042b2: Some(true)",
+      "2.0.9: Some(false)",
+      "1.0.100: Some(false)"
+    ],
+    "createInsideIsolatedHome": {
+      ".cursor/chats": {
+        "canCreate": true,
+        "exit": 0,
+        "osDenied": false
+      },
+      ".grok/sessions": {
+        "canCreate": false,
+        "exit": 1,
+        "osDenied": true
+      }
+    }
+  },
+  "unifiedManagement": {
+    "allThreeAliasesReturnedLocalSignedOutJson": true,
+    "aboutReturnedCliVersion": true,
+    "modelsOnEmptyHome": {
+      "exit": 0,
+      "realCatalogVerified": false,
+      "placeholder": "default"
+    }
+  },
+  "unifiedHeadless": {
+    "oldArgumentSetsAccepted": [
+      "direct",
+      "read-only (--mode ask)",
+      "resume (--resume ID)"
+    ],
+    "negativeFlagControlExit": 2,
+    "exactLaunchOutcomeForAllThreeAliases": "Unauthenticated, exit 1 before receiving stdout events. The isolated OS sandbox denied all IP connections.",
+    "streamResultVerified": false,
+    "modelSessionResumeVerified": false,
+    "permissionBehaviorDuringATurnVerified": false
+  },
+  "acp": {
+    "promptSent": false,
+    "initialize": {
+      "ok": true,
+      "errorCode": null,
+      "requiresAuth": false
+    },
+    "advertisedLoadSession": true,
+    "emptySession": {
+      "ok": false,
+      "errorCode": -32000,
+      "requiresAuth": true
+    }
+  },
+  "environmentKeyCoverage": "The current Cursor adapter inspects CURSOR_API_KEY. An inert XAI_API_KEY was probed offline. Authenticated xAI API-key use and billing were not established.",
+  "quota": "Inspected usage --help only. No subscription quota request. Tokage still uses the legacy interactive /usage reader.",
+  "validation": {
+    "cursorRustPassed": 22,
+    "cursorRustIgnored": 2,
+    "isolationCheck": "passed",
+    "independentPublicCliBuild": "passed",
+    "desktopSourceMatches": true,
+    "personalExecutableLinksAndShellFilesMatchBefore": true
+  },
+  "restore": {
+    "originalPathRestored": true,
+    "isolatedAppQuit": true,
+    "nativeTurnRecords": [
+      15,
+      15
+    ],
+    "onlineQuotaEnabled": false,
+    "debugProviderEnabled": false
+  },
+  "sha256": {
+    "request.json": "74ddbd9a62282738e257ff0231052b5154952ec91104188887f3a5fbe03febdf",
+    "shell.json": "c1d60892091aea991da499a49eba36a256bc64b32c7b0149e9b48f132c9a7325",
+    "official-cursor-install.sh": "76a32feb3d12a70eef73507e696c648e8bb0c8b7264495f81c42fcaf71738f3f",
+    "official-install.sh": "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906",
+    "unified-install.sh": "1f5b1d5fa298d132ddbc8800ccb12fa87d4d6e5d891e892c506346d375f2e6e8",
+    "published.sha256": "df631a41eb00cd684c34b70241633b4703cb681e65ba229993219969e1c832d0",
+    "contracts.json": "50ce813e73a8ed9b79ecdf4e3f569baf8d4d4af6544564388e0280b1739c5b17",
+    "legacy-account.json": "581da5db853af598e57e7681c6253963d12a10ab82d1051e90d06c4e17d7f4b8",
+    "discovery.json": "722b045dfc8a41970f24779282d162246ef94357430e4b9fd4b28f680b72eca7",
+    "desktop.json": "1e344fc057b3c95f5748feb38241f55bfa0f2e19649065c464befc427534f38c",
+    "restore.json": "8639b705b7e15a36a96799d727c8a93cbd1f531fbd46419b8805928845683b74",
+    "policy-check.json": "99cc61cc34fdec6989af1c7e7b7246243f8e1b75d35a66314e3078a7d0b5c3a2",
+    "coexist.json": "615f30fbd89ef3995bdd1f7368e688a472a11fc7764f237bcf807b5729559972",
+    "older-channel.json": "c0461988492be488ef28a5fed5af4e0a86cf140529c6db134f2200f0f4eb3dd1",
+    "inert-env.json": "ff8b4880ea54c3c1b900d46f5155055bd0384968e50ef03f209638da158065e1",
+    "acp.json": "d08e9db694a1a1ee55ec5412e0f6d27f5451be7c386959525ace6012e3efa75d",
+    "empty-session.json": "fde026d1f7ede97e43ce1f05b94a59a6f806b0447ad97c714764188ce8b410a2",
+    "cursor-tests.log": "bfa8ca836a2f45e47a6d8c2107cc437f6902efe1694136ce78fb92d1bd5e6665"
+  }
+}

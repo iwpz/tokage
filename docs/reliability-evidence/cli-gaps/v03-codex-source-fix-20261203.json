@@ -1,0 +1,153 @@
+{
+  "date": "2026-12-03",
+  "protocol": "external-ui-v1",
+  "platform": "macOS arm64",
+  "cli": {
+    "version": "codex-cli 0.172.0",
+    "sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6"
+  },
+  "product": {
+    "source": "c036c3ff19214a6abe579f5c7625b04f44b9d6e5",
+    "bundleId": "dev.tokage.externaltest.9888445d9a124743a6274aba23f051c8",
+    "configSha256": "baffa085f90fe8de522a284bf33b5c52a3ab47976426cc73c1445a3b0b301dc9",
+    "binarySha256": "29e27fb6a30369971c6cf20ecd2f5c70814ba0867541e1066faa694b8e713403"
+  },
+  "baseline": "v03-codex-auth-sources-20261203.json",
+  "method": "Release built in a separate checkout of the product commit. The signed isolated desktop used its normal custom executable field. No model turn, remote key validation, gateway HTTP request or online quota query was needed.",
+  "gatewayOracle": "The installed CLI independently reported the selected ID and URL origin via modelProvider/list. The observer checked both against the desktop values before replacing them with aliases here.",
+  "gateways": {
+    "gateway-a": {
+      "selectionMatches": true,
+      "type": "customGateway",
+      "configuredOriginMatches": true,
+      "loginStatus": "chatgpt",
+      "configuredRequiresOpenaiAuth": true
+    },
+    "gateway-b": {
+      "selectionMatches": true,
+      "type": "customGateway",
+      "configuredOriginMatches": true,
+      "loginStatus": "chatgpt",
+      "configuredRequiresOpenaiAuth": false
+    }
+  },
+  "desktopRows": {
+    "default": {
+      "status": "Ready",
+      "login": "Signed in with ChatGPT",
+      "gateway": "OpenAI",
+      "plan": "present"
+    },
+    "gateway-a": {
+      "status": "Ready",
+      "login": "Signed in with ChatGPT",
+      "gateway": "gateway-a",
+      "plan": "unknown"
+    },
+    "gateway-b": {
+      "status": "Ready",
+      "login": "Signed in with ChatGPT",
+      "gateway": "gateway-b",
+      "plan": "unknown"
+    },
+    "named-profile": {
+      "status": "Auth unknown",
+      "login": "Unknown",
+      "gateway": "unknown",
+      "plan": "unknown"
+    },
+    "profile-base": {
+      "status": "Ready",
+      "login": "API key configured",
+      "gateway": "OpenAI",
+      "plan": "unknown"
+    },
+    "gateway-b-base-fixture": {
+      "status": "Auth unknown",
+      "login": "OpenAI login not required",
+      "gateway": "fixture",
+      "plan": "unknown"
+    },
+    "keyring": {
+      "status": "Needs login",
+      "login": "Signed out",
+      "gateway": "OpenAI",
+      "plan": "unknown"
+    },
+    "auto": {
+      "status": "Ready",
+      "login": "Signed in with ChatGPT",
+      "gateway": "OpenAI",
+      "plan": "unknown"
+    },
+    "restored": {
+      "status": "Ready",
+      "login": "Signed in with ChatGPT",
+      "gateway": "OpenAI",
+      "plan": "present"
+    }
+  },
+  "defaultPlanCheck": "On entry and after restoring the executable, the visible plan matched the claim for the selected file account. Only a Boolean comparison was retained.",
+  "firstAttempt": {
+    "source": "987e41cd624c11c6bec04cfdd223fd895acf9c5f",
+    "gatewayChecksPassed": true,
+    "externalHomeConfig": "Codex could not open its installation_id during app-server startup. The API key login was detected, but the route was unknown. In the separate no-OpenAI-auth gateway fixture the initial card incorrectly suggested signing in.",
+    "observer": "On a later control, macOS did not transfer focus to the path field. The observer restored the executable and quit. The final run reselected the normal text field and required confirmed focus before typing.",
+    "signedAppQuit": true,
+    "archive": "attempt1",
+    "desktopSha256": "ae0e21a030ac21353eae8514d7d1a57d438d0f6a62fc657e91b0148018521b16"
+  },
+  "secondAttempt": {
+    "source": "968769f98f91c4961e9acf813f0afe30337efd74",
+    "result": "The config probe exceeded its deadline for the default account when Codex used an empty temporary SQLite directory. Both the default gateway and plan showed unknown. Reusing the existing CLI state index resolved the timeout.",
+    "archive": "attempt2",
+    "signedAppQuit": true
+  },
+  "boundaries": [
+    "A named-profile launcher which cannot run login status or app-server yields unknown login, route and plan. No default-file fallback.",
+    "The configured API key was an inert local fixture. The two real gateways were selected separately from the existing Mac configuration.",
+    "Keychain had no signed-in Codex entry. Auto reported ChatGPT, while its plan remained unknown.",
+    "Independent account/read (refreshToken=false) for the default account returned -32603 with outbound IP blocked. The selected file account supplied the local plan reference."
+  ],
+  "validation": {
+    "rustPassed": 443,
+    "rustFailed": 0,
+    "rustIgnored": 32,
+    "frontendPassed": 728,
+    "typecheckAndReleaseBuild": "passed",
+    "cliCargoCheckLocked": "passed",
+    "i18n": "passed",
+    "isolation": "passed"
+  },
+  "modelCalls": 0,
+  "onlineQuotaReads": 0,
+  "onlineQuotaConsent": false,
+  "debugProviderEnabled": false,
+  "completion": {
+    "restoredPath": true,
+    "signedAppQuit": true,
+    "turnsBeforeAfter": [
+      15,
+      15
+    ]
+  },
+  "evidenceDirectory": "~/Documents/tokage-validation/v03-codex-fix-HefjuHnY",
+  "sha256": {
+    "request.json": "b6fcddde80508f177378939f6233005d1933a205135fbf97fd6543cedd74549c",
+    "build.json": "598df8140a60efccefa2c425e552adaf46728f84a5efaa3306e965702f3ea184",
+    "oracle.json": "b38c7f6dd07de76de4aa811825dd9a6e1b5e404c9a550b46682dfaf8a7f2e05c",
+    "desktop.json": "9dc699ec44337ae5813277cdc15a506d187a93dc40db6cbfcf5c0944339f5504",
+    "restore.json": "f2ae1da160f5177411e126cbbf63693a8644f55447f3240379c6167bae13b45b",
+    "candidate-native.log": "edd0a0f87cda852cb7ab21aa79769a6fd812f2757a327b8835f186b27e242110",
+    "candidate-frontend.log": "17833899d10289ceb8874634fc048e6938572489799fd9baaa55f169d71a44ee",
+    "candidate-i18n.log": "1a2a318c47d54c39fceb782befda22478ca843d5dbad82563ecc0e803d7f15d3",
+    "candidate-isolation.log": "3c0a2d6057d23948507fdaf156b821bd0f17c5af18cecbf33e184c80833f2793",
+    "candidate-cli.log": "aa68679ee18e04d2455430242dbb778e63953754b326ca135f76d4ffebe29ef3",
+    "release.log": "5440308b1832f3b0b875c2b665860443cdeee4260afcec8961670b8671d9fa19",
+    "desktop_accept.py": "19b573650024de73455231fa099bfcf5ecf95ff758531d7943e298f12d82c301",
+    "default_plan.py": "c7bf9099463959f1079f0faf32b87ebdf3b67482b8ab71095e661ef1aa673a0c",
+    "oracle.py": "6a7bb23a927f3eb24e1d0d8cef5802bc7b094e65146bdb36c9d13786be987d93",
+    "metadata-timing.json": "77e170bb0710372b8c8e7b4eabe7293faf31fc9361114644f61c65c0ef39e983",
+    "desktop-final.log": "00203d29f4fdf2df4129a6a9a506c406a544f68bf67ddfbc02f7a810214a0464"
+  }
+}

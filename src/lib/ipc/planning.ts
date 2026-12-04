@@ -11,7 +11,6 @@ import { browserDemoPlans, mockDecideRepairAction } from "./mock";
 import { getProviderUtilizationNow, listProviderHealth } from "./runtime";
 import type { AppendMessageRoute, AttemptRow, AvailableModel, CalibrationStatus, CompactIntent, ContextActionHistoryRow, DeliverySummary, DispatchIneligibleReason, FailureEvidence, GateCommandResult, GateRunRow, LearnedStatRow, PersistPlanResult, PickDispatchInput, PickDispatchOutput, PipelineState, Plan, PlanAllocationResult, PlanDiff, PlanSpec, RecordPlanApprovedResult, RepairDecision, RepairStep, RepoDigest, ScopeValidationResult, TaskAssignment, TaskBriefInput, TaskExecutionReport, TaskItem, TaskOutcomeRow, TaskReport, TaskReportRow, TaskSize, TriageMessageParams, TriageResult, ValidationResult, WindowConfig } from "./types";
 import type { ProviderId } from "./providerTypes";
-import { fallbackTerminalResumeArgv } from "../nativeSessionResume";
 
 export async function getRepoDigest(
   path: string,
@@ -732,6 +731,7 @@ export async function terminalResumeCommand(
   if (!hasBackend && threadId?.startsWith("tokage-debug:")) return null;
   if (!hasBackend) {
     if (!threadId) return null;
+    const { fallbackTerminalResumeArgv } = await import("../nativeSessionResume");
     const argv = fallbackTerminalResumeArgv(provider, threadId);
     if (!argv) return null;
     const escaped = `'${cwd.replace(/'/g, `'\\''`)}'`;

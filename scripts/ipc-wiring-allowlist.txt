@@ -1,16 +1,4 @@
-# Tauri commands with no production TS caller yet.
+# Tauri commands with no direct production invoke("name") caller.
 # Format: <command>  <reason>
-# Disposition from docs/reference/legacy-contracts.md appendix C; remove entries as F13–F17 wire or delete them.
 
-# F17.c deleted: get_builtin_knowledge_pack, classify_command, record_usage_event,
-# list_usage_events, get_provider_proxy_status, list_savings_events_cmd,
-# record_provider_failure_cmd, reset_provider_failures_cmd.
-# trip_provider_melt_cmd kept — F15 soft-melt path in providers.ts (disposition: wired, not delete).
-
-# validate_task_brief_header_cmd / validate_window_continuity_cmd /
-# validate_user_message_integrity_cmd — wired in taskRunner (R9/R10).
-
-list_task_outcomes  backend-only listing; UI uses list_learned_stats (F14.g); FE wrapper removed in m1c
-list_context_actions_cmd  backend-only historical context-action inspection; FE wrapper removed in m1c (docs/reliability-m2f.md)
-list_native_sessions  backend-only native CLI session listing; FE wrapper removed in m1c pending UI (F17.a)
-save_session_plan  retained for compatibility with older and debug callers. The current Plan flow uses ensure_project_context and structured plan persistence.
+host_call  desktop bridge into the shared host; production UI calls the same commands with POST /api/invoke

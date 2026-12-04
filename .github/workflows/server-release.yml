@@ -1,0 +1,189 @@
+name: Release server (macOS, Linux, Windows)
+run-name: Server ${{ inputs.version }} (${{ inputs.platform }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "发布版本号（例如 0.1.2-beta，无需前缀 v）"
+        required: true
+        default: "0.1.2-beta"
+        type: string
+      platform:
+        description: "构建目标（all=三平台，macos=Apple Silicon，linux=Ubuntu 22.04 x64，windows=x64）"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - macos
+          - linux
+          - windows
+      prerelease:
+        description: "标记为 Pre-release（预发布版）"
+        required: false
+        default: true
+        type: boolean
+      draft:
+        description: "创建为草稿（Draft Release）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Reliability
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reliability.yml
+
+  build:
+    name: Server (${{ matrix.label }})
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: >-
+          ${{
+            fromJSON(
+              inputs.platform == 'macos' && '[{"label":"macOS-ARM64","os":"macos-latest","target":"aarch64-apple-darwin","artifact":"server-macos-arm64"}]' ||
+              inputs.platform == 'linux' && '[{"label":"Linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","artifact":"server-linux-x64"}]' ||
+              inputs.platform == 'windows' && '[{"label":"Windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"server-windows-x64"}]' ||
+              '[{"label":"macOS-ARM64","os":"macos-latest","target":"aarch64-apple-darwin","artifact":"server-macos-arm64"},{"label":"Linux-x64","os":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","artifact":"server-linux-x64"},{"label":"Windows-x64","os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"server-windows-x64"}]'
+            )
+          }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set release version (${{ inputs.version }})
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: node scripts/set-version.mjs "$INPUT_VERSION"
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust build cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "cli -> target"
+          key: server-${{ matrix.target }}
+
+      - name: Install Linux build packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build web UI
+        run: |
+          npm run check:i18n
+          npm run build
+          test -f dist/index.html
+
+      - name: Build server binary (${{ matrix.target }})
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --manifest-path cli/Cargo.toml --target "$TARGET"
+
+      - name: Pack server archive
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          NORM_VER="$(node -p "require('./package.json').version")"
+          NAME="tokage-server_${NORM_VER}_${TARGET}"
+          STAGE="${RUNNER_TEMP}/${NAME}"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/dist"
+          BIN="cli/target/${TARGET}/release/tokage"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            BIN="${BIN}.exe"
+            cp "$BIN" "$STAGE/tokage.exe"
+          else
+            cp "$BIN" "$STAGE/tokage"
+            chmod +x "$STAGE/tokage"
+          fi
+          cp -a dist/. "$STAGE/dist/"
+          test -f "$STAGE/dist/index.html"
+          "$BIN" --version
+          "$BIN" serve --help >/dev/null
+          mkdir -p release-assets
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            powershell.exe -NoProfile -Command "Compress-Archive -Force -Path '${STAGE}' -DestinationPath '${GITHUB_WORKSPACE}/release-assets/${NAME}.zip'"
+          else
+            tar -czf "release-assets/${NAME}.tar.gz" -C "$RUNNER_TEMP" "$NAME"
+          fi
+          ls -lh release-assets/
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Normalize version and generate Release Notes
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          RAW_VER="${INPUT_VERSION#v}"
+          RAW_VER="${RAW_VER#V}"
+          TAG_NAME="server-v${RAW_VER}"
+          echo "version=${RAW_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          sed "s/{{VERSION}}/${RAW_VER}/g" .github/SERVER_RELEASE_NOTES.md > RELEASE_BODY.md
+          cat RELEASE_BODY.md
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-assets
+          pattern: server-*
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release (${{ steps.meta.outputs.tag }})
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "Tokage Server ${{ steps.meta.outputs.tag }}"
+          body_path: RELEASE_BODY.md
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ inputs.prerelease }}
+          files: dist-assets/*
+          fail_on_unmatched_files: true

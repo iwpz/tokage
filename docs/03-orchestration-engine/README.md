@@ -11,7 +11,7 @@ Reliability acceptance (2026-10-19): [m2g](../reliability-m2g.md) distinguishes 
 1. Turn the plan’s task graph into an executable queue; schedule by dependencies and resource constraints.
 2. Pass artifacts between tasks: upstream task reports and changes become downstream input.
 3. Run acceptance gates locally after each task completes.
-4. On gate failure, run repair fallback and feed results to the matching engine for learning.
+4. On gate failure, retry in the same window or block the task. Do not select another model.
 5. Support pause, resume, cancel, retry, and resume-after-restart from checkpoint.
 
 > m1 has passed code and local automation acceptance. Real CLI, desktop interactions and cross-process crash acceptance remain open. See [m1g acceptance](../reliability-m1g.md) and linked m1a–m1f records for state, persistence and recovery boundaries.
@@ -75,7 +75,7 @@ Slot accounting (D1):
 - Concurrency caps: global from setting `maxParallel`; per Provider from definition pack `providers.<id>.concurrency_hint` (default 2) ([09 §3](../09-guardrails/README.md)).
 - Write scope conflict: candidate waits if its `write_scope` intersects scopes held by occupying tasks (`scope::scopes_overlap`).
 - Contract deviation: task `DONE` with non-empty `contractDeviations` (and not “none”) → add to `deviationSources`; all transitive downstream `contractDeviationPaused`, board banner “Confirm continue”, then remove and re-dispatch.
-- Melting: before start, if task’s model Provider is melted, matching re-assigns; running tasks are not migrated.
+- Melting: a melted provider pauses tasks that name it. Running tasks are not moved to another model.
 - Budget: plan estimate confirmed at review; when actual cumulative cost exceeds estimate by 50%, pause queue and prompt (configurable).
 
 ## 4. Task Input and Artifacts
@@ -143,31 +143,15 @@ Naming: `sid8` = first 8 alphanumeric chars of session id; integration branch `t
 Trailing `testing` domain tasks usually depend on all implementation tasks:
 
 - Role mapping (F13.e): `domain == "testing"` → `TESTER`, `"review"` → `REVIEWER`, else `EXECUTOR` (written to `ChatRequest.role` and `tasks.role`).
-- Matching assigns low-cost models meeting `testing` domain bar.
+- The planner names the testing task's model the same way as any other task.
 - Brief includes contracts (test basis) and all upstream change lists, not implementation conversation; fixed header `TASK_BRIEF_FIXED_HEADER` unchanged (R10); test tasks append optional “### Defects found” in task report format section.
 - Gate commands are project full test commands.
 
 If test finds implementation defects (test correct but implementation violates contract), test model lists defects in report (each line `- <implementation task id>: <description>`); orchestration calls `generate_implementation_fix_task` for `<id>-fix` (depends on test task, `write_scope` from implementation task), not let test model edit implementation. Re-test after fix is user re-running test task.
 
-## 8. Repair Fallback
+## 8. Repair
 
-Goal is first-time success; repair is safety net; its rate (1 − first-pass rate) is core matching quality metric.
-
-Production path: ordinary gate failure → `decide_repair_action` (optional `is_provider_melted`: when true skip same window, reassign directly) → `repairSteps[taskId]` persisted; each step logs “Step N: same-window repair / reassign / block”.
-
-```
-Ordinary gate failure (scope/evidence faults block directly)
-  │
-  ├─ Step 1: repair in same execution window (VERIFYING → REPAIRING → RUNNING)
-  │     resume = threadIds[taskId]; phase = REPAIR; append failure evidence
-  │     no thread id → degrade to step 2
-  │
-  ├─ Step 2: still fail → `reassign_task` (exclude current model)
-  │     new window (no resume), brief with failure evidence and prior change list
-  │
-  └─ Step 3: still fail → BLOCKED
-        options: replan to split task / user terminal takeover / skip
-```
+A failed gate can return the diagnostics to the same execution window once, when that window has a resumable thread. If it cannot continue, or the provider is melted, the task blocks. Tokage does not select another model. The user can replan, take over the worktree, or skip.
 
 ### Terminal takeover (S1 / F10)
 
@@ -179,7 +163,7 @@ Ordinary gate failure (scope/evidence faults block directly)
 
 Also: subagent sensitive command approval → `BLOCKED` (“Waiting for approval”), unrelated to repair ladder; after approve/deny `resume` same CLI session ([11 §4.3](../11-command-authorization/README.md)), then still gate / repair path above.
 
-- Each step outcome written to `task_outcomes` (F14); matching updates success probability for that model in that domain.
+- The task record keeps the failure and any same-window repair. It does not change `assigned_model`.
 - Per-task repair cost counts toward plan cost; when plan total repair cost exceeds 30% of estimate, budget red line ([09 §6](../09-guardrails/README.md)).
 
 ## 9. Plan Completion

@@ -11,7 +11,7 @@
 1. 把计划中的任务图转化为可执行的队列，按依赖与资源约束调度。
 2. 在任务之间传递产物：上游的任务报告与改动成为下游的输入。
 3. 每个任务完成后在本地执行验收关卡。
-4. 在验收失败时执行修复兜底，并把结果反馈给匹配引擎学习。
+4. 验收失败时，在同一窗口重试，或阻塞任务。不另选模型。
 5. 支持暂停、恢复、取消、重试，以及应用重启后的断点续跑。
 
 > m1 已完成代码与本机自动化验收；这不等于真实 CLI、桌面操作或跨进程崩溃验收。状态、持久化及恢复边界以 [m1g 验收记录](../reliability-m1g.md) 与所链 m1a–m1f 记录为准。
@@ -75,7 +75,7 @@ on event (TaskStateChanged / ProviderRecovered / SlotFreed / PlanApproved / Devi
 - 并发上限：全局取设置 `maxParallel`；单 Provider 取定义包 `providers.<id>.concurrency_hint`（缺省 2）（[09 §3](../09-guardrails/README.zh-CN.md)）。
 - 写入范围冲突：占用写入范围的任务与候选的 `write_scope` 有交集时后者等待（`scope::scopes_overlap`）。
 - 契约偏离：任务 `DONE` 且 `contractDeviations` 非空（且不是「无」）→ 加入 `deviationSources`；其传递下游全部 `contractDeviationPaused`，看板横幅「确认继续」后移除并重新派发。
-- 熔断：任务启动前若其模型所在 Provider 已熔断，由匹配引擎重新分配；运行中的任务不迁移。
+- 熔断：点名该供应商的任务等待。运行中的任务不改到另一个模型。
 - 预算：计划预估成本在审阅时已确认；实际累计成本超出预估 50% 时暂停队列并提示（可配置）。
 
 ## 4. 任务的输入与产物
@@ -143,31 +143,15 @@ on event (TaskStateChanged / ProviderRecovered / SlotFreed / PlanApproved / Devi
 计划末尾的 `testing` 领域任务通常依赖全部实现任务：
 
 - 角色映射（F13.e）：`domain == "testing"` → `TESTER`，`"review"` → `REVIEWER`，其余 `EXECUTOR`（写入 `ChatRequest.role` 与 `tasks.role`）。
-- 由匹配引擎分配给在 `testing` 领域达标的低成本模型。
+- 测试任务的模型同样由规划模型写在该任务上。
 - 简报包含契约（测试的依据）与所有上游改动清单，不包含实现过程的对话；固定头部 `TASK_BRIEF_FIXED_HEADER` 不变（R10），测试任务在「任务报告格式」段追加可选的「### 发现的缺陷」。
 - 关卡命令为项目的完整测试命令。
 
 若测试任务发现实现缺陷（测试正确但实现不符合契约），测试模型在报告中列出缺陷（每行 `- <实现任务 id>: <描述>`），编排引擎调用 `generate_implementation_fix_task` 生成 `<id>-fix` 任务并加入流水线（依赖该测试任务，`write_scope` 沿用实现任务），而不是让测试模型去改实现代码。修复后的复测由用户重跑测试任务。
 
-## 8. 修复兜底
+## 8. 修复
 
-分发的目标是一次做对；修复只是安全网，其发生率（1 − 首次通过率）是匹配质量的核心指标。
-
-生产路径：普通 gate 失败 → `decide_repair_action`（可选 `is_provider_melted`：为真时跳过同窗口、直接改派）→ `repairSteps[taskId]` 持久化；每步日志写明「第 N 步：同窗口修复 / 改派 / 阻塞」。
-
-```
-普通关卡失败（范围与证据异常直接阻塞）
-  │
-  ├─ 第 1 步：同一执行窗口内修复（VERIFYING → REPAIRING → RUNNING）
-  │     resume = threadIds[taskId]；phase = REPAIR；追加失败证据
-  │     无 thread id 时降级为第 2 步
-  │
-  ├─ 第 2 步：仍失败 → `reassign_task`（排除当前模型）
-  │     新窗口（不 resume），简报附带失败证据与上一次的改动清单
-  │
-  └─ 第 3 步：仍失败 → BLOCKED
-        提供：交给规划层重新拆解此任务 / 用户在终端中接管 / 跳过
-```
+门禁失败时，如果该窗口还能续接，可以把诊断送回同一个执行窗口一次。无法继续或供应商已熔断时，任务阻塞。Tokage 不另选模型。用户可以重规划、接管工作树或跳过。
 
 ### 终端接管（S1 / F10）
 
@@ -179,7 +163,7 @@ on event (TaskStateChanged / ProviderRecovered / SlotFreed / PlanApproved / Devi
 
 另：子代理触发敏感命令审批时也会进入 `BLOCKED`（「等待审批」），这与修复梯级无关；批准/拒绝后经 `resume` 续接同一 CLI 会话（[11 §4.3](../11-command-authorization/README.zh-CN.md)），通过后仍走上方 gate / 修复路径。
 
-- 每一步的结果都写入 `task_outcomes`（F14），匹配引擎据此更新该模型在该领域的成功概率。
+- 任务记录保留失败和同窗口修复。`assigned_model` 不变。
 - 每个任务的修复成本计入计划成本；计划的修复总成本超过预估成本的 30% 时按预算红线处理（见 [09 §6](../09-guardrails/README.zh-CN.md)）。
 
 ## 9. 计划完成

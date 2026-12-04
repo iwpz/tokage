@@ -27,7 +27,7 @@
 - `phase` 仅允许 `PLANNING` / `EXECUTION` / `REPAIR` / `CONTEXT` / `DIRECT`（与 `role` 分离；`REVIEWER` / `TESTER` 角色默认写 `EXECUTION`，流水线派发显式传 `EXECUTION`，修复轮次传 `REPAIR`）。
 - 金额：`equiv_cost_usd = (input·p_in + cache_read·p_in·r + cache_write·p_in·w + output·p_out) / 1e6`，价格与缓存倍率取有效定义包候选；订阅制写 `equiv_cost_usd`（保留 CLI 的 `cost_usd`），按量制且 CLI 未给 `cost_usd` 时按同一公式写 `cost_usd`。
 - 无结构化用量时解析末尾统计行；仍缺失则本地估算（`ESTIMATED`），看板上区分显示。
-- 同时交给匹配引擎更新用量画像（[04 §9](../04-model-matching-engine/README.zh-CN.md)）。
+- 记在这一轮上。它不决定下一个模型。
 
 ## 4. 订阅额度
 
@@ -57,7 +57,7 @@ u_now ≈ u_last + Σ equiv_cost_since_last / quota_equiv_cost
 
 `quota_equiv_cost`（一个额度窗口约等于多少等效美元）由相邻快照的使用率差与期间等效成本之比拟合，持续校准。推算值在看板上标注「推算」。
 
-匹配引擎做全局分配时，在 `u_now` 之上叠加本计划的预计消耗（[04 §6.1](../04-model-matching-engine/README.zh-CN.md)）。
+计划估算在 `u_now` 之上叠加本计划的预计消耗。任务上写明的模型保持不变。
 
 ### 4.3 正则与时间解析
 
@@ -67,7 +67,7 @@ u_now ≈ u_last + Σ equiv_cost_since_last / quota_equiv_cost
 
 ### 5.1 计划预算
 
-- 审阅时：匹配引擎给出每个任务的预估成本，汇总为计划预估，并显示对各订阅额度的预计占用。
+- 审阅时：按定义包价格估算每个已指定模型，汇总为计划预估，并显示对各订阅额度的预计占用。
 - 执行中：按任务累计实际成本；超出预估 50% 时编排引擎暂停队列并提示（[03 §3](../03-orchestration-engine/README.zh-CN.md)）。
 - 完成后：预估与实际的偏差回写成本校准系数。
 
@@ -99,13 +99,13 @@ u_now ≈ u_last + Σ equiv_cost_since_last / quota_equiv_cost
 | 连续 3 次超时或进程异常 | `HEALTH` | 见 [09](../09-guardrails/README.zh-CN.md) |
 | 需要登录 | `AUTH` | 立即 |
 
-80–95% 之间不熔断，通过 `scarcity = 3.0` 让分配自然转向其他 Provider。
+80–95% 之间不熔断。任务仍使用计划里写明的模型。
 
 ### 6.2 熔断效果
 
 - 新计划与重新分配不再使用该 Provider。
-- 已分配但未开始的任务：匹配引擎自动重新分配（任务尚未开始，没有上下文损失），在计划视图中标注变更。
-- 运行中的任务：`QUOTA_SOFT` 继续完成当前任务；`QUOTA_HARD` / `AUTH` 时任务中断，按修复兜底第 2 步改派（[03 §8](../03-orchestration-engine/README.zh-CN.md)），简报附带已有改动清单。
+- 点名已熔断供应商的任务等待。Tokage 不把任务改到另一个模型。
+- 运行中的任务：`QUOTA_SOFT` 完成当前任务；`QUOTA_HARD` / `AUTH` 中断并阻塞（[03 §8](../03-orchestration-engine/README.zh-CN.md)）。指定的模型保持不变。
 - 熔断状态写入 `provider_health`，`melted_until` 取重置时间；未知时 1 小时后重新检测。
 
 ### 6.3 恢复
@@ -140,7 +140,7 @@ type UsageDashboard = {
 };
 ```
 
-`costSplit` 直接反映「贵模型只做规划」是否落实：规划占比高说明计划过重，修复占比高说明匹配不准。
+`costSplit` 是规划、执行和修复的花费。
 
 ## T03 质量来源（2026-11-01）
 

@@ -2,9 +2,9 @@
 
 **English** | [中文](knowledge-pack.zh-CN.md)
 
-Back to [04 · Model Matching Engine](README.md)
+Back to [04 · Model definition pack](README.md)
 
-Definition packs are published by Tokage maintainers, ship built into the app, and can be updated online. All pricing, cache, and score values are definition pack fields, maintained from vendor official docs and benchmarks; numbers below are structural examples only.
+The pack ships with the app. Prices, cache fields, and command policy are what Tokage reads for estimates and gates. Domain skill numbers may appear in the schema; orchestration does not use them to choose a model. Numbers below are structural examples.
 
 ## 1. Top-Level Structure
 
@@ -105,7 +105,7 @@ Keyed by model ID, channel-agnostic intrinsic model data. When the same model is
 | `benchmarks` | Reference scores, display and manual verification only, not used in computation |
 | `price_estimated` / `skills_estimated` | Price or domain scores estimated when no official data; UI marks “estimated” |
 
-The merged view expands each `(provider, model)` into one candidate: model entry as base, channel entry overrides field by field. Matching engine reads only expanded candidates.
+The merged view expands each `(provider, model)` into one record: model entry as base, channel entry overrides field by field. Estimates and validation read that record.
 
 ## 4. usage_profiles
 
@@ -153,7 +153,7 @@ Definition packs merge by layer; higher layers override lower:
 - **Persistence (F14)**: Multiple custom packs written to SQLite `custom_packs` (`position` / `enabled` / `name` / `pack_json`), `replace_custom_packs` replaces table in order; `hydrateFromDb` on startup. `model_overrides` persisted and restored via IPC `upsert_model_override` / `delete_model_override` / `list_model_overrides`. Rust `load_layers(db)` reads enabled customs + overrides + usage profile metrics for allocation and dashboard `get_effective_pack`.
 - Security keys (`command_policy.forbidden`, `forbidden_paths`, `credential_env`, `sandbox_profiles`) in `custom` / `override` layers can only append or tighten, not delete or relax.
 - Custom layer overriding `models.<id>` affects all channels; overriding entry in `providers.<pid>.models` affects only that channel, matched by `model`.
-- Merged result `effective` is the only view the matching engine reads.
+- The merged `effective` pack is what estimates, command policy, and plan validation read.
 
 ## 7. Viewing
 

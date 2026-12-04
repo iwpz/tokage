@@ -8,7 +8,7 @@ Back to [README](../../README.md)
 
 1. Maintain tree structure: project → main session → plan → task → execution window → logs.
 2. Push backend domain events to the frontend in real time.
-3. Support human intervention: review and edit plan, reassign, pause/resume, append input, terminal takeover.
+3. Support human intervention: review and edit the plan, change a task's named model before it starts, pause/resume, append input, terminal takeover.
 4. Attach CLI native sessions ([01 §8](../01-native-environment-engine/README.md)) to the tree read-only.
 
 ## 2. Tree Structure
@@ -27,7 +27,7 @@ Project
      └─ Direct Task「Explain this error」 ── Attempt #5
 ```
 
-- A task may have multiple execution windows (repair reassignment, resume); `attempts.predecessor_id` records continuation.
+- A task may have another window for a same-window repair or a resume. `attempts.predecessor_id` records that continuation. The model name stays.
 - **`attempts.id` convention (F13.b)**: Same as sub-agent `turnId` (`ChatRequest.attemptId`); on dispatch `upsert_attempt` (`status = RUNNING`), on end update to `DONE` / `FAILED` / `CANCELLED` / `TIMEOUT`. `gate_runs.attempt_id` is the same turnId.
 - On window reuse, multiple tasks point at one CLI session, marked “reuse” on tree. Resume CLI session id from sub-agent `thread` event, persisted in pipeline state `threadIds` / per-task `threadId` (F7); user “Continue” passes as `startChatTurn.resume`.
 - Planning window is itself an execution window, role `PLANNER`.
@@ -48,14 +48,14 @@ Task states: [03 §2](../03-orchestration-engine/README.md). Execution window: `
 
 ## 4. Event Push
 
-Frontend establishes one `tauri::ipc::Channel` via `subscribe_events(channel)`:
+The UI receives host events on the WebSocket `/events`:
 
 ```ts
 type UiEvent =
   | { type: 'tree_changed'; mainId: number }
   | { type: 'plan'; planId: number; version: number; state: PlanState }
   | { type: 'task'; taskId: number; state: TaskState; attemptId?: number }
-  | { type: 'assignment'; planId: number }                                  // allocation change (reassign, melt reallocation)
+  | { type: 'assignment'; planId: number }                                  // the user edited assigned_model
   | { type: 'attempt_status'; attemptId: number; status: AttemptStatus }
   | { type: 'log_append'; attemptId: number; logId: number; role: Role; delta: string }
   | { type: 'context'; attemptId: number; baseline: number; history: number; effectiveLimit: number; cacheWarmUntil?: string }
@@ -78,8 +78,8 @@ Flow control:
 
 | Action | Implementation |
 |------|------|
-| Review plan | Edit tasks, dependencies, write scope, contracts; `update_plan` then re-validate and allocate |
-| Reassign | `reassign_task`, immediate for not-started; running must cancel first |
+| Review plan | Edit tasks, dependencies, write scope, contracts, and `assigned_model`; then validate again |
+| Change model | Edit `assigned_model` before the task starts. A running task keeps its model |
 | Pause / resume queue | Running tasks finish current turn then stop scheduling |
 | Append input | Send to selected execution window; or main session, triage decides destination ([05 §6](../05-context-lifecycle-engine/README.md)) |
 | Handle blocked | Re-decompose (planning layer) / terminal takeover / skip |

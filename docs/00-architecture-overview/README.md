@@ -8,11 +8,11 @@ Back to [README](../../README.md)
 
 Goals:
 
-- A single desktop entry point that orchestrates officially installed AI CLIs on the machine.
-- Plan first, then dispatch: a strong model produces a concise design and task graph; each task goes to the best-suited model for execution.
-- Tasks queue by dependency, run in parallel where allowed; artifacts flow along the dependency chain under unified contract constraints.
+- One product on the desktop, in the terminal, and behind `tokage serve`. All three call the same command host.
+- The user picks the model for a chat. In a plan, the planning model names each task's model.
+- Tasks queue by dependency and run in parallel where their write scopes allow.
 - Manage each execution window’s context in a cache-aware way.
-- Present subscription quotas, usage-based billing, first-pass rate, and savings in one place, and use them for melting and reallocation.
+- Show quotas, usage, and cost. A melted provider pauses the tasks that name it.
 
 Non-goals (v1):
 
@@ -41,53 +41,28 @@ Non-goals (v1):
 ## 3. Core Loop
 
 ```
-            ┌────────────────────────────────────────────────────────┐
-            │                      User request                       │
-            └───────────────────────────┬────────────────────────────┘
-                                        ▼
-                         ┌──────────── Triage (local) ────────────┐
-                         │ Simple → dispatch single task directly │
-                         │ Complex → enter planning               │
-                         └──────┬──────────────────────┬──────────
-                                ▼                      │
-                 PlanningEngine: strong model + project digest       │
-                 → design + contracts + task graph (concise)         │
-                                │                      │
-                          User review / edit            │
-                                ▼                      ▼
-                 MatchingEngine: pick model per task (success × cost × load)
-                                ▼
-                 OrchestrationEngine: DAG queue → execute → report → downstream
-                                │          ▲
-                                ▼          │ brief / window reuse
-                 ContextEngine ────────────┘
-                                ▼
-                 Acceptance gate (local commands) → pass / repair fallback
-                                ▼
-                 UsageEngine: real usage → learn first-pass rate & usage profile → better matching next time
+Chat:  user picks a CLI and model → one session → optional model-switch divider
+Plan:  planning model + repo digest → Spec, Contracts, Tasks
+       each task has assigned_model: PROVIDER:model
+       user reviews, or locks one model for every task
+       DAG runs in worktrees → local acceptance gate
+       same-window repair, or the task blocks
 ```
 
 ## 4. Process Model
 
 ```
-┌──────────────────────── Tokage process ─────────────────────────┐
-│  WebView (React)                                                │
-│     │  invoke() / Channel<UiEvent>                              │
-│  ───┼────────────────────────────────────────────────────────── │
-│  Tauri Core (Rust, Tokio)                                       │
-│     ├─ Orchestrator composition layer                           │
-│     ├─ PlanningEngine     ├─ MatchingEngine (incl. CostModel)   │
-│     ├─ OrchestrationEngine├─ ContextEngine                      │
-│     ├─ NativeEngine ── ProviderAdapter × N                        │
-│     ├─ UsageEngine        ├─ SessionEngine (events → frontend)  │
-│     ├─ AuthEngine (auth / sandbox / credential isolation)├─ ProxyRelay (optional) │
-│     └─ Storage                                                  │
-└──────────────┬──────────────────────────────────────────────────┘
-               │ spawn (each child in its own process group)
-     ┌─────────┼──────────┬───────────┐
-     ▼         ▼          ▼           ▼
-  claude     codex      cursor-agent  agy ...  ← official CLIs unchanged
+Desktop:  Tauri window → tokage-app on 127.0.0.1:8787
+Server:   browser → `tokage serve` (same host) + static dist/
+CLI:      `tokage` commands, including `serve`
+
+tokage-app
+  planning, orchestration, context, native adapters, storage
+        │ spawn, one process group per CLI
+  claude / codex / cursor-agent / agy / …
 ```
+
+The desktop app and the server both expose `POST /api/invoke` and a WebSocket at `/events`. The server also serves the built UI. Default bind is `127.0.0.1:8787`. A non-loopback bind requires `--token`. See [CLI](../cli.md).
 
 - Child process working directory is project root (or task-specific worktree; see [03 §6](../03-orchestration-engine/README.md)).
 - Child processes inherit the logged-in shell environment; no extra business env vars injected.
@@ -97,20 +72,20 @@ Non-goals (v1):
 
 ```
 src-tauri/
+  src/                     # Thin Tauri shell: boot the host, one host_call command
   crates/
-    tokage-core/           # Domain models, errors, event definitions (no IO)
-    tokage-native/         # Provider detection, Adapter, PTY, usage read, proxy probe
-    tokage-planning/       # Triage, project digest, planning calls, plan parse & validate
-    tokage-matching/       # Definition pack, CostModel, success probability, task assignment, learning
-    tokage-orchestration/  # DAG scheduling, queue, acceptance gates, repair strategy, session tree types
-    tokage-context/        # Task brief, window reuse, context action planning
-    tokage-storage/        # SQLite access layer & migrations (incl. savings ledger, melt state)
-  src/                     # Tauri entry, command registration, policy / knowledge / dashboard
+    tokage-app/            # Shared command host for the desktop app and the server
+    tokage-core/           # Domain models, errors, events
+    tokage-native/         # CLI discovery, adapters, sandbox, usage, guidance
+    tokage-planning/       # Digest, plan parse and validation
+    tokage-matching/       # Definition pack and cost estimates
+    tokage-orchestration/  # DAG scheduling, gates, repair
+    tokage-context/        # Task brief and window actions
+    tokage-storage/        # SQLite
+cli/                       # Separate workspace. Binary name: tokage
 ```
 
-> Current state (2026-10-08): **7 crates** as above. No `tokage-usage` / `tokage-session` / `tokage-auth` / `tokage-proxy` crates—usage and melting live in `tokage-native` + `tokage-storage` + app-layer subscribers; session tree types in `tokage-orchestration::tree`; unified approval and minimal `UiEvent` batching wired on the frontend (full `set_focus` / reconnect not end-to-end); command authorization and sandbox in `tokage-core` + `tokage-native::sandbox` + `src/policy.rs`; proxy in `tokage-native::proxy` + app-layer commands.
-
-All crates depend on `core`; engines communicate via trait objects and an event bus injected by the composition layer for easy test doubles. `CostModel` is implemented in `tokage-matching` and shared by planning (planner model pick), matching, and context.
+`cli/` links `tokage-app` and does not link Tauri. `tokage serve` is that binary.
 
 ## 6. Internal Event Bus
 
@@ -142,11 +117,11 @@ pub enum DomainEvent {
 
 > Current state (2026-10-08, F18): `tokage_core::Bus` guarantees each subscriber receives all events in publish order; dropped subscribers are removed on the next publish. App-layer forwarding: `ChatOutput` → `chat-event`; `ChatEnded` → `chat-ended` (`{ turnId, cancelled }`); `TurnFailed` / `ProviderMelted` / recovery → `provider-melted` / `provider-recovered` (F15). Design events such as `PlanDrafted` / `AttemptStarted` listed in older docs are **not** implemented as `DomainEvent` variants yet.
 
-## 7. IPC Contract (Tauri Commands)
+## 7. Commands
 
 Parameters and return values are `serde`-serialized; TypeScript types are hand-written in `src/lib/ipc.ts`, one-to-one with Rust definitions. `specta` / `tauri-specta` not used for now: Tauri 2.0 has been RC since 2023-07 with breaking changes between RCs and must stay in sync with specta versions Tauri depends on; `u64` / `i64` fields and `serde_json::Value` need per-field annotations or remapping; `tauri-specta` wraps returns as `{ status, data | error }`, requiring changes at every call site. Re-evaluate after 2.0 stable release.
 
-> Current state (2026-10-08, F18): Registered commands follow `src-tauri/src/lib.rs` `invoke_handler` and `src/lib/ipc.ts` (~119; `scripts/check-ipc-wiring.py` validates production callers). The table below is **representative** production commands; see code for the full list. F17.c removed unused commands (e.g. `classify_command`, `get_builtin_knowledge_pack`, `list_usage_events`, `list_savings_events_cmd`, `get_provider_proxy_status`, `record_provider_failure_cmd`, `reset_provider_failures_cmd`, etc.). `evaluate_window_reuse_cmd` exemption deferred.
+Desktop and server both call `tokage_app::invoke`. The Tauri shell exposes that through `host_call`. HTTP sends `{command, args}` to `POST /api/invoke`. The table lists representative commands.
 
 | Command | Purpose |
 |---------|------|
@@ -154,7 +129,7 @@ Parameters and return values are `serde`-serialized; TypeScript types are hand-w
 | `start_chat_turn` / `cancel_chat_turn` | Chat turns (events via `chat-event` / `chat-ended`) |
 | `triage_request` / `render_planning_prompt` / `get_repo_digest` / `validate_plan` / `persist_plan` / `load_plan` | Planning |
 | `assemble_replan_prompt` / `compute_plan_diff` / `apply_plan_diff` / `generate_adaptation_tasks` | Incremental replanning |
-| `allocate_plan_models` / `assign_direct_task` / `reassign_task` | Model assignment |
+| `allocate_plan_models` / `assign_direct_task` / `reassign_task` | Cost estimates. A plan uses the planner's `assigned_model` |
 | `pick_dispatchable_tasks` / `execute_gate_command` / `cancel_gate_command` | Scheduling & acceptance |
 | `decide_repair_action_cmd` / `generate_implementation_fix_task_cmd` | Repair ladder |
 | `plan_in_window_context_cmd` / `apply_context_action_cmd` / `build_compact_cmd` / `triage_main_session_message_cmd` | Context |
@@ -174,7 +149,11 @@ Parameters and return values are `serde`-serialized; TypeScript types are hand-w
 - Model-initiated commands go through authorization mode and command lists; execution-role CLIs run in OS-level sandbox without credential paths or other vendors’ keys ([11](../11-command-authorization/README.md)).
 - Dedicated online quota queries are off by default. Installation-local permission enables non-inference CLI management commands or fixed read-only vendor endpoints. Revocation cancels scheduling; CLI tools still manage accounts and refresh. Pack downloads and update checks are separate infrastructure.
 
-## 9. Cross-Platform
+## 9. Memory and skills
+
+Project memory is `<checkout>/.tokage/memory/<id>.md`. Project skills are `<checkout>/.tokage/skills/<id>/SKILL.md`. Global memory and skills are under `~/.tokage` (`%USERPROFILE%\.tokage` on Windows). Global text is added to each turn prompt, up to 16,000 characters, with each entry clipped at 4,000. Project files stay on disk for the CLI to read. Compact turns do not receive the global text. Settings → Memory & skills edits both scopes.
+
+## 10. Cross-Platform
 
 | Item | macOS / Linux | Windows |
 |----|---------------|---------|

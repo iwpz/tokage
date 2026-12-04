@@ -13,7 +13,7 @@
 | 样式 | Tailwind CSS 4，默认暗色，支持亮色 |
 | 组件 | 自研轻量体系（`components/ui.tsx`，Tailwind 4 驱动，P5.m5a 决议不引入外部重量级组件库） |
 | 路由 | Zustand 驱动的桌面窗口状态（不引入 TanStack Router） |
-| 服务端状态 | 手写 Tauri IPC（`src/lib/ipc.ts`）+ `DomainEvent` 推送（不引入 TanStack Query） |
+| 服务端状态 | 通过 HTTP 调用共享宿主：`POST /api/invoke` 与 WebSocket `/events`（`src/lib/ipc.ts`） |
 | 客户端状态 | Zustand |
 | 任务表与 DAG | 高密度多栏任务表与轻量 SVG 状态流（暂不引入 React Flow） |
 | Markdown | `react-markdown` + `rehype-sanitize` |
@@ -46,9 +46,9 @@
 ### 3.1 计划审阅（`REVIEW` 状态）
 
 - 左侧：设计稿与契约（Markdown，可编辑）。
-- 右侧：任务表，每行显示领域、依赖、写入范围、验收命令、分配模型、一次通过把握、预估成本；模型列为下拉，可改派，改派后整表重算。
-- 底部汇总：计划预估总成本、对各订阅额度的预计占用、相对参考模型的预计节省。
-- 风险标注：无模型达到把握门槛的任务、需要用户确认的验收命令、写入范围冲突。
+- 右侧：任务表。每行显示领域、依赖、写入范围、验收命令、写明的模型和价格估算。用户可以把 `assigned_model` 改成另一个已安装模型。
+- 底部汇总：计划预估总成本。
+- 风险标注：需要用户确认的验收命令，以及写入范围冲突。
 - 操作：确认执行 / 提出修改意见（增量重规划）/ 放弃。
 - 增量重规划确认后弹出 `PlanDiffView`：展示任务 / 契约增删改；用户确认后应用差异并生成适配任务。`requireReview` 关闭或成本低于 `planningAutoApproveBelowUsd` 时，无 Error 的计划可自动确认。
 

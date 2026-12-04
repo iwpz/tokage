@@ -27,7 +27,7 @@ At end of each turn the Adapter emits `TurnUsage` ([01 §5](../01-native-environ
 - `phase` only `PLANNING` / `EXECUTION` / `REPAIR` / `CONTEXT` / `DIRECT` (separate from `role`; `REVIEWER` / `TESTER` roles default to `EXECUTION`, pipeline dispatch passes `EXECUTION` explicitly, repair turns `REPAIR`).
 - Amount: `equiv_cost_usd = (input·p_in + cache_read·p_in·r + cache_write·p_in·w + output·p_out) / 1e6`, price and cache multipliers from effective definition pack candidate; subscription writes `equiv_cost_usd` (keeps CLI `cost_usd`); pay-as-you-go when CLI omits `cost_usd` writes `cost_usd` by same formula.
 - When no structured usage, parse trailing stats line; still missing → local estimate (`ESTIMATED`), distinguished on dashboard.
-- Also fed to matching engine to update usage profiles ([04 §9](../04-model-matching-engine/README.md)).
+- Recorded on the turn. It does not choose the next model.
 
 ## 4. Subscription Quota
 
@@ -57,7 +57,7 @@ u_now ≈ u_last + Σ equiv_cost_since_last / quota_equiv_cost
 
 `quota_equiv_cost` (how many equivalent USD one quota window represents) fitted from utilization delta between adjacent snapshots vs equivalent cost in between, continuously calibrated. Projected values marked “estimated” on dashboard.
 
-Matching engine global allocation adds this plan’s projected consumption on top of `u_now` ([04 §6.1](../04-model-matching-engine/README.md)).
+A plan estimate adds this plan’s projected consumption on top of `u_now`. The named models stay as written.
 
 ### 4.3 Regex and Time Parsing
 
@@ -67,7 +67,7 @@ Regex shipped in definition pack (`usage_patterns`). Reset time may be relative 
 
 ### 5.1 Plan Budget
 
-- At review: matching engine per-task estimates, summed to plan estimate, show projected share of each subscription quota.
+- At review: pack prices estimate each named model. The sum is the plan estimate, with each subscription’s projected share.
 - During execution: accumulate actual cost per task; orchestration pauses queue and notifies when > 50% over estimate ([03 §3](../03-orchestration-engine/README.md)).
 - After completion: estimate vs actual deviation feeds cost calibration coefficient.
 
@@ -99,13 +99,13 @@ The following describes legacy settlement storage; its mixed-cost totals are not
 | 3 consecutive timeouts or process errors | `HEALTH` | See [09](../09-guardrails/README.md) |
 | Login required | `AUTH` | Immediate |
 
-Between 80–95% no melt; `scarcity = 3.0` steers allocation to other Providers.
+Between 80–95% the provider is not melted.
 
 ### 6.2 Effects
 
-- New plans and reallocation skip this Provider.
-- Assigned but not started tasks: matching engine auto-reassigns (task not started, no context loss), changes marked in plan view.
-- Running tasks: `QUOTA_SOFT` finish current task; `QUOTA_HARD` / `AUTH` interrupt task, reassign per repair fallback step 2 ([03 §8](../03-orchestration-engine/README.md)), brief includes existing change list.
+- A new plan can still name this provider. A task that names a melted provider waits.
+- Tokage does not move the task to another model.
+- Running tasks: `QUOTA_SOFT` finishes the current task. `QUOTA_HARD` / `AUTH` interrupts and blocks it ([03 §8](../03-orchestration-engine/README.md)). The named model stays.
 - Melt state in `provider_health`, `melted_until` from reset time; if unknown re-check in 1 hour.
 
 ### 6.3 Recovery
@@ -140,7 +140,7 @@ type UsageDashboard = {
 };
 ```
 
-`costSplit` directly reflects whether “expensive models only plan”: high planning share means overweight plans; high repair share means poor matching.
+`costSplit` is planning, execution, and repair spend.
 
 ## T03 quality provenance (2026-11-01)
 

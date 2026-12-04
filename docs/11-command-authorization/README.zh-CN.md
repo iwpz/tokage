@@ -30,12 +30,14 @@
 | `ask_always` 每次询问 | 只读 | 其余全部（含文件写入） | 红线 |
 | `ask_sensitive` 敏感询问（默认） | 只读、项目常规、`write_scope` 内的文件编辑 | 敏感 | 红线 |
 | `full_auto` 全自动 | 除红线外全部 | 无 | 红线 |
+| `auto` Auto | 只读和项目常规命令 | 敏感 | 红线 |
 
 - 模式只作用于 `EXECUTOR` / `TESTER`。`PLANNER` / `REVIEWER` 在任何模式下只读（只放行已解析的 `read_only`，其余拒绝）；`TESTER` 拒绝 `sensitive`，`project` 级（含测试命令）按模式处理。
-- 未解析（`resolved: false`）的命令在任何模式下都询问，`full_auto` 也不例外。
+- `auto` 在 Tokage 这边的决定与 `ask_sensitive` 相同。普通工具调用先由该 CLI 自己的审查器决定。它只在当次会话授予，只给有官方审查器的 CLI，也不能从请求文件里授予。
+- 未解析（`resolved: false`）的命令在任何模式下都询问，包括 `full_auto` 和 `auto`。
 - 文件编辑（CLI 自带编辑工具，不经 shell）按 `Policy::classify_edit` 判定：工作区与 `write_scope` 内为 `project`；命中 `write:` 规则（如 `.env*`）、写入 `.git`、超出 `write_scope` 为 `sensitive`；工作区外或凭据路径为 `forbidden`。
 - `write_scope` 匹配统一走 `command_policy::scope`（相对工作区根的 glob）：`normalize_scope` 会去掉 `./`、把 `\` 换成 `/`、折叠重复 `/`、去掉尾部 `/`；`.` 与空串变成 `**`（整个工作区）；不含 `*` / `?` / `[` 的条目变成 `<entry>/**`（因此目录写法 `src/users/` 与单文件 `src/main.rs` 都能覆盖其下路径）。`covers` / `overlap` 内部先规范化，再调用 `path::{glob,overlap}`；`fold_case` 跟随 `Context.case_insensitive`（macOS / Windows 默认 true）。规划校验、调度碰撞检测、gate 越界校验与 `classify_edit` 共用此语义。
-- 作用域：全局默认 → 项目覆盖 → 会话临时覆盖，窄的覆盖宽的（`auth::Layers::resolve`）。全局与项目只能存 `ask_always` / `ask_sensitive`；会话覆盖只在内存中，重启即失效。`full_auto` 在该 CLI 不可用时跳过该层，取下一层的模式。
+- 作用域：全局默认 → 项目覆盖 → 会话临时覆盖，窄的覆盖宽的（`auth::Layers::resolve`）。全局和项目只保存 `ask_always` / `ask_sensitive`。`full_auto` 和 `auto` 是会话授予，重启后消失。某个 CLI 不能运行其中一种授予时，跳过该层。
 
 `full_auto` 的额外约束：
 

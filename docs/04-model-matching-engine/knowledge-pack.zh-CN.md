@@ -2,9 +2,9 @@
 
 [English](knowledge-pack.md) | **中文**
 
-返回 [04 · 模型匹配引擎](README.zh-CN.md)
+返回 [04 · 模型定义包](README.zh-CN.md)
 
-定义包由 Tokage 维护者发布，随应用内置并可在线更新。所有价格、缓存与评分数值都是定义包字段，按厂商官方文档与评测维护；下文数值仅为结构示例。
+定义包随应用内置。Tokage 用其中的价格、缓存字段和命令策略做估算与门禁。模式里可以有领域分数；编排不用它们选择模型。下文数值只是结构示例。
 
 ## 1. 顶层结构
 
@@ -105,7 +105,7 @@
 | `benchmarks` | 参考跑分，仅供展示与人工校对，不直接参与计算 |
 | `price_estimated` / `skills_estimated` | 价格或领域分数无官方数据、为估算值；界面标注「估算」 |
 
-合并后的视图把每个 `(provider, model)` 展开为一个候选：模型条目为底，渠道条目逐字段覆盖。匹配引擎只读取展开后的候选。
+合并后的视图把每个 `(provider, model)` 展开为一条记录：模型条目为底，渠道条目逐字段覆盖。估算和校验读取展开后的记录。
 
 ## 4. usage_profiles
 
@@ -153,7 +153,7 @@
 - **持久化（F14）**：多个自定义包写入 SQLite `custom_packs`（`position` / `enabled` / `name` / `pack_json`），`replace_custom_packs` 按序整表替换；启动时 `hydrateFromDb` 加载。`model_overrides` 经 IPC `upsert_model_override` / `delete_model_override` / `list_model_overrides` 落库与恢复。Rust 侧 `load_layers(db)` 读启用的 customs + overrides + 用量画像指标，供分配与仪表盘 `get_effective_pack` 使用。
 - 安全相关键（`command_policy.forbidden`、`forbidden_paths`、`credential_env`、`sandbox_profiles`）在 `custom` / `override` 层只能追加或收紧，不能删除或放宽。
 - 自定义层覆盖 `models.<id>` 时所有渠道一起生效；覆盖 `providers.<pid>.models` 中的条目只影响该渠道，按 `model` 匹配。
-- 合并结果 `effective` 是匹配引擎唯一读取的视图。
+- 合并后的 `effective` 定义包供估算、命令策略和计划校验读取。
 
 ## 7. 查看
 

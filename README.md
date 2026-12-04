@@ -2,9 +2,9 @@
 
 **English** | [中文](README.zh-CN.md)
 
-**Tokage** is a vendor-neutral local desktop gateway and headless CLI that orchestrates the official AI coding CLIs installed on your machine—including **Claude Code**, **Codex CLI**, **Cursor CLI**, **GitHub Copilot CLI**, **Antigravity CLI**, **OpenCode**, **Kiro CLI**, **Aider**, and **Reasonix**—so you can work directly with a single agent or run a multi-model pipeline that **does more work with fewer tokens**.
+**Tokage** is a vendor-neutral desktop app, headless CLI, and server for the official AI coding CLIs on the machine—including **Claude Code**, **Codex CLI**, **Cursor CLI**, **GitHub Copilot CLI**, **Antigravity CLI**, **OpenCode**, **Kiro CLI**, **Aider**, and **Reasonix**. Work with one agent, or run a plan whose tasks name their own models.
 
-Built with **Tauri 2**, **Rust**, and **React**. Tokage never replaces your CLIs or proxies your prompts through an intermediate cloud; it coordinates your existing tools locally.
+The desktop shell is **Tauri 2**. The interface is **React**. The desktop app, `tokage` CLI, and `tokage serve` share one **Rust** command host. Tokage does not replace those CLIs or proxy prompts through another cloud.
 
 <p align="center">
   <img src="docs/images/chat-generated-plan.png" alt="Tokage workspace with a generated multi-task orchestration plan" width="840" />
@@ -23,7 +23,7 @@ Spend includes more than money:
 - **Energy** — the inference compute behind those tokens
 - **Environment** — less wasted compute across everyone who builds software with AI
 
-Instead of throwing a single frontier model at every edit, test run, and retry, Tokage puts strong reasoning where architectural decisions happen and routes scoped implementation and verification to the most cost-effective capable models.
+A strong model writes the plan and names the model for each task. Tokage checks that name, then runs the task.
 
 ---
 
@@ -35,10 +35,11 @@ Choose a mode from the menu below your message.
 
 New sessions start in **Chat mode**. One agent follows your conversation as you code, debug, or ask questions about the repository.
 
-- **Local Model Recommendation or Manual Choice** — Pick any ready CLI and model (including reasoning effort and context window variants), or let Tokage recommend the best fit for your prompt.
-- **Strict Session Continuity** — Follow-up turns stay on your chosen CLI session without silent failover. If a session is interrupted by an app restart, Tokage surfaces recoverable native transcripts directly in the workspace.
-- **Smart Model Handoff** — When you switch models mid-conversation, Tokage lets you switch immediately or generate an editable **Smart Handoff** brief (summarizing goals, completed changes, key decisions, and open items) to seed a clean context window on the new model.
-- **Switch to orchestration** — If a conversation grows into a larger change, review a handoff and create a linked orchestration session. The original conversation stays available.
+- **Your model** — Pick a ready CLI and model, including reasoning effort and context-window variants. Follow-up turns stay on that session.
+- **To-do list** — Claude, Codex, Antigravity, and Cursor checklists render as one list, with not started, in progress, and done.
+- **Model switch** — Switching models inserts a divider in the transcript. Send the existing conversation on, or review an editable handoff brief first.
+- **Session list** — A chat shows the provider icon. An orchestration session shows the Tokage icon.
+- **Switch to orchestration** — Review a handoff and open a linked orchestration session. The original conversation stays available.
 
 ### Orchestration mode
 
@@ -90,7 +91,7 @@ Before any code is written, Tokage opens an interactive **Plan Review** workspac
 
 1. **Specification (`Spec`)** — Structured **Goal**, **In Scope / Out of Scope** boundaries, and **Key Architectural Decisions**, with side-by-side structured and raw Markdown editing.
 2. **Shared Contracts (`Contracts`)** — Explicit TypeScript/interface definitions and invariants (`C1`, `C2`, …) injected into every dependent task prompt so parallel agents never drift on types or signatures.
-3. **Tasks & Model Assignment (`Tasks`)** — Visual task list showing domain tags, size/difficulty ratings, write scopes, dependency edges, first-pass probability (`Pass %`), estimated cost, and per-task model selectors.
+3. **Tasks (`Tasks`)** — Domain, size, write scope, dependencies, acceptance commands, and the model named on each task. A locked model replaces that name for every task.
 4. **Confirm & Run** — Pre-flight summary grouping tasks into immediate parallel waves versus dependency-queued waves, with total estimated cost.
 
 | Specification (`Spec`) | Shared Contracts (`Contracts`) |
@@ -99,7 +100,7 @@ Before any code is written, Tokage opens an interactive **Plan Review** workspac
 
 | Tasks & Model Assignment (`Tasks`) | Confirm Parallel Execution |
 |:----------------------------------:|:--------------------------:|
-| <img src="docs/images/plan-tasks-models.png" alt="Tasks with automatic model assignment, pass rate, and cost" width="420" /> | <img src="docs/images/confirm-execution.png" alt="Confirm parallel pipeline execution with dependency waves" width="420" /> |
+| <img src="docs/images/plan-tasks-models.png" alt="Tasks with the model named on each task" width="420" /> | <img src="docs/images/confirm-execution.png" alt="Confirm parallel pipeline execution with dependency waves" width="420" /> |
 
 During or after execution, you can also trigger **Incremental Replanning** (computing a structural diff across specs, contracts, and affected tasks) or **Supplement Tasks** into an active pipeline.
 
@@ -109,22 +110,15 @@ During or after execution, you can also trigger **Incremental Replanning** (comp
 
 ### Model definition pack
 
-Tokage ships with a signed **Model Definition Pack** (updatable online or customizable with local overrides). The planning model names each task's executor, and that name must be installed. Skill scores no longer replace that choice. The pack still supplies command policy, prices, and the model facts below:
+The definition pack supplies command policy, prices, context limits, cache behavior, and the domain names a plan may use. It does not choose the executor.
 
-| Dimension | Purpose |
-|-----------|---------|
-| **Domain skill ratings (`1–5`)** | Per-domain proficiency across `frontend-ui`, `backend-api`, `data-model`, `algorithm`, `refactoring`, `testing`, `devops`, `documentation`, `security`, and `planning` |
-| **Pricing & billing traits** | Token rates (`input`, `output`, `cache_read`, `cache_write`) and billing mode (metered API vs. subscription quota weight) |
-| **Context & cache mechanics** | Effective context window limits, cache type (`ephemeral` TTL vs. `prefix`), and native compaction support |
-| **Role capabilities** | Eligibility and strength for `planner`, `executor`, and `reviewer` roles |
-
-The planner writes `assigned_model: PROVIDER:model` on every task. `depends_on` is still the only parallel/serial control. Tokage rejects a name outside the installed catalog, and a user-locked model overrides the planner. A failure does not switch to a scored substitute.
+The planner writes `assigned_model: PROVIDER:model` on every task. `depends_on` is the only ordering control. Tokage accepts the name when it is in the installed catalog, the write scope stays inside the run, and the acceptance commands pass policy. A user-locked model replaces the planner's name. A melted provider pauses the task. A failure does not select another model.
 
 ### Isolated Execution, Verification Gates & Repair Ladder
 
 - **Git Worktree Isolation** — Every orchestrated task executes in its own dedicated Git worktree (`git worktree`). Tasks with overlapping `write_scope` globs are automatically serialized during plan validation so parallel agents never clobber each other's files.
 - **Zero-Token Local Verification** — Completion of a CLI turn does not mark a task `DONE`. Tokage runs the task's acceptance commands (`build`, `typecheck`, `test`, `lint`) locally on your machine using zero model tokens, and verifies that modified files stay within the declared `write_scope`.
-- **Automated Repair Ladder & Takeover** — If an acceptance gate fails, Tokage feeds the structured compiler/test diagnostics back into the warm context window for an in-place fix, escalates up the model ladder when needed, or lets you **Take Over** the worktree directly before merging or exporting patches.
+- **Repair and takeover** — A failed gate can return the diagnostics to the same window. If that window cannot continue, the task blocks. You can replan, take over the worktree, or skip.
 
 ### Cache-Aware Context Lifecycle
 
@@ -136,8 +130,8 @@ Long sessions degrade both model accuracy and token economics. Tokage's **Contex
 
 ### CLI Health, Quota Awareness & Circuit Breaking
 
-- **Live Health State Machine** — Tracks each provider across `READY`, `MELTED` (circuit-broken), and `HALF_OPEN` states. Rate limits (`429`), quota exhaustion, or authentication errors automatically trip a cooldown timer and re-route pending tasks to healthy providers.
-- **Headless CLI & Shared Runtime** — The `tokage` command-line binary shares the exact same Rust orchestration and direct-execution runtime as the desktop app, enabling terminal workflows, scripts, and CI automation.
+- **Provider health** — Each provider is `READY`, `MELTED`, or `HALF_OPEN`. Rate limits, quota exhaustion, and authentication errors start a cooldown. Tasks already named for that provider wait.
+- **One command host** — The desktop app and `tokage serve` call the same Rust commands. The headless `tokage` binary also runs plans and direct turns from the terminal.
 - **Built-in Offline Demo Mode** — Explore the entire planning, contract review, parallel DAG execution, repair ladder, and branch delivery workflow offline at zero token cost via **Settings → Planning & models → Demo mode**.
 - **Antigravity CLI** uses the official ACP subprocess for chat, planning, and delegated tasks. Sign in with `agy acp --login`, then verify the Google sign-in in CLI management. To use Gemini API billing, set `modelProvider` to `gemini` in `~/.gemini/antigravity-cli/settings.json`, export `GEMINI_API_KEY`, and verify the key in CLI management.
 
@@ -148,7 +142,8 @@ Long sessions degrade both model accuracy and token economics. Tokage's **Contex
 Tokage is a **local orchestrator**, not a cloud proxy or man-in-the-middle for vendor APIs.
 
 - **Native Credential Isolation** — Each official CLI manages its own authentication. Local login status and local usage history are read by default. When you explicitly opt into *"Allow online usage queries"*, Tokage invokes verified non-inference CLI commands or fixed vendor read-only quota endpoints in native Rust memory; credentials never enter prompts, frontend state, logs, or external servers.
-- **OS Sandboxing & Command Guardrails** — Task subprocesses are wrapped in OS-level sandboxes (`sandbox-exec` seatbelt profiles on macOS; Landlock / `bwrap` on Linux) restricting file writes to the assigned worktree, paired with a three-tier command authorization policy (`Allow`, `Ask`, `Deny`) and secret redaction.
+- **OS sandbox and command modes** — Task processes run under an OS sandbox (`sandbox-exec` on macOS, Landlock / `bwrap` on Linux). Modes are **Ask every time**, **Ask sensitive** (default), **Full auto**, and **Auto**. Auto lets the CLI's own reviewer decide ordinary calls; Tokage still asks for sensitive commands and denies red lines. Settings store the first two modes. Full auto and Auto are session grants, and only where that CLI can run them.
+- **Memory and skills** — Project notes live in `<checkout>/.tokage/memory/` and `<checkout>/.tokage/skills/`. Global notes live in `~/.tokage` (`%USERPROFILE%\.tokage` on Windows) and are added to each turn prompt. Manage both in **Settings → Memory & skills**.
 - **Verifiable Builds** — Always run official signed releases or compile directly from this repository.
 
 ---
@@ -182,10 +177,20 @@ Tokage is a **local orchestrator**, not a cloud proxy or man-in-the-middle for v
 
 ## Installation
 
-Download prebuilt installers from [GitHub Releases](../../releases):
+Download prebuilt builds from [GitHub Releases](../../releases).
+
+Desktop installers use the `v<version>` release:
 
 - **macOS (Apple Silicon / ARM64)**: `Tokage_<version>_aarch64.dmg`
 - **Windows (x86_64)**: `Tokage_<version>_x64-setup.exe` or `.msi`
+
+The server release is `server-v<version>`. Each archive contains the `tokage` binary and `dist/`:
+
+- **macOS (Apple Silicon)**: `tokage-server_<version>_aarch64-apple-darwin.tar.gz`
+- **Linux x64** (Ubuntu 22.04 or newer): `tokage-server_<version>_x86_64-unknown-linux-gnu.tar.gz`
+- **Windows x64**: `tokage-server_<version>_x86_64-pc-windows-msvc.zip`
+
+Extract an archive, enter that directory, and run `./tokage serve` (`tokage.exe serve` on Windows). The page is at <http://127.0.0.1:8787> and uses `./dist`. A bind other than loopback requires `--token`. Repeat `--root` to keep project paths inside those directories. `--data-dir` chooses the state directory.
 
 ### macOS Gatekeeper Notice on First Launch
 
@@ -212,6 +217,14 @@ To launch the desktop app in development mode:
 
 ```bash
 npm run tauri dev
+```
+
+To run the server against a built UI:
+
+```bash
+npm run build
+cargo build --manifest-path cli/Cargo.toml
+./cli/target/debug/tokage serve --web dist
 ```
 
 *(Install one or more official AI coding CLIs on your machine to run live sessions, or enable **Demo mode** in Settings to explore Tokage offline.)*

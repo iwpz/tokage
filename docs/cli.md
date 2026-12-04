@@ -20,6 +20,20 @@ tokage --json plan validate --file /path/to/plan.md
 
 这些命令不发起模型推理；Provider 探测可能执行版本、认证状态或模型目录查询。CLI 从调用终端继承普通环境，不运行额外登录 shell、不重写环境变量，不输出账号详情或环境值。请通过正常 CLI 登录配置账号。
 
+## 服务器
+
+`tokage serve` 启动和桌面应用相同的命令宿主，并托管网页。
+
+```sh
+tokage serve
+tokage serve --bind 0.0.0.0:8787 --token "$TOKAGE_TOKEN" --web dist --root /path/to/project
+tokage --data-dir /path/to/state serve
+```
+
+默认监听 `127.0.0.1:8787`。地址没写端口时使用 8787。本机地址可以不带令牌。其他地址必须带 `--token`。`--web` 在当前目录存在 `dist/` 时默认使用它。`--root` 可以重复，项目路径必须落在这些目录内。`--data-dir` 同时作为数据目录和配置目录。
+
+GitHub Release `server-v<version>` 提供 macOS ARM64、Linux x64 和 Windows x64 压缩包。每个包里是 `tokage` 和 `dist/`。桌面安装包在单独的 `v<version>` Release。
+
 普通结果是 JSON；`--json` 还将错误转换为 stderr JSON。失败退出码为 1，成功为 0。未知参数、重复单值参数及缺少参数在副作用前拒绝。`--data-dir` 为后续运行命令选择独立状态空间，不修改桌面设置。
 
 ## 登记和授权

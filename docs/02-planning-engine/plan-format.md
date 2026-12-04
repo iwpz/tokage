@@ -47,6 +47,7 @@ type User = { id: string; email: string; createdAt: string };
     criteria: ["All status codes from C1 covered"]
   size: M
   difficulty: 2
+  assigned_model: CODEX_CLI:example-model
 
 - id: T2
   domain: frontend-ui
@@ -92,14 +93,15 @@ Field reference:
 | Field | Required | Description |
 |------|------|------|
 | `id` | yes | Unique in plan, `T` + number |
-| `domain` | yes | From definition pack domain table ([04 knowledge-pack](../04-model-matching-engine/knowledge-pack.md)) |
+| `domain` | yes | One name from the definition pack domain list ([04](../04-model-matching-engine/README.md)) |
+| `assigned_model` | yes | `PROVIDER:model`, copied from the installed catalog |
 | `depends_on` | yes | Upstream task ids; downstream receives upstream task reports |
 | `contracts` | no | Referenced contract ids |
 | `write_scope` | yes | Paths allowed for writes (relative to workspace root). Prefer globs (`src/server/**`, `**/*.ts`); directory `src/users/`, single file `src/main.rs`, `.` / empty string also allowed. Parse and `validate_plan` normalize via `command_policy::scope::normalize_scope` (strip `./`, `\`→`/`, collapse `/`, trim trailing `/`; append `/**` if no wildcard; `.` / empty → `**`). UI editor may keep raw input; validation normalizes on save. Parallel tasks must not overlap scopes (after normalization, `scope::overlap`; see [09 §4](../09-guardrails/README.md)); read-only tasks use empty array |
 | `acceptance.commands` | no | Acceptance commands Tokage runs locally |
 | `acceptance.criteria` | no | Criteria for executor self-check in task report |
 | `size` | yes | `S` / `M` / `L`, for cost estimate |
-| `difficulty` | yes | 1–3, for success probability estimate |
+| `difficulty` | yes | 1–3, the planner's label for the task |
 
 ## 2. Planning Prompt Template
 
@@ -119,6 +121,7 @@ Requirements:
 7. Prefer the project digest; read files only when the digest is insufficient for interfaces.
 8. domain must be chosen exactly from "Available domains" (aligned with knowledge pack: `frontend-ui`, `backend-api`, `data-model`, `algorithm`, `integration`, `refactor`, `infra`, `testing`, `docs`, `review`, `general`). Database/migrations → `data-model`; CI/deploy → `infra`; auth/security → `backend-api`. Do not use legacy tags `database` / `devops` / `security`.
 9. size / difficulty anchors: small single-file edit S/1; routine multi-file feature M/2; cross-module or high-risk L/3.
+10. Every task sets `assigned_model` to one entry from "Available models", copied as `PROVIDER:model`. That model executes the task.
 
 Available domains: {{domains}}
 

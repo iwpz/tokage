@@ -44,7 +44,7 @@ Changed files: {{changed_files}}
 {{/each}}
 
 ## Failure evidence
-{{failure_evidence}}   <!-- repair reassignment only -->
+{{failure_evidence}}   <!-- same-window repair -->
 
 ## Task report format
 ### What was completed

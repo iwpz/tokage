@@ -30,12 +30,14 @@ Commands run inside the CLI; Tokage is not on their execution path. This chapter
 | `ask_always` Ask every time | Read-only | Everything else (incl. file writes) | Red lines |
 | `ask_sensitive` Ask sensitive (default) | Read-only, routine project, file edits within `write_scope` | Sensitive | Red lines |
 | `full_auto` Full auto | All except red lines | None | Red lines |
+| `auto` Auto | Read-only and routine project commands | Sensitive | Red lines |
 
 - Modes apply to `EXECUTOR` / `TESTER` only. `PLANNER` / `REVIEWER` are read-only in all modes (only resolved `read_only` allowed, rest denied); `TESTER` denies `sensitive`, `project` level (incl. test commands) per mode.
-- Unresolved (`resolved: false`) commands always prompt in every mode, including `full_auto`.
+- `auto` uses the same Tokage decision as `ask_sensitive`. The CLI's own reviewer decides ordinary tool calls before they reach Tokage. It is a session grant, only for a CLI that has an official reviewer, and it is not granted from a request file.
+- Unresolved (`resolved: false`) commands always prompt in every mode, including `full_auto` and `auto`.
 - File edits (CLI built-in edit tools, not shell) via `Policy::classify_edit`: within workspace and `write_scope` → `project`; hits `write:` rules (e.g. `.env*`), writes to `.git`, or outside `write_scope` → `sensitive`; outside workspace or credential paths → `forbidden`.
 - `write_scope` matching uses `command_policy::scope` (glob relative to workspace root): `normalize_scope` strips `./`, maps `\` to `/`, collapses `//`, trims trailing `/`; `.` and empty string become `**` (whole workspace); entries without `*` / `?` / `[` become `<entry>/**` (so `src/users/` and `src/main.rs` cover paths beneath). `covers` / `overlap` normalize then call `path::{glob,overlap}`; `fold_case` follows `Context.case_insensitive` (macOS / Windows default true). Planning validation, scheduler collision, gate scope check, and `classify_edit` share this semantics.
-- Scope: global default → project override → session temporary override; narrow beats wide (`auth::Layers::resolve`). Global and project may only store `ask_always` / `ask_sensitive`; session override is in-memory only, lost on restart. If `full_auto` unavailable for a CLI, skip that layer and take the next mode.
+- Scope: global default → project override → session temporary override; narrow beats wide (`auth::Layers::resolve`). Global and project store only `ask_always` / `ask_sensitive`. `full_auto` and `auto` are session grants and are dropped on restart. If a CLI cannot run one of those grants, that layer is skipped.
 
 Extra constraints for `full_auto`:
 

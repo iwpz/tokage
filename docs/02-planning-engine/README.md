@@ -6,27 +6,15 @@ Back to [README](../../README.md)
 
 ## 1. Responsibilities
 
-1. Triage: decide whether the request should dispatch a single task directly or enter planning first.
+1. The user chooses chat or orchestration. Chat keeps the selected model.
 2. Generate a project digest (local, zero token) as the main input to the planning model.
-3. Select a planning model, invoke read-only, produce a concise plan: design + contracts + task graph.
+3. Call the user-selected planning model, read-only. It returns a plan: design, contracts, task graph, and one model name per task.
 4. Validate plan structure, persist as project spec files, hand off for user review.
 5. Support incremental replanning: when requirements change, tasks fail repeatedly, or the user edits, update only affected parts.
 
-## 2. Triage
+## 2. Mode
 
-Done locally, zero token:
-
-| Signal | Lean toward |
-|------|------|
-| Multiple domains (UI and API, database, deploy mentioned together) | Plan |
-| New feature / module-level wording (“implement”, “build”, “refactor entire …”) | Plan |
-| Expected file count > 3 (paths, module names matched against project digest) | Plan |
-| Single issue (“this error”, “explain”, “change this function”) | Direct |
-| Short message pointing at a specific location | Direct |
-
-Result is `DIRECT` or `PLAN`; when confidence is low, default to a light form of `PLAN` (planner may return a single task). User can choose “Auto / Always plan / Direct execute” in the input.
-
-`DIRECT` path: matching engine picks one model for the task; task card generated locally (original request + related files); skip planning model.
+The composer starts in chat. Chat sends the selected model and does not call the planner. Orchestration plans first. Fixed-model orchestration uses one locked model for every task.
 
 ## 3. Project Digest (RepoDigest)
 
@@ -46,18 +34,14 @@ The planning model’s largest token cost is usually “exploring the codebase�
 - Digest content is stable and placed at the front of planning input so repeated planning on the same project hits cache.
 - **Wiring (F16)**: Plan mode first turn uses frontend `getRepoDigest` + `renderPlanningPrompt({ userRequest, repoDigest, domains })`; `framed_prompt` keeps only the read-only constraint line. Single source for plan format spec: `tokage-planning::PLAN_FORMAT_SPEC`; format repair via `render_plan_repair_prompt`. `validatePlan` passes `allowedCommands = digest.commands` union.
 
-## 4. Choosing the Planning Model
+## 4. Planning model
 
-Matching engine selects by role `planner` ([04 §5](../04-model-matching-engine/README.md)):
-
-- Choose only among models meeting minimum planning capability; definition pack usually lists each vendor’s strongest reasoning models (e.g. Opus, Fable class).
-- Planner output is short but quality determines the whole pipeline; minimum planner capability is higher than any execution task; price is not the primary factor.
-- User can pin a planning model in settings.
+The user selects the planning model. The planner role is read-only.
 
 ## 5. Planning Invocation
 
 - Role `PLANNER`: read-only; file read and search allowed; no write or command execution.
-- Input: fixed planning instructions (cache-friendly) + project digest + user request + available domain list (no specific models—planner does not pick models).
+- Input: fixed planning instructions + project digest + user request + available domains + the installed model catalog. Every task must copy one catalog entry into `assigned_model`.
 - Read budget: allow reading a few key files on demand; instructions require preferring the digest.
 - Output cap: default 6K tokens; write “constraints” only, not implementation code; contracts as signatures, types, table schemas.
 - Timeout class `PLANNING` (see [09 §2](../09-guardrails/README.md)).
@@ -77,7 +61,7 @@ Plan
       T4 [testing]      depends: T3     write: tests/**        acceptance: pnpm test && cargo test
 ```
 
-Each task includes: domain, title, goal, dependencies, referenced contracts, write scope, deliverables, acceptance commands and criteria, size (S/M/L), difficulty (1–3).
+Each task includes: `assigned_model` (`PROVIDER:model`), domain, title, goal, dependencies, referenced contracts, write scope, deliverables, acceptance commands and criteria, size (`S` / `M` / `L`), and difficulty (1–3).
 
 Persistence:
 
@@ -94,7 +78,8 @@ Planner output is validated locally before review:
 |------|---------|
 | Parseable structure (YAML / Markdown sections complete) | Local tolerant repair (default missing fields); still fail → ask planner to resend task graph only |
 | Task graph acyclic, dependency refs exist | Same |
-| Domains in definition pack domain table | Map to nearest domain or `general` |
+| `assigned_model` is one installed `PROVIDER:model` | Reject the plan |
+| Domain is in the definition pack's domain list | Reject the plan |
 | Parallel tasks (no dependency) write scopes do not overlap | Auto-add dependency to serialize, or prompt user |
 | Each task has at least one acceptance criterion | Fill from digest default build/test commands |
 | Acceptance commands match allowlist | Non-matching commands highlighted; user must confirm ([09 §5](../09-guardrails/README.md)) |
@@ -102,20 +87,20 @@ Planner output is validated locally before review:
 
 ## 8. User Review
 
-Plan shown as: design, contracts, task graph (with matching engine model assignment and estimated cost). User can:
+Plan shown as: design, contracts, and the task graph with the model named on each task. User can:
 
 - Confirm and execute.
 - Edit tasks (merge, split, change deps, write scope), edit contracts.
 - Assign models per task.
 - Request changes, triggering incremental replanning.
 
-**On plan confirm** (F1.f / S6): recompute model assignment once (manual picks as `overrides`), write each task’s `assigned_model` as `<ProviderId>:<cliModelArg>` (e.g. `CLAUDE_CODE:sonnet`), persist plan, and pass full `TaskAssignment` snapshot to pipeline state for learning and settlement. Unparseable assignments make the task `BLOCKED` at dispatch, no silent fallback to “first available model”.
+On confirm, keep each `assigned_model` as `PROVIDER:model`. A locked model replaces every task's name. A name outside the installed catalog is rejected. There is no silent fallback to another model.
 
-Settings `requireReview` / `planningAutoApproveBelowUsd`: when validation passes with no Error, if forced review is off or total cost below threshold, review UI auto-confirms (undo before it takes effect). When `plannerModel` ≠ `"auto"`, Plan first turn uses that model.
+Settings `requireReview` / `planningAutoApproveBelowUsd`: when validation passes with no Error, if forced review is off or total cost below threshold, review UI auto-confirms (undo before it takes effect). The plan turn uses the selected model, or the pinned `plannerModel` when that setting is not `auto`.
 
 ## 9. Incremental Replanning
 
-Triggers: user adds out-of-scope requirements, repair ladder escalates to planning ([03 §8](../03-orchestration-engine/README.md)), user asks (plan page “Request changes”, or main session triage hits replan keywords).
+The user asks for a replan from the plan page. A blocked task can be sent back to the planner ([03 §8](../03-orchestration-engine/README.md)).
 
 - Input: current design and contracts (usually still cache-hit) + reports of completed tasks affected by this change + change description. Unaffected tasks only id, title, status. Assembled by `assembleReplanPrompt`.
 - Total input bounded by `planning.replan_input_max_tokens`; when over, trim reports to “what was completed” first, then drop reports by relevance to the change.
@@ -127,8 +112,8 @@ Triggers: user adds out-of-scope requirements, repair ladder escalates to planni
 
 | Key | Default | Description |
 |----|------|------|
-| `planning.mode` | `auto` | `auto` / `always` / `direct` |
-| `planning.planner_model` | auto | Pin planning model |
+| `requestMode` | `direct` | `direct` is chat. `plan` lets the planner name each task. `fixed` locks one model for every task |
+| `plannerModel` | `auto` | `auto` uses the model selected for the plan turn. Any other value pins the planning model |
 | `planning.digest_max_tokens` | `8000` | Project digest cap |
 | `planning.output_max_tokens` | `6000` | Planning output cap |
 | `planning.replan_input_max_tokens` | `16000` | Incremental replan input cap (excludes project digest) |

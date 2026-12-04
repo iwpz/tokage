@@ -8,11 +8,11 @@
 
 目标：
 
-- 单一桌面入口，统一调度本机已安装的官方 AI CLI。
-- 先规划、后分发：强力模型产出精简设计稿与任务图，各任务交给最合适的模型执行。
-- 任务按依赖排队、并行执行，产物沿依赖链传递，统一受契约约束。
+- 桌面、终端和 `tokage serve` 是同一个产品，调用同一套命令宿主。
+- 对话由用户选择模型。计划里，规划模型为每个任务指定模型。
+- 任务按依赖排队；写入范围不冲突时可以并行。
 - 以缓存感知的方式管理每个执行窗口的上下文。
-- 统一呈现订阅额度、按量账单、首次通过率与节省金额，并据此熔断与再分配。
+- 展示额度、用量和费用。供应商熔断后，点名该供应商的任务等待。
 
 非目标（v1）：
 
@@ -41,53 +41,28 @@
 ## 3. 核心闭环
 
 ```
-            ┌────────────────────────────────────────────────────────┐
-            │                      用户需求                           │
-            └───────────────────────────┬────────────────────────────┘
-                                        ▼
-                         ┌──────────── 分流 (本地) ────────────┐
-                         │ 简单 → 直接分发单个任务               │
-                         │ 复杂 → 进入规划                       │
-                         └──────┬──────────────────────┬────────┘
-                                ▼                      │
-                 PlanningEngine：强力模型 + 项目摘要       │
-                 → 设计稿 + 契约 + 任务图（精简）           │
-                                │                      │
-                          用户审阅 / 修改                 │
-                                ▼                      ▼
-                 MatchingEngine：逐任务选模型（成功概率 × 成本 × 负载）
-                                ▼
-                 OrchestrationEngine：DAG 队列 → 执行 → 报告 → 下游
-                                │          ▲
-                                ▼          │ 简报 / 窗口复用
-                 ContextEngine ────────────┘
-                                ▼
-                 验收关卡（本地命令）→ 通过 / 修复兜底
-                                ▼
-                 UsageEngine：真实用量 → 学习首次通过率与用量画像 → 下次匹配更准
+对话：用户选择 CLI 和模型 → 一个会话 → 切换模型时插入分割线
+计划：规划模型 + 仓库摘要 → Spec、Contracts、Tasks
+      每个任务写 assigned_model: PROVIDER:model
+      用户审阅，或锁定一个模型给全部任务
+      DAG 在工作树中执行 → 本地验收
+      同一窗口修复，否则任务阻塞
 ```
 
 ## 4. 进程模型
 
 ```
-┌──────────────────────── Tokage 进程 ─────────────────────────┐
-│  WebView (React)                                              │
-│     │  invoke() / Channel<UiEvent>                            │
-│  ───┼──────────────────────────────────────────────────────── │
-│  Tauri Core (Rust, Tokio)                                     │
-│     ├─ Orchestrator 组装层                                    │
-│     ├─ PlanningEngine     ├─ MatchingEngine（含 CostModel）    │
-│     ├─ OrchestrationEngine├─ ContextEngine                    │
-│     ├─ NativeEngine ── ProviderAdapter × N                    │
-│     ├─ UsageEngine        ├─ SessionEngine（事件 → 前端）      │
-│     ├─ AuthEngine（授权 / 沙箱 / 凭据隔离）├─ ProxyRelay（可选） │
-│     └─ Storage                                                │
-└──────────────┬──────────────────────────────────────────────┘
-               │ spawn（每个子进程独立进程组）
-     ┌─────────┼──────────┬───────────┐
-     ▼         ▼          ▼           ▼
-  claude     codex      cursor-agent  agy ...  ← 官方原版 CLI
+桌面：Tauri 窗口 → tokage-app，监听 127.0.0.1:8787
+服务器：浏览器 → `tokage serve`（同一宿主）+ 静态 dist/
+CLI：`tokage` 命令，包含 `serve`
+
+tokage-app
+  规划、编排、上下文、原生适配器、存储
+        │ 每个 CLI 独立进程组
+  claude / codex / cursor-agent / agy / …
 ```
+
+桌面和服务器都提供 `POST /api/invoke` 和 WebSocket `/events`。服务器另外托管构建好的网页。默认绑定 `127.0.0.1:8787`。非本机地址必须带 `--token`。见 [CLI](../cli.md)。
 
 - 子进程工作目录为项目根（或任务专属 worktree，见 [03 §6](../03-orchestration-engine/README.zh-CN.md)）。
 - 子进程继承用户登录 Shell 的环境变量，不额外注入业务变量。
@@ -97,20 +72,20 @@
 
 ```
 src-tauri/
+  src/                     # 薄 Tauri 壳：启动宿主，只注册 host_call
   crates/
-    tokage-core/           # 领域模型、错误、事件定义（无 IO）
-    tokage-native/         # Provider 探测、Adapter、PTY、用量读取、代理探测
-    tokage-planning/       # 分流、项目摘要、规划调用、计划解析与校验
-    tokage-matching/       # 定义包、CostModel、成功概率、任务分配、学习
-    tokage-orchestration/  # DAG 调度、队列、验收关卡、修复策略、会话树类型
-    tokage-context/        # 任务简报、窗口复用、上下文动作规划
-    tokage-storage/        # SQLite 访问层与迁移（含节省账本、熔断状态）
-  src/                     # Tauri 入口、command 注册、policy / knowledge / dashboard
+    tokage-app/            # 桌面和服务器共用的命令宿主
+    tokage-core/           # 领域模型、错误、事件
+    tokage-native/         # CLI 发现、适配器、沙箱、用量、记忆
+    tokage-planning/       # 摘要、计划解析与校验
+    tokage-matching/       # 定义包与费用估算
+    tokage-orchestration/  # DAG 调度、验收、修复
+    tokage-context/        # 任务简报与窗口动作
+    tokage-storage/        # SQLite
+cli/                       # 独立 workspace。二进制名：tokage
 ```
 
-> 现状（2026-10-08）：实际为上述 **7 个 crate**。未创建 `tokage-usage` / `tokage-session` / `tokage-auth` / `tokage-proxy`——用量与熔断落在 `tokage-native` + `tokage-storage` + 应用层订阅者；会话树类型在 `tokage-orchestration::tree`，统一审批与最小 `UiEvent` 批处理已在前端接线（完整 `set_focus` / 重连未贯通）；指令授权与沙箱在 `tokage-core` + `tokage-native::sandbox` + `src/policy.rs`；代理在 `tokage-native::proxy` + 应用层 command。
-
-所有 crate 依赖 `core`；引擎之间通过组装层注入的 trait 对象与事件总线通信，便于单测替换。`CostModel` 由 `tokage-matching` 实现，供规划（选规划模型）、匹配、上下文三处共用。
+`cli/` 链接 `tokage-app`，不链接 Tauri。`tokage serve` 属于这个二进制。
 
 ## 6. 内部事件总线
 
@@ -142,11 +117,11 @@ pub enum DomainEvent {
 
 > 现状（2026-10-08，F18）：`tokage_core::Bus` 保证每个订阅者按发布顺序收到全部事件；订阅者丢弃后在下次发布时移除。应用层转发：`ChatOutput` → `chat-event`；`ChatEnded` → `chat-ended`（`{ turnId, cancelled }`）；`TurnFailed` / `ProviderMelted` / 恢复 → `provider-melted` / `provider-recovered`（F15）。上表曾列的 `PlanDrafted` / `AttemptStarted` 等设计事件**尚未**作为 `DomainEvent` 变体实现。
 
-## 7. IPC 契约（Tauri Command）
+## 7. 命令
 
 参数与返回值以 `serde` 序列化，TypeScript 类型手写于 `src/lib/ipc.ts`，与 Rust 定义逐一对应。暂不采用 `specta` / `tauri-specta`：2.0 自 2023-07 起一直处于 RC（rc.25），RC 之间有破坏性变更且须与 tauri 依赖的 specta 版本同步升级；`u64` / `i64` 字段与 `serde_json::Value` 需逐个标注或重映射；`tauri-specta` 把返回值包成 `{ status, data | error }`，所有调用点都要改。2.0 正式发布后重新评估。
 
-> 现状（2026-10-08，F18）：已注册 command 以 `src-tauri/src/lib.rs` 的 `invoke_handler` 与 `src/lib/ipc.ts` 为准（约 119 个；`scripts/check-ipc-wiring.py` 校验生产调用方）。下表为**代表性**生产命令；完整列表见代码。F17.c 已删除无调用方命令（如 `classify_command`、`get_builtin_knowledge_pack`、`list_usage_events`、`list_savings_events_cmd`、`get_provider_proxy_status`、`record_provider_failure_cmd`、`reset_provider_failures_cmd` 等）。`evaluate_window_reuse_cmd` 豁免暂缓。
+桌面和服务器都调用 `tokage_app::invoke`。Tauri 壳通过 `host_call` 转发。HTTP 把 `{command, args}` 发到 `POST /api/invoke`。下表是代表性命令。
 
 | Command | 用途 |
 |---------|------|
@@ -154,7 +129,7 @@ pub enum DomainEvent {
 | `start_chat_turn` / `cancel_chat_turn` | 对话轮次（事件经 `chat-event` / `chat-ended`） |
 | `triage_request` / `render_planning_prompt` / `get_repo_digest` / `validate_plan` / `persist_plan` / `load_plan` | 规划 |
 | `assemble_replan_prompt` / `compute_plan_diff` / `apply_plan_diff` / `generate_adaptation_tasks` | 增量重规划 |
-| `allocate_plan_models` / `assign_direct_task` / `reassign_task` | 模型分配 |
+| `allocate_plan_models` / `assign_direct_task` / `reassign_task` | 费用估算。计划使用规划模型写的 `assigned_model` |
 | `pick_dispatchable_tasks` / `execute_gate_command` / `cancel_gate_command` | 调度与验收 |
 | `decide_repair_action_cmd` / `generate_implementation_fix_task_cmd` | 修复梯级 |
 | `plan_in_window_context_cmd` / `apply_context_action_cmd` / `build_compact_cmd` / `triage_main_session_message_cmd` | 上下文 |
@@ -174,7 +149,11 @@ pub enum DomainEvent {
 - 模型发起的命令经授权模式与指令名单处理；执行角色的 CLI 在系统级沙箱内运行，看不到凭据路径与其他厂商的 Key（[11](../11-command-authorization/README.zh-CN.md)）。
 - 默认不执行专门在线额度请求；本机独立授权后，可调用免推理 CLI 管理命令或固定只读厂商接口。关闭授权取消调度，账号与认证刷新仍由 CLI 管理；定义包下载与更新检查是独立基础设施。
 
-## 9. 跨平台
+## 9. 记忆与 Skill
+
+项目记忆是 `<checkout>/.tokage/memory/<id>.md`。项目 Skill 是 `<checkout>/.tokage/skills/<id>/SKILL.md`。全局内容在 `~/.tokage`（Windows 为 `%USERPROFILE%\.tokage`）。全局文本写入每一轮提示词，合计不超过 16,000 字符，每条最多 4,000 字符。项目文件留在磁盘上，由 CLI 自己读取。压缩轮次不带全局文本。设置 → 记忆与 Skill 管理两个范围。
+
+## 10. 跨平台
 
 | 项 | macOS / Linux | Windows |
 |----|---------------|---------|

@@ -1,19 +1,13 @@
 # Single-agent work
 
-Direct work is a first-class work style. A complex request does not implicitly
-create a Tokage plan. Planning remains an explicit choice, with either per-task
-allocation or a fixed model. Resource choice is independent of the work style.
+Chat is the default. The user picks the CLI and model. A follow-up stays on that session. Switching models inserts a divider in the transcript. The next turn can carry the existing conversation, or a reviewed handoff brief and nothing else. Opening a plan creates a separate linked session. The planning model names each task's model, unless the user locks one model for the whole plan.
 
 ## Implementation contract
 
-- SA1: default to direct work; separate planning resource strategy; migrate old
-  implicit Auto defaults to Direct, preserving explicit Plan/Fixed choices.
-- SA2: durable direct-turn execution, one owner per session/workspace, crash-safe
-  launch and recovery. Reuse native adapters without inventing a one-task plan.
-- SA3: recommend locally for a new session; continue the existing resource on
-  follow-ups; no silent failover or paid planning call for routing.
-- SA4: explicit resource handoff and linked plan upgrade, preserving the source
-  conversation and completed work.
+- One native turn per send. No invented one-task plan.
+- One owner per session and workspace. A crash leaves a record that must be reconciled before another send.
+- Follow-ups keep the selected model. There is no silent failover.
+- A model switch is explicit. A linked plan does not start execution by itself.
 
 ## Boundaries
 
@@ -133,8 +127,7 @@ No automatic commit, merge, rollback, vendor failover or request replay is added
 - Real paid-model execution and external normal desktop UI acceptance have not
   been performed for this feature. Automated and protocol-fixture evidence is
   recorded separately and must not be presented as desktop acceptance.
-- The initial local recommendation reuses the existing model catalog and ranking;
-  this change does not introduce new subscription/cost/ability preference presets.
+- The user selects the model from the installed catalog. Chat does not rank a replacement.
 - Handoff extracts are local and editable, bounded to recent messages and reported
   changed paths; omissions are explicitly labeled. Hidden native state is not
   transferred. Large existing histories are not silently summarized by another

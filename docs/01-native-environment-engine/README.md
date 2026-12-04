@@ -176,7 +176,7 @@ Native session inspection (read-only, zero token):
 | Category | Handling |
 |------|------|
 | `SpawnFailed` | Re-detect, set NOT_INSTALLED |
-| `AuthRequired` | Set NEEDS_LOGIN; queued tasks re-assigned by matching engine |
+| `AuthRequired` | Set NEEDS_LOGIN. Tasks that name this provider wait |
 | `RateLimited` | Hand off to UsageEngine melting |
 | `Timeout` | Reap process group; orchestration repair strategy |
 | `ParseError` | Fall back to plain text log; usage locally estimated; flag Adapter for update |

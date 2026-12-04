@@ -47,6 +47,7 @@ type User = { id: string; email: string; createdAt: string };
     criteria: ["C1 中的状态码全部覆盖"]
   size: M
   difficulty: 2
+  assigned_model: CODEX_CLI:example-model
 
 - id: T2
   domain: frontend-ui
@@ -84,14 +85,15 @@ type User = { id: string; email: string; createdAt: string };
 | 字段 | 必填 | 说明 |
 |------|------|------|
 | `id` | 是 | 计划内唯一，`T` + 序号 |
-| `domain` | 是 | 取自定义包的领域表（[04 knowledge-pack](../04-model-matching-engine/knowledge-pack.zh-CN.md)） |
+| `domain` | 是 | 定义包领域表中的一个名字（[04](../04-model-matching-engine/README.zh-CN.md)） |
+| `assigned_model` | 是 | `PROVIDER:model`，从已安装目录中抄写 |
 | `depends_on` | 是 | 上游任务 id；下游任务会收到上游的任务报告 |
 | `contracts` | 否 | 引用的契约编号 |
 | `write_scope` | 是 | 允许写入的路径（相对工作区根）。推荐写 glob（如 `src/server/**`、`**/*.ts`）；目录写法 `src/users/`、单文件 `src/main.rs`、`.` / 空串也可以。解析与 `validate_plan` 会经 `command_policy::scope::normalize_scope` 规范成 glob（去 `./`、`\`→`/`、折叠 `/`、去尾部 `/`；无通配符则追加 `/**`；`.` / 空串 → `**`）。UI 编辑框可保留原样输入，保存时由校验规范化。并行任务的范围不得重叠（按规范化后的 glob 用 `scope::overlap` 判定，见 [09 §4](../09-guardrails/README.zh-CN.md)）；只读任务为空数组 |
 | `acceptance.commands` | 否 | 由 Tokage 在本地执行的验收命令 |
 | `acceptance.criteria` | 否 | 由执行模型自查、写入任务报告的标准 |
 | `size` | 是 | `S` / `M` / `L`，用于成本估算 |
-| `difficulty` | 是 | 1–3，用于成功概率估算 |
+| `difficulty` | 是 | 1–3，规划模型给任务的标记 |
 
 ## 2. 规划指令模板
 
@@ -111,6 +113,7 @@ type User = { id: string; email: string; createdAt: string };
 7. 优先依据项目摘要；只有在摘要不足以确定接口时才读取文件。
 8. domain 必须从「可用领域」精确选取（与知识包一致：`frontend-ui`、`backend-api`、`data-model`、`algorithm`、`integration`、`refactor`、`infra`、`testing`、`docs`、`review`、`general`）。数据库/迁移 → `data-model`；CI/部署 → `infra`；鉴权安全 → `backend-api`。禁止 `database` / `devops` / `security` 等旧标签。
 9. size / difficulty 锚点：单文件小改 S/1；跨数文件常规功能 M/2；跨模块或高风险 L/3。
+10. 每个任务的 `assigned_model` 必须是「可用模型」中的一项，格式为 `PROVIDER:model`。该模型执行这个任务。
 
 可用领域：{{domains}}
 

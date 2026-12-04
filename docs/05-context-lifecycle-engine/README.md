@@ -36,7 +36,7 @@ Composition (fixed order, fixed header first for cache hits):
 | Contract refs: file paths; short contracts (< 500 Token) inlined | By reference volume |
 | Upstream task reports | Each ≤ 300 Token |
 | Upstream change list | File path list |
-| Failure evidence (repair reassignment only) | ≤ 1500 Token |
+| Failure evidence (same-window repair) | ≤ 1500 tokens |
 
 Target total brief ≤ 3K Token. Template: [task-brief.md](task-brief.md).
 
@@ -58,7 +58,7 @@ Reuse conditions (all must hold):
 
 “Re-read cost” is the portion a new window re-reads to re-understand code A already saw, `φ × H_A_relevant × P_in × w` (`φ` default 0.3). Zero when domain and scope unrelated; reuse will not be selected.
 
-Matching engine considers reuse during global allocation ([04 §7](../04-model-matching-engine/README.md)); orchestration engine confirms at task start from real state.
+The model is already named. Window reuse is decided when the task starts, from the real session.
 
 ## 5. In-Window Context Planning
 
@@ -70,7 +70,7 @@ Applies to: multi-turn execution of large tasks, user follow-up in an execution 
 | `COMPACT` | Invoke CLI native compact (with “keep current task goal, contract paths, unresolved errors”), then send |
 | `FRESH` | New window, first input = reassembled task brief + current progress report + this message |
 
-Cost (`C_turn` defined in [04 §6.2](../04-model-matching-engine/README.md), `h` = remaining expected turns):
+Cost uses the definition pack price for the named model (`h` = remaining expected turns):
 
 ```
 CONTINUE = Σ_{i<h} C_turn(B + H + i·g, warm_i)            warm_0 = whether current cache still hot
@@ -113,7 +113,7 @@ When user adds a message in the main session, local triage decides destination (
 | Detail change to a specific task (mentions files in its write scope or task name) | That task’s execution window: queue follow-up, inject when task continues |
 | New requirement or cross-task change | Planning engine incremental replan ([02 §9](../02-planning-engine/README.md)); running pipeline must pause first |
 | Follow-up on last direct dispatch answer (anaphora, or short gap and same topic) | Prefer continue last direct dispatch model |
-| Simple question | Direct dispatch ([04 §8](../04-model-matching-engine/README.md)), new window |
+| Simple question | The selected chat model, in the current or a new window |
 
 User can explicitly pick target task in the input box.
 

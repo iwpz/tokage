@@ -2,9 +2,9 @@
 
 [English](README.md) | **中文**
 
-**Tokage** 是一个厂商中立的本地桌面网关与无头 CLI（Headless CLI），用于统一调度你本机已安装的官方 AI 编程 CLI——包括 **Claude Code**、**Codex CLI**、**Cursor CLI**、**GitHub Copilot CLI**、**Antigravity CLI**、**OpenCode**、**Kiro CLI**、**Aider** 与 **Reasonix**——让你既能直接与单个 Agent 顺畅对话，也能按需启动多模型协作流水线，用**更少的 Token 完成更多的工作**。
+**Tokage** 是面向本机官方 AI 编程 CLI 的桌面应用、无头 CLI 和服务器，覆盖 **Claude Code**、**Codex CLI**、**Cursor CLI**、**GitHub Copilot CLI**、**Antigravity CLI**、**OpenCode**、**Kiro CLI**、**Aider** 与 **Reasonix**。可以和一个 Agent 对话，也可以运行由规划模型为每个任务指定模型的计划。
 
-基于 **Tauri 2**、**Rust** 与 **React** 构建。Tokage 不会替代各家官方 CLI，也不会把你的代码或提示词中转到任何第三方云端，而是在本地协同调度你已有的工具。
+桌面壳是 **Tauri 2**，界面是 **React**。桌面应用、`tokage` CLI 和 `tokage serve` 共用一套 **Rust** 命令宿主。Tokage 不替代这些 CLI，也不把提示词转到另一朵云。
 
 <p align="center">
   <img src="docs/images/chat-generated-plan.png" alt="Tokage 工作区与生成的多任务编排计划" width="840" />
@@ -23,7 +23,7 @@
 - **能源** — 这些 Token 背后的推理算力
 - **环保** — 为每一位使用 AI 编程工具的开发者减少无谓的算力浪费
 
-与其把所有简单修改、单测编写和报错重试都扔给最昂贵的旗舰模型，Tokage 让强推理模型专注于架构设计与契约边界，再将边界清晰的子任务路由给最具性价比、首次通过率达标的执行模型。
+强模型写出计划，并在每个任务上指定执行模型。Tokage 核对这个名字，然后执行任务。
 
 ---
 
@@ -35,10 +35,11 @@
 
 新会话默认使用**对话模式**。同一个 Agent 会跟进你的问题，帮你理解代码、排查故障或按授权修改文件。
 
-- **本地智能推荐或手动指定** — 可自由选择本机已就绪的任意 CLI 与模型（含推理强度、上下文窗口档位），也可交由 Tokage 根据任务特征做本地推荐。
-- **严格的会话连续性** — 多轮追问固定沿用当前 CLI 会话，不会在后台静默降级或偷换模型；应用重启后可直接恢复原生执行记录与历史会话。
-- **智能模型交接（Smart Model Handoff）** — 当你在长对话中途切换模型时，既可直接切换，也可一键生成可编辑的**结构化交接简报**（自动提炼当前目标、已完成改动、关键决策与待办事项），在全新原生上下文窗口中无缝接续。
-- **切换到编排模式** — 需求变大时，可以审阅交接摘要，开启关联的编排会话。原对话仍可查看。
+- **自选模型** — 选择本机已就绪的 CLI 与模型，包括推理强度和上下文窗口档位。后续追问留在这个会话上。
+- **待办** — Claude、Codex、Antigravity 和 Cursor 的清单显示为同一份待办，状态为未开始、进行中和已完成。
+- **切换模型** — 切换后，对话里出现一条分割线。下一条消息可以带上已有对话，也可以先审阅一份可编辑的交接简报。
+- **会话列表** — 对话显示供应商图标。编排会话显示 Tokage 图标。
+- **切换到编排模式** — 审阅交接摘要后，开启关联的编排会话。原对话仍可查看。
 
 ### 编排模式
 
@@ -90,7 +91,7 @@ Tokage 绝不采用「先拿便宜模型碰运气，失败再升级」的粗放�
 
 1. **技术规格（`Spec`）** — 清晰展示任务目标（Goal）、范围内/外边界（In / Out of Scope）与关键技术决策（Key Decisions），支持结构化卡片与 Markdown 源码双视图编辑。
 2. **共享契约（`Contracts`）** — 跨任务共享的数据结构、接口签名与不变式约束（`C1`、`C2`……），自动注入相关子任务提示词，确保并行执行的多个模型不会出现接口偏差。
-3. **任务与模型分配（`Tasks`）** — 展示每个子任务的领域标签、规模与难度、写入文件范围（`write_scope`）、前置依赖、首次通过率预估（`Pass %`）、预计花费以及模型分配器。
+3. **任务（`Tasks`）** — 展示领域、规模、写入范围、依赖、验收命令，以及每个任务上写明的模型。锁定一个模型后，全部任务使用该模型。
 4. **确认执行（`Confirm & Run`）** — 汇总首波可立即并行启动的任务与后续按依赖排队的任务批次，并展示总预期成本。
 
 | 技术规格（`Spec`） | 共享契约（`Contracts`） |
@@ -99,7 +100,7 @@ Tokage 绝不采用「先拿便宜模型碰运气，失败再升级」的粗放�
 
 | 任务与模型分配（`Tasks`） | 确认并行流水线执行 |
 |:------------------------:|:------------------:|
-| <img src="docs/images/plan-tasks-models.png" alt="任务列表及自动模型推荐、通过率与成本" width="420" /> | <img src="docs/images/confirm-execution.png" alt="确认并行流水线执行与依赖批次" width="420" /> |
+| <img src="docs/images/plan-tasks-models.png" alt="任务列表及每个任务指定的模型" width="420" /> | <img src="docs/images/confirm-execution.png" alt="确认并行流水线执行与依赖批次" width="420" /> |
 
 在流水线运行中或运行后，你还可以随时发起**增量重规划（Incremental Replanning）**（自动计算 Spec、Contracts 与受影响任务的精确 Diff）或在当前流水线中**追加补充任务（Supplement Task）**。
 
@@ -109,22 +110,15 @@ Tokage 绝不采用「先拿便宜模型碰运气，失败再升级」的粗放�
 
 ### 模型定义包
 
-Tokage 内置带签名校验的**模型定义包（Model Definition Pack）**（支持在线更新或本地自定义覆盖）。编排任务的执行模型由规划模型指定，并必须落在已安装目录里；定义包不再用领域评分替它改派。定义包仍提供命令策略、价格和下面这些模型资料：
+定义包提供命令策略、价格、上下文上限、缓存特性和计划可用的领域名。它不选择执行模型。
 
-| 维度 | 作用 |
-|------|------|
-| **领域专长评分（`1–5`）** | 覆盖 `frontend-ui`、`backend-api`、`data-model`、`algorithm`、`refactoring`、`testing`、`devops`、`documentation`、`security`、`planning` 十大工程领域 |
-| **价格与计费特性** | 输入/输出/缓存读写单价，以及按量计费（Metered API）与订阅制（Subscription）等效成本权重 |
-| **上下文与缓存机制** | 有效上下文窗口上限、缓存类型（`ephemeral` 临时 TTL 缓存 vs `prefix` 前缀缓存）及原生压缩指令支持 |
-| **角色能力标记** | 区分模型在 `planner`（规划）、`executor`（执行）、`reviewer`（审阅）角色上的适配度 |
-
-规划模型在每个任务上写 `assigned_model: PROVIDER:model`。并行还是串行仍由 `depends_on` 决定。Tokage 拒绝目录外的名字；用户锁定的固定模型会覆盖规划结果。失败后不再按评分换一个模型。
+规划模型在每个任务上写 `assigned_model: PROVIDER:model`。顺序只由 `depends_on` 决定。名字在已安装目录中、写入范围落在本次运行范围内、验收命令通过策略时，Tokage 接受该任务。用户锁定的模型替换规划结果。供应商熔断时，任务等待。失败后不另选模型。
 
 ### 隔离工作树、零 Token 验收门禁与修复阶梯
 
 - **Git Worktree 物理隔离** — 每个子任务都在独立的 Git 工作树（`git worktree`）中执行。计划校验器会自动检测各任务的 `write_scope` 文件匹配范围，若存在重叠会自动串行化依赖，杜绝并行写冲突。
 - **零 Token 本地验收门禁** — 模型输出结束不代表任务完成。Tokage 会在本机自动执行任务声明的验收命令（如 `build`、`typecheck`、`test`、`lint`），不消耗任何模型 Token，并严格校验改动文件是否越出 `write_scope`。
-- **自动修复阶梯与人工接管** — 若本地门禁未通过，Tokage 会将结构化报错信息注回当前热缓存窗口进行同窗修复；超出同窗重试上限时按阶梯升级更强模型，或交由你一键**人工接管（Takeover）**工作树，验收通过后再合并回目标分支或导出补丁。
+- **修复与接管** — 门禁失败时，可以把诊断送回同一个窗口。窗口无法继续时，任务阻塞。你可以重规划、接管工作树或跳过。
 
 ### 缓存感知的上下文生命周期管理
 
@@ -136,8 +130,8 @@ Tokage 内置带签名校验的**模型定义包（Model Definition Pack）**（
 
 ### CLI 健康熔断、无头 CLI 与离线演示模式
 
-- **实时健康状态机与自动熔断** — 持续跟踪各服务商的 `READY`、`MELTED`（熔断冷却）与 `HALF_OPEN`（半开探测）状态。遇到限流（`429`）、配额耗尽或鉴权失效时自动触发熔断倒计时，并将待执行任务平滑改派给其他健康 CLI。
-- **无头 CLI（Headless CLI）共享运行时** — 命令行工具 `tokage` 与桌面端共享同一套 Rust 编排与直接执行内核，适合终端操作、自动化脚本与 CI 场景。
+- **供应商健康** — 每个供应商处于 `READY`、`MELTED` 或 `HALF_OPEN`。限流、配额耗尽和认证失败会进入冷却。已经指定到该供应商的任务等待恢复。
+- **同一套命令宿主** — 桌面应用和 `tokage serve` 调用同一组 Rust 命令。无头 `tokage` 也可以在终端里跑计划和直接对话。
 - **内置零 Token 演示模式（Demo Mode）** — 无需安装任何第三方 CLI，即可在 **设置 → 规划与模型 → 演示模式** 中离线体验完整的规划生成、契约审阅、并行 DAG 执行、故障修复与交付流程。
 - **Antigravity CLI** 通过官方 ACP 支持对话、计划和委派任务。用 `agy acp --login` 登录后，在「CLI 管理」验证 Google 登录。若要使用 Gemini API 计费，在 `~/.gemini/antigravity-cli/settings.json` 中将 `modelProvider` 设为 `gemini`，导出 `GEMINI_API_KEY`，再到「CLI 管理」验证密钥。
 
@@ -148,7 +142,8 @@ Tokage 内置带签名校验的**模型定义包（Model Definition Pack）**（
 Tokage 是纯粹的**本地编排器**，绝不充当厂商 API 的云端代理或中间人。
 
 - **原生凭据隔离** — 各官方 CLI 的登录态与密钥仍由对应 CLI 自行管理。Tokage 默认仅读取本地登录状态与本地历史统计。仅当你主动开启「允许在线查询用量」授权时，原生端才会在内存中通过免推理 CLI 管理命令或固定的官方只读接口查询当前余额/额度；凭据绝不进入模型提示词、前端状态、日志或任何外部服务器。
-- **系统级沙箱与命令授权门禁** — 子任务进程运行在操作系统级沙箱（macOS `sandbox-exec` Seatbelt 策略、Linux Landlock / `bwrap`）与三级命令授权策略（`Allow` / `Ask` / `Deny`）之下，严格限制工作树以外的文件写入并自动脱敏敏感凭据。
+- **系统沙箱与命令模式** — 任务进程运行在操作系统沙箱中（macOS `sandbox-exec`，Linux Landlock / `bwrap`）。模式为**每次询问**、**敏感询问**（默认）、**全自动**和 **Auto**。Auto 把普通调用交给该 CLI 自己的审查器；敏感命令仍由 Tokage 询问，红线一律拒绝。设置里保存前两种。全自动和 Auto 只在当次会话授予，并且只对能够运行它们的 CLI 开放。
+- **记忆与 Skill** — 项目笔记在 `<checkout>/.tokage/memory/` 和 `<checkout>/.tokage/skills/`。全局笔记在 `~/.tokage`（Windows 为 `%USERPROFILE%\.tokage`），并写入每一轮提示词。两者都在**设置 → 记忆与 Skill** 中管理。
 - **可验证构建** — 请使用官方发布的签名安装包，或直接从本仓库源码编译运行。
 
 ---
@@ -182,10 +177,20 @@ Tokage 是纯粹的**本地编排器**，绝不充当厂商 API 的云端代理�
 
 ## 安装与首次打开说明
 
-可从 [GitHub Releases](../../releases) 下载对应平台的安装包：
+可从 [GitHub Releases](../../releases) 下载预构建产物。
+
+桌面安装包在 `v<version>` Release：
 
 - **macOS (Apple Silicon / ARM64)**：`Tokage_<version>_aarch64.dmg`
 - **Windows (x86_64)**：`Tokage_<version>_x64-setup.exe` 或 `.msi`
+
+服务器版在 `server-v<version>` Release。每个压缩包包含 `tokage` 和 `dist/`：
+
+- **macOS (Apple Silicon)**：`tokage-server_<version>_aarch64-apple-darwin.tar.gz`
+- **Linux x64**（Ubuntu 22.04 或更新）：`tokage-server_<version>_x86_64-unknown-linux-gnu.tar.gz`
+- **Windows x64**：`tokage-server_<version>_x86_64-pc-windows-msvc.zip`
+
+解压后进入该目录，运行 `./tokage serve`（Windows 为 `tokage.exe serve`）。页面在 <http://127.0.0.1:8787>，并使用旁边的 `./dist`。非本机地址必须带 `--token`。重复 `--root` 可限制项目路径。`--data-dir` 指定状态目录。
 
 ### macOS 首次打开提示「已损坏」或「无法验证开发者」的处理
 
@@ -212,6 +217,14 @@ cd src-tauri && cargo test --workspace --locked
 
 ```bash
 npm run tauri dev
+```
+
+用已构建的网页启动服务器：
+
+```bash
+npm run build
+cargo build --manifest-path cli/Cargo.toml
+./cli/target/debug/tokage serve --web dist
 ```
 
 *(如需连接真实模型，请先在本机安装至少一个受支持的官方 AI CLI；也可直接在应用设置中开启**演示模式**离线体验全部编排能力。)*

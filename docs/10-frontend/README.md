@@ -13,7 +13,7 @@ Back to [README](../../README.md)
 | Styling | Tailwind CSS 4, dark default, light supported |
 | Components | In-house lightweight system (`components/ui.tsx`, Tailwind 4; P5.m5a decided against heavy external UI libraries) |
 | Routing | Zustand-driven desktop window state (no TanStack Router) |
-| Server state | Hand-written Tauri IPC (`src/lib/ipc.ts`) + `DomainEvent` push (no TanStack Query) |
+| Server state | HTTP to the shared host: `POST /api/invoke` and WebSocket `/events` (`src/lib/ipc.ts`) |
 | Client state | Zustand |
 | Task table & DAG | Dense multi-column task table and lightweight SVG state flow (React Flow deferred) |
 | Markdown | `react-markdown` + `rehype-sanitize` |
@@ -37,7 +37,7 @@ Back to [README](../../README.md)
 │ External     │ │   Cursor $0.20                         ○ DS   │ │  Actual $0.20   │
 │  (CLI native)│ │                                                │ │  Gate ✓ typecheck│
 │              │ └────────────────────────────────────────────────┘ │  [Report] [Log] │
-│ + Add project│ Composer  [Auto ▾ Plan/Direct]  [Target: main session ▾]   Send      │               │
+│ + Add project│ Composer  [Chat ▾ / Plan]   Send                                          │               │
 └──────────────┴────────────────────────────────────────────────┴───────────────┘
 ```
 
@@ -46,9 +46,9 @@ Back to [README](../../README.md)
 ### 3.1 Plan review (`REVIEW` state)
 
 - Left: spec and contracts (Markdown, editable).
-- Right: task table—each row shows domain, dependencies, write scope, acceptance commands, assigned model, first-pass confidence, estimated cost; model column is a dropdown for reassignment; reassign recalculates the whole table.
-- Bottom summary: total plan estimate, expected subscription quota use, expected savings vs reference model.
-- Risk markers: tasks below confidence threshold, acceptance commands needing user confirm, write scope conflicts.
+- Right: task table. Each row shows domain, dependencies, write scope, acceptance commands, the named model, and a price estimate. The user can change `assigned_model` to another installed model.
+- Bottom summary: total plan estimate.
+- Risk markers: acceptance commands that need confirmation, and write-scope conflicts.
 - Actions: confirm execution / request changes (incremental replan) / discard.
 - After incremental replan confirm, `PlanDiffView`: task / contract add-change-delete; user confirms then apply diff and generate adapted tasks. When `requireReview` off or cost below `planningAutoApproveBelowUsd`, plans with no Error may auto-confirm.
 

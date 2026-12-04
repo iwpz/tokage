@@ -8,7 +8,7 @@
 
 1. 维护「项目 → 主会话 → 计划 → 任务 → 执行窗口 → 日志」的树形结构。
 2. 把后端领域事件实时推送给前端。
-3. 支持人工介入：审阅修改计划、改派、暂停恢复、追加输入、终端接管。
+3. 支持人工介入：审阅并修改计划、在任务开始前更换写明的模型、暂停恢复、追加输入、终端接管。
 4. 把 CLI 原生会话（[01 §8](../01-native-environment-engine/README.zh-CN.md)）以只读方式挂到树上。
 
 ## 2. 树结构
@@ -27,7 +27,7 @@ Project
      └─ Direct Task「解释这个报错」 ── Attempt #5
 ```
 
-- 一个任务可以有多个执行窗口（修复改派、断点续跑）；`attempts.predecessor_id` 记录接续关系。
+- 一个任务可以因为同窗口修复或断点续跑再开窗口。`attempts.predecessor_id` 记录接续。模型名不变。
 - **`attempts.id` 约定（F13.b）**：与子代理 `turnId`（`ChatRequest.attemptId`）相同；派发时 `upsert_attempt`（`status = RUNNING`），结束时更新为 `DONE` / `FAILED` / `CANCELLED` / `TIMEOUT`。`gate_runs.attempt_id` 同为该 turnId。
 - 窗口复用时，多个任务指向同一个 CLI 会话，在树上标注「续用」。断点续跑的 CLI 会话 id 来自子代理 `thread` 事件，持久化在流水线状态的 `threadIds` / 每任务 `threadId`（F7）；用户点「继续」时作为 `startChatTurn.resume`。
 - 规划窗口本身也是一个执行窗口，角色为 `PLANNER`。
@@ -48,14 +48,14 @@ Project
 
 ## 4. 事件推送
 
-前端通过 `subscribe_events(channel)` 建立单个 `tauri::ipc::Channel`：
+界面通过 WebSocket `/events` 接收宿主事件：
 
 ```ts
 type UiEvent =
   | { type: 'tree_changed'; mainId: number }
   | { type: 'plan'; planId: number; version: number; state: PlanState }
   | { type: 'task'; taskId: number; state: TaskState; attemptId?: number }
-  | { type: 'assignment'; planId: number }                                  // 分配变化（改派、熔断重分配）
+  | { type: 'assignment'; planId: number }                                  // 用户改了 assigned_model
   | { type: 'attempt_status'; attemptId: number; status: AttemptStatus }
   | { type: 'log_append'; attemptId: number; logId: number; role: Role; delta: string }
   | { type: 'context'; attemptId: number; baseline: number; history: number; effectiveLimit: number; cacheWarmUntil?: string }
@@ -78,8 +78,8 @@ type UiEvent =
 
 | 操作 | 实现 |
 |------|------|
-| 审阅计划 | 编辑任务、依赖、写入范围、契约；`update_plan` 后重新校验与分配 |
-| 改派 | `reassign_task`，未开始的任务立即生效；运行中的任务需先取消 |
+| 审阅计划 | 编辑任务、依赖、写入范围、契约和 `assigned_model`，然后重新校验 |
+| 更换模型 | 任务开始前修改 `assigned_model`。运行中的任务保持原模型 |
 | 暂停 / 恢复队列 | 运行中任务完成当前轮后停止调度 |
 | 追加输入 | 选中执行窗口发送；或在主会话发送，由分流决定去向（[05 §6](../05-context-lifecycle-engine/README.zh-CN.md)） |
 | 处理阻塞 | 重新拆解（交规划层）/ 终端接管 / 跳过 |

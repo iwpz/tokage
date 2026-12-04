@@ -176,7 +176,7 @@ refresh_providers()
 | 类别 | 处理 |
 |------|------|
 | `SpawnFailed` | 重新探测，置 NOT_INSTALLED |
-| `AuthRequired` | 置 NEEDS_LOGIN，排队中的任务交由匹配引擎重新分配 |
+| `AuthRequired` | 置 NEEDS_LOGIN。点名该供应商的任务等待 |
 | `RateLimited` | 交给 UsageEngine 熔断 |
 | `Timeout` | 回收进程组，交给编排引擎的修复策略 |
 | `ParseError` | 回退纯文本记录，用量改为本地估算，标记 Adapter 需更新 |

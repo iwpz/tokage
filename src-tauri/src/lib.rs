@@ -11,6 +11,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // boot/start/serve_local use tokio::spawn. AppKit's setup callback has no
+            // current Tokio context; tokage_app::enter_runtime() installs one when needed.
             let data = app.path().app_data_dir()?;
             let config = app.path().app_config_dir()?;
             let host = tokage_app::boot(data, config).map_err(std::io::Error::other)?;

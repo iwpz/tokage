@@ -195,8 +195,30 @@ impl Host {
     }
 }
 
+/// Enter a Tokio runtime when the caller has none (desktop `setup` without an
+/// explicit `async_runtime::handle().enter()`, or a sync helper). Prefer the
+/// current handle when one already exists (`tokage serve`, tests, Tauri enter).
+pub(crate) fn enter_runtime() -> Option<tokio::runtime::EnterGuard<'static>> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return None;
+    }
+    Some(background_runtime().enter())
+}
+
+fn background_runtime() -> &'static tokio::runtime::Runtime {
+    static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_name("tokage-async")
+            .build()
+            .expect("failed to create Tokage async runtime")
+    })
+}
+
 /// Background work that used to live in the Tauri `setup` hook.
 pub fn start(host: Arc<Host>) {
+    let _runtime = enter_runtime();
     let mut usage_changes = host.usage.subscribe();
     let usage_host = host.clone();
     tokio::spawn(async move {
@@ -376,5 +398,16 @@ mod tests {
         let (data, config) = default_dirs().unwrap();
         assert!(data.ends_with("dev.tokage.app"));
         assert!(config.ends_with("dev.tokage.app"));
+    }
+
+    #[test]
+    fn start_without_a_current_tokio_runtime_does_not_panic() {
+        // Mirrors the desktop setup path: AppKit main thread, no entered runtime.
+        assert!(tokio::runtime::Handle::try_current().is_err());
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        let config = dir.path().join("config");
+        let host = Host::open(data, config, Vec::new()).unwrap();
+        start(host);
     }
 }

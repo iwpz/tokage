@@ -49,6 +49,7 @@ struct Api {
 
 /// Desktop loopback API. The window keeps its own assets; this only carries commands and events.
 pub fn serve_local(host: Arc<Host>) -> Result<(), String> {
+    let _runtime = host::enter_runtime();
     let listener = listen(SocketAddr::from(([127, 0, 0, 1], 8787)))?;
     let api = Api {
         host,

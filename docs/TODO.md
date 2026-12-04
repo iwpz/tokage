@@ -172,7 +172,7 @@
 ## 8. 第五批：发布与长期维护
 
 - [ ] **L01 · 持续回归与兼容升级门槛**｜已接入工作流，待 GitHub 首次运行。
-  - [Reliability 工作流](../.github/workflows/reliability.yml) 在 PR 和发布前共用 macOS ARM64 的 `npm run verify:reliability`。统一入口同时跑桌面 Rust workspace 和独立无头 CLI 的锁定依赖测试，并保留前端、构建、IPC、测试隔离和归档校验。
+  - [Reliability 工作流](../.github/workflows/reliability.yml) 在 PR 上跑 macOS ARM64 的 `npm run verify:reliability`；发布 workflow 只构建上传，发布前在本地（或单独跑 Reliability）完成校验。统一入口同时跑桌面 Rust workspace 和独立无头 CLI 的锁定依赖测试，并保留前端、构建、IPC、测试隔离和归档校验。
   - 发布打包依赖回归通过，日志和汇总保存为独立 CI 产物。PR 会显示回归结果，强制通过后才能合并需在 GitHub 将该检查设为必需。
   - 2026-11-12 本机以 CI 编译配置通过全部 15 项检查，含前端 702 项、Rust workspace 897 项、无头 CLI 27 项。空缓存 `npm ci` 和工作流语法检查通过。前序失败已修复，涉及 i18n mock、Rust 计划与用量测试样例、CLI 锁文件和 IPC 调用扫描。
   - 升级依赖/CLI 保留协议 fixture 指纹、正常入口回归和版本降级提示；通用与专项 CLI 脚本覆盖统一汇总 pass/fail/skip。CI 默认不调用付费模型、不接入个人认证。

@@ -81,61 +81,71 @@ pub fn format_and_trim_digest(
 
     // Base content without tree and symbols
     let base = format!("{header_section}{commands_section}{manifests_section}{conventions_section}{hotspots_section}");
-    let base_tokens = estimate_tokens(&base);
-
-    let remaining_tokens = max_tokens.saturating_sub(base_tokens);
-
-    // Tree section (Priority 4)
-    let tree_section_header = "\n## Directory Tree\n```text\n";
-    let tree_section_footer = "\n```\n";
-    let tree_overhead = estimate_tokens(tree_section_header) + estimate_tokens(tree_section_footer);
-
-    // Allocate roughly half of remaining tokens to tree and half to symbols
-    let tree_budget = (remaining_tokens / 2).saturating_sub(tree_overhead);
-    let mut tree_text = String::new();
-    let mut current_tree_chars = 0;
-    let max_tree_chars = tree_budget * 4;
-
-    for line in tree_summary.lines() {
-        if current_tree_chars + line.len() + 1 > max_tree_chars {
-            tree_text.push_str("... (tree trimmed)\n");
-            break;
+    // The estimator rounds the final byte count up once. Charge every byte,
+    // including fences and truncation markers, against that same limit.
+    let limit = max_tokens.saturating_mul(4);
+    let mut md = base;
+    if md.len() > limit {
+        let marker = "\n... (digest trimmed)\n";
+        let suffix = if limit >= marker.len() { marker } else { "" };
+        let mut end = limit - suffix.len();
+        while !md.is_char_boundary(end) {
+            end -= 1;
         }
-        tree_text.push_str(line);
-        tree_text.push('\n');
-        current_tree_chars += line.len() + 1;
-    }
-    let formatted_tree = format!("{tree_section_header}{tree_text}{tree_section_footer}");
-    let tree_tokens = estimate_tokens(&formatted_tree);
-
-    // Symbols section (Priority 5)
-    let sym_budget = remaining_tokens.saturating_sub(tree_tokens);
-    let sym_header = "\n## Public Symbols & Signatures\n```text\n";
-    let sym_footer = "\n```\n";
-    let max_sym_chars = sym_budget.saturating_sub(estimate_tokens(sym_header) + estimate_tokens(sym_footer)) * 4;
-
-    let mut sym_text = String::new();
-    let mut current_sym_chars = 0;
-    for sym in symbols {
-        if current_sym_chars + sym.len() + 1 > max_sym_chars {
-            sym_text.push_str("... (symbols trimmed for token budget)\n");
-            break;
-        }
-        sym_text.push_str(sym);
-        sym_text.push('\n');
-        current_sym_chars += sym.len() + 1;
-    }
-
-    let formatted_syms = if !sym_text.is_empty() {
-        format!("{sym_header}{sym_text}{sym_footer}")
+        let cut = md[..end].rfind('\n').unwrap_or(end);
+        md.truncate(cut);
+        md.push_str(suffix);
     } else {
-        String::new()
+        let available = limit - md.len();
+        let tree = "\n## Directory Tree\n```text\n";
+        let syms = "\n## Public Symbols & Signatures\n```text\n";
+        let tree_limit = if symbols.is_empty() || available / 2 < syms.len() + FOOTER.len() {
+            available
+        } else {
+            available / 2
+        };
+        append_section(&mut md, tree_limit, tree, tree_summary.lines(), "... (tree trimmed)\n");
+        let left = limit - md.len();
+        if !symbols.is_empty() {
+            append_section(&mut md, left, syms, symbols.iter().map(String::as_str),
+                           "... (symbols trimmed for token budget)\n");
+        }
+    }
+    let tokens = estimate_tokens(&md);
+    (md, tokens)
+}
+
+const FOOTER: &str = "\n```\n";
+
+fn append_section<'a>(
+    md: &mut String,
+    available: usize,
+    header: &str,
+    lines: impl Iterator<Item = &'a str>,
+    marker: &str,
+) {
+    let Some(capacity) = available.checked_sub(header.len() + FOOTER.len()) else {
+        return;
     };
-
-    let full_md = format!("{base}{formatted_tree}{formatted_syms}");
-    let total_tokens = estimate_tokens(&full_md);
-
-    (full_md, total_tokens)
+    md.push_str(header);
+    let start = md.len();
+    for line in lines {
+        if line.len() >= capacity - (md.len() - start) {
+            if marker.len() <= capacity {
+                // Reclaim whole lines only if a marker is actually needed.
+                let limit = start + capacity - marker.len();
+                if md.len() > limit {
+                    let cut = md.as_bytes()[start..limit].iter().rposition(|&b| b == b'\n');
+                    md.truncate(start + cut.map_or(0, |i| i + 1));
+                }
+                md.push_str(marker);
+            }
+            break;
+        }
+        md.push_str(line);
+        md.push('\n');
+    }
+    md.push_str(FOOTER);
 }
 
 #[cfg(test)]
@@ -173,9 +183,28 @@ mod tests {
             1000, // Strict limit 1000 tokens
         );
 
-        assert!(tokens <= 1100); // within tolerance
+        assert!(tokens <= 1000);
+        assert_eq!(tokens, estimate_tokens(&md));
         assert!(md.contains("cargo build"));
         assert!(md.contains("cargo test"));
         assert!(md.contains("trimmed"));
+    }
+    #[test]
+    fn hard_limit_includes_utf8_headers_fences_and_markers() {
+        let commands = ProjectCommands {
+            build: vec!["cargo build".into()], test: vec![], check: vec![], lint: vec![],
+        };
+        let tree = "目录/🐟.rs\n".repeat(5000);
+        let symbols = vec!["fn 符号()".to_owned(); 5000];
+        for budget in (0..256).chain([7999, 8000, 8001]) {
+            for conventions in ["", "说明🐟".repeat(6000).as_str()] {
+                let (md, used) = format_and_trim_digest(
+                    "/工作区", &[], &[], &commands, conventions, &tree, &symbols, &[], budget,
+                );
+                assert_eq!(used, estimate_tokens(&md));
+                assert!(used <= budget);
+                assert_eq!(md.matches("```").count() % 2, 0);
+            }
+        }
     }
 }

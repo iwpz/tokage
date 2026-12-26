@@ -48,7 +48,7 @@ impl RepoDigestBuilder {
     /// Generates or retrieves the cached project digest.
     pub async fn build(self) -> RepoDigest {
         if let Some(ref cache) = self.cache {
-            if let Some(cached) = cache.get(&self.root).await {
+            if let Some(cached) = cache.get_for_budget(&self.root, self.max_tokens).await {
                 return cached;
             }
         }
@@ -56,7 +56,7 @@ impl RepoDigestBuilder {
         let digest = generate_digest_internal(&self.root, self.max_tokens, &self.conventions_filenames).await;
 
         if let Some(ref cache) = self.cache {
-            cache.put(&self.root, digest.clone()).await;
+            cache.put_for_budget(&self.root, self.max_tokens, digest.clone()).await;
         }
 
         digest

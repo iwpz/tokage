@@ -64,6 +64,21 @@ async fn test_acceptance_tokage_repo_digest() {
 }
 
 #[tokio::test]
+async fn cached_digest_tracks_the_requested_budget_in_both_directions() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = DigestCache::new();
+    let build = |limit| RepoDigestBuilder::new(root.path())
+        .with_cache(cache.clone())
+        .with_max_tokens(limit)
+        .build();
+    let full = build(8000).await;
+    let tiny = build(2).await;
+    assert!(tiny.estimated_tokens <= 2);
+    assert!(tiny.markdown.len() < full.markdown.len());
+    assert_eq!(build(8000).await.markdown, full.markdown);
+}
+
+#[tokio::test]
 async fn test_builder_with_cache() {
     let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()

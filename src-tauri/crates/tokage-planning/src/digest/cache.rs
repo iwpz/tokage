@@ -9,6 +9,7 @@ use tokio::sync::RwLock;
 /// Cache entry storing a cached digest alongside its invalidation fingerprint.
 #[derive(Clone)]
 struct CacheEntry {
+    max_tokens: usize,
     fingerprint: String,
     digest: RepoDigest,
 }
@@ -61,12 +62,16 @@ impl DigestCache {
 
     /// Retrieves a cached digest if it exists and the fingerprint is valid.
     pub async fn get(&self, root: &Path) -> Option<RepoDigest> {
+        self.get_for_budget(root, super::DEFAULT_DIGEST_MAX_TOKENS).await
+    }
+
+    pub(super) async fn get_for_budget(&self, root: &Path, max_tokens: usize) -> Option<RepoDigest> {
         let key = root.to_string_lossy().to_string();
         let current_fingerprint = Self::compute_fingerprint(root).await;
 
         let map = self.entries.read().await;
         if let Some(entry) = map.get(&key) {
-            if entry.fingerprint == current_fingerprint {
+            if entry.max_tokens == max_tokens && entry.fingerprint == current_fingerprint {
                 return Some(entry.digest.clone());
             }
         }
@@ -75,11 +80,16 @@ impl DigestCache {
 
     /// Stores a digest in cache.
     pub async fn put(&self, root: &Path, digest: RepoDigest) {
+        self.put_for_budget(root, super::DEFAULT_DIGEST_MAX_TOKENS, digest).await;
+    }
+
+    pub(super) async fn put_for_budget(&self, root: &Path, max_tokens: usize, digest: RepoDigest) {
         let key = root.to_string_lossy().to_string();
         let current_fingerprint = Self::compute_fingerprint(root).await;
 
         let mut map = self.entries.write().await;
         map.insert(key, CacheEntry {
+            max_tokens,
             fingerprint: current_fingerprint,
             digest,
         });

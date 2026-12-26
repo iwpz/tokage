@@ -10,6 +10,21 @@ it("renders original chat messages plus structured task cards without wire metad
  const html = renderToString(<RuntimeView sessionId="run" view="chat" />);
  expect(html).toContain('role="log"'); expect(html).toContain("Answer</h3>"); expect(html).toContain("<strong>Hello</strong>"); expect(html).toContain("Implement feature"); expect(html).toContain("src/file.ts"); expect(html).not.toContain("hidden-wire-thread"); expect(html).not.toContain("<textarea");
 });
+it("keeps a working subtask conversation collapsed inside the execution board", () => {
+ const next = structuredClone(snapshot);
+ next.turns!.worker = { ...next.turns!.planner, id: "worker", role: "executor", taskId: "T1" };
+ const rows = { ...transcripts, worker: [{ turnId: "worker", sequence: 1, event: { kind: "text" as const, text: "Subtask output" } }] };
+ fixtures.state = { runs: { run: { snapshot: next, transcripts: rows, turnOrder: ["planner", "worker"] } }, errors: {} };
+ try {
+  const html = renderToString(<RuntimeView sessionId="run" view="chat" />);
+  expect(html).toContain("<strong>Hello</strong>");
+  expect(html).toContain("Subtask conversation (1)");
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).not.toContain("Subtask output");
+ } finally {
+  fixtures.state = { runs: { run: { snapshot, transcripts } }, errors: {} };
+ }
+});
 it("renders the existing structured Spec editor instead of a raw plan Markdown substitute", () => {
  const html = renderToString(<RuntimeView sessionId="run" view="plan" />);
  expect(html).toContain("Structured feature goal"); expect(html).toContain("Preserve API"); expect(html).toContain('role="tablist"'); expect(html).not.toContain("Unstructured fallback");

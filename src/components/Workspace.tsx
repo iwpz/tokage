@@ -816,6 +816,30 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
     finally {submitLock.current=false;}
   };
 
+  /** Explicit queue shortcut (⌘↵); does not start a turn when the session is idle. */
+  const queueDraft = () => {
+    const prompt = text.trim();
+    if (!prompt || !activeSessionId || starting || execBusy || submitLock.current) return;
+    if (project?.trusted !== true) {
+      setError(t("settings.cli.trust.blocked"));
+      openTrustPrompt();
+      return;
+    }
+    enqueue(activeSessionId, prompt, mode);
+    setText("");
+    setError(null);
+  };
+
+  const pipelineRunning = execActive && pipeline?.status === "RUNNING";
+  /** Streaming turn, or idle composer while orchestration is dispatching. */
+  const showStop = busy || (pipelineRunning && !text.trim());
+  const handleStop = () => {
+    if (!activeSessionId) return;
+    // Orchestration: pause further dispatch; chat/planning stream: cancel the active turn.
+    if (pipelineRunning) useExecution.getState().pauseExecution(activeSessionId);
+    if (busy) void cancel(activeSessionId);
+  };
+
   const pickerMode = execActive ? "plan" : mode;
   const groups = pickerMode === "fixed" ? groupsFor.direct : groupsFor[pickerMode];
   const selectedModel = pickFor(pickerMode);
@@ -976,10 +1000,11 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
           value={text}
           onChange={(e) => { setText(e.target.value); setError(null); }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              void submit();
-            }
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.shiftKey) return; // newline
+            e.preventDefault();
+            if (e.metaKey || e.ctrlKey) queueDraft();
+            else void submit();
           }}
           rows={3}
           aria-label={busy ? t("workspace.composer.placeholderBusy") : t("workspace.composer.placeholder")}
@@ -1071,39 +1096,34 @@ function Composer({ contextUsage }: { contextUsage: React.ReactNode }) {
             )}
             {activeSessionId && <MessageQueue sessionId={activeSessionId} onError={setError} onRestore={value =>
               setText(current => current.trim() ? `${current.trimEnd()}\n\n${value}` : value)} />}
-            {busy && (
+            {showStop ? (
               <button
                 type="button"
-                aria-label={t("workspace.composer.stop")}
-                title={t("workspace.composer.stop")}
-                onClick={() => activeSessionId && void cancel(activeSessionId)}
+                aria-label={pipelineRunning ? t("workspace.composer.pauseOrchestration") : t("workspace.composer.stop")}
+                title={pipelineRunning ? t("workspace.composer.pauseOrchestrationHint") : t("workspace.composer.stopHint")}
+                onClick={handleStop}
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fg text-bg"
               >
                 <Square className="size-3 fill-current" />
               </button>
-            )}
-            {(!busy || text.trim()) && (
+            ) : (
               <button
                 type="button"
                 aria-label={
-                  busy
-                    ? t("workspace.composer.queue")
-                    : canSendHandoffOnly && !text.trim()
-                      ? t("workspace.handoff.sendHandoffOnly")
-                      : t("workspace.composer.send")
+                  canSendHandoffOnly && !text.trim()
+                    ? t("workspace.handoff.sendHandoffOnly")
+                    : t("workspace.composer.send")
                 }
                 title={
-                  busy
-                    ? t("workspace.composer.queueHint")
-                    : canSendHandoffOnly && !text.trim()
-                      ? t("workspace.handoff.sendHandoffOnlyHint")
-                      : t("workspace.composer.hint")
+                  canSendHandoffOnly && !text.trim()
+                    ? t("workspace.handoff.sendHandoffOnlyHint")
+                    : t("workspace.composer.hint")
                 }
                 disabled={(!text.trim() && !canSendHandoffOnly) || starting || missingModel}
                 onClick={() => void submit()}
                 className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-(image:--accent-grad) text-accent-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_6px_-1px_rgba(0,0,0,0.25)] transition-[transform,filter] duration-150 enabled:hover:brightness-105 enabled:active:scale-95 disabled:opacity-40"
               >
-                {busy ? <ListPlus className="size-4" /> : <ArrowUp className="size-4" />}
+                <ArrowUp className="size-4" />
               </button>
             )}
             {contextUsage}

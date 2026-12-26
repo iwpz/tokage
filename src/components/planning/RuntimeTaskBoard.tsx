@@ -6,19 +6,35 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bot, LayoutGrid, Table as TableIcon, ChevronRight, Terminal, RotateCcw, Hand, Workflow, ExternalLink, Compass } from "lucide-react";
 import type { ProviderId, TaskState } from "../../lib/ipc";
-import type { RuntimeSnapshot, RuntimeCommand } from "../../lib/runtime";
+import type { RuntimeSnapshot, RuntimeCommand, RuntimeTurn, TranscriptEvent } from "../../lib/runtime";
+import { runtimeMessage, runtimeTurns } from "../../lib/runtimeMessages";
 import { cn } from "../../lib/cn";
 import { Badge, Button } from "../ui";
 import { ProviderLogo } from "../ProviderLogo";
 import { Markdown } from "../Markdown";
+import { AssistantReply } from "../Conversation";
 import { TaskStateBadge } from "./TaskStateBadge";
 import { getDomainStyle } from "./TasksTable";
 
+function TaskDialogue({ sessionId, snapshot, turns, transcripts }: {
+  sessionId: string;
+  snapshot: RuntimeSnapshot;
+  turns: RuntimeTurn[];
+  transcripts: Record<string, TranscriptEvent[]>;
+}) {
+  const { t } = useTranslation();
+  if (!turns.length) return <p className="text-xs text-muted">{t("executionBoard.noTaskDialogue")}</p>;
+  return <div className="space-y-4" aria-label={t("executionBoard.taskDialogueLabel")}>
+    {turns.map(turn => <AssistantReply key={turn.id} sessionId={sessionId} m={runtimeMessage(snapshot, turn, transcripts[turn.id] ?? [])} />)}
+  </div>;
+}
+
 /** Same task information and board affordances as the desktop pipeline, with no local scheduler. */
-export function RuntimeTaskBoard({ snapshot: s, compact = false, modelControls, onRetry, onInspect, onSwitchTab, busy = false, recoveryActions, onContextCommand }: {
+export function RuntimeTaskBoard({ snapshot: s, sessionId, transcripts = {}, turnOrder = [], compact = false, modelControls, onRetry, onInspect, onSwitchTab, busy = false, recoveryActions, onContextCommand }: {
   onContextCommand?: (command:RuntimeCommand)=>void;
   onSwitchTab?: (tab: "plan" | "pipeline") => void;
-  snapshot: RuntimeSnapshot; compact?: boolean; busy?: boolean; recoveryActions?: ReturnType<typeof runtimeRecovery>["actions"];
+  snapshot: RuntimeSnapshot; sessionId: string; transcripts?: Record<string, TranscriptEvent[]>; turnOrder?: readonly string[];
+  compact?: boolean; busy?: boolean; recoveryActions?: ReturnType<typeof runtimeRecovery>["actions"];
   modelControls?: (id: string) => React.ReactNode; onRetry?: (id: string) => void; onInspect?: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -39,6 +55,11 @@ export function RuntimeTaskBoard({ snapshot: s, compact = false, modelControls, 
     return interrupted ? <Badge size="xs" variant="warning">{t("runtime.reconciliationPending")}</Badge> : <TaskStateBadge state={stateOf(id)} />;
   };
   const done = tasks.filter(task => stateOf(task.id) === "DONE").length;
+  const dialogue = new Map<string, RuntimeTurn[]>();
+  for (const turn of runtimeTurns(s, turnOrder)) {
+    if (!turn.taskId) continue;
+    dialogue.set(turn.taskId, [...(dialogue.get(turn.taskId) ?? []), turn]);
+  }
   const task = tasks.find(task => task.id === selected);
   const state = task && s.execution?.tasks[task.id];
   const attempt = state && s.work?.attempts[state.attempts.at(-1) ?? ""];
@@ -73,7 +94,11 @@ export function RuntimeTaskBoard({ snapshot: s, compact = false, modelControls, 
           {taskContextHistory(s,item.id).rows.length>0&&<p className="mt-2 text-[11px] text-muted">{t("taskContext.title")} · {t(`taskContext.status.${taskContextHistory(s,item.id).rows.at(-1)!.preparation.status}`)}</p>}
           {item.depends_on.length > 0 && <p className="mt-2 text-[11px] text-muted">{t("plan.tasks.depends", { deps: item.depends_on.join(", ") })}</p>}
           <p className="mt-2 font-mono text-[11px] text-subtle wrap-anywhere">{item.write_scope.join(", ")}</p>
-          {compact && selected === item.id && <div className="mt-3 border-t border-border pt-3 text-xs"><Markdown text={item.goal} /><RuntimeTaskContext key={`${s.runId}:${item.id}`} snapshot={s} taskId={item.id} busy={busy} onCommand={onContextCommand}/><ul className="mt-2 list-disc pl-5">{item.acceptance.criteria.map((criterion, i) => <li key={i}>{criterion}</li>)}</ul></div>}
+          {(dialogue.get(item.id)?.length ?? 0) > 0 && <p className="mt-2 text-[11px] text-muted">{t("executionBoard.taskDialogueCount", { count: dialogue.get(item.id)!.length })}</p>}
+          {selected === item.id && mode !== "table" && <div className="mt-3 space-y-3 border-t border-border pt-3">
+            {compact && <div className="text-xs"><Markdown text={item.goal} /><RuntimeTaskContext key={`${s.runId}:${item.id}`} snapshot={s} taskId={item.id} busy={busy} onCommand={onContextCommand}/><ul className="mt-2 list-disc pl-5">{item.acceptance.criteria.map((criterion, i) => <li key={i}>{criterion}</li>)}</ul></div>}
+            <TaskDialogue sessionId={sessionId} snapshot={s} turns={dialogue.get(item.id) ?? []} transcripts={transcripts} />
+          </div>}
           {!compact && modelControls?.(item.id)}
           {["Blocked","Stopped"].includes(s.state) && stateOf(item.id)==="BLOCKED" && s.execution?.tasks[item.id]?.error && <p role="alert" className="mt-2 text-xs text-danger">{s.execution.tasks[item.id].error}</p>}
           {!compact && <div className="mt-2 flex flex-wrap gap-2">{recovery.retryTasks.includes(item.id) && <Button size="sm" disabled={busy} onClick={() => onRetry?.(item.id)}><RotateCcw className="size-3" />{t("runtime.retryTask")}</Button>}{recovery.takeoverTasks.includes(item.id) && <Button size="sm" disabled={busy} onClick={() => onInspect?.(item.id)}><Hand className="size-3" />{t("runtime.inspectTakeover")}</Button>}</div>}
@@ -87,6 +112,7 @@ export function RuntimeTaskBoard({ snapshot: s, compact = false, modelControls, 
         <div><h3 className="mb-1 font-semibold">{t("plan.review.tabContracts")}</h3>{task.contracts.map(id => <details key={id}><summary className="cursor-pointer py-1">{id}</summary><Markdown text={s.plan?.plan.contracts.find(c => c.id === id)?.content ?? id} /></details>)}</div>
         <div><h3 className="mb-1 font-semibold">{t("runtime.commands")}</h3>{task.acceptance.commands.map(command => <p key={command} className="flex items-start gap-1.5 py-1 font-mono wrap-anywhere"><Terminal className="mt-0.5 size-3 shrink-0" />{command}</p>)}<ul className="mt-2 list-disc space-y-1 pl-4">{task.acceptance.criteria.map((criterion, i) => <li key={i}>{criterion}</li>)}</ul></div>
         {attempt && <div><h3 className="font-semibold">{t("runtime.evidence")}</h3>{attempt.commit && <p className="mt-1 font-mono break-all">{attempt.commit}</p>}{attempt.gates.map((gate, i) => {const receipt=gate as {command?:string;result?:{passed:boolean;exitCode:number|null;outputTail:string;errorMessage:string|null}};return <details key={i} className="mt-2 rounded border border-border bg-elevated p-2"><summary className="cursor-pointer font-mono wrap-anywhere">{receipt.command ?? t("runtime.evidence")} · {receipt.result ? (receipt.result.passed ? t("pipeline.gateStatus.passed") : t("pipeline.gateStatus.failed")) : t("runtime.pending")}</summary><pre className="mt-2 whitespace-pre-wrap break-words text-subtle">{receipt.result?.outputTail}{receipt.result?.errorMessage}</pre></details>;})}</div>}
+        {mode === "table" && <TaskDialogue sessionId={sessionId} snapshot={s} turns={dialogue.get(task.id) ?? []} transcripts={transcripts} />}
         {Object.values(s.turns ?? {}).filter(turn => turn.taskId === task.id).map(turn => <div key={turn.id} className="rounded border border-border p-2"><p>{turn.role} · {displayModel({ ...turn.requested, provider: turn.observedProvider ?? turn.requested.provider, requestedModel: turn.observedModel ?? turn.requested.requestedModel })}</p><p>{turn.status} · {t("runtime.cost", { cost: turn.costUsd == null ? t("runtime.unknownValue") : `$${turn.costUsd.toFixed(4)}` })}</p></div>)}
       </aside>}
     </div>

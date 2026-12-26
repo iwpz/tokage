@@ -140,6 +140,25 @@ it("ignores a takeover inspection response for a task that was deselected while 
  await act(async()=>{resolve({workspace:{root:"/kept",cwd:"/kept/task",branch:"task"},sourceDigest:"old-source",confirmationDigest:"digest"});await Promise.resolve();});
  expect(host.querySelector(`[aria-label="${i18n.t("runtime.humanReport")}"]`)).toBeNull();expect(mocks.command).not.toHaveBeenCalled();
 });
+it("opens the subtask conversation from its execution-board card", async () => {
+ const run = mocks.state.runs.run;
+ run.snapshot.turns.worker = { ...run.snapshot.turns.planner, id: "worker", role: "executor", taskId: "T1" };
+ run.transcripts.worker = [{ turnId: "worker", sequence: 1, event: { kind: "text", text: "Subtask output" } }];
+ run.turnOrder = ["planner", "worker"];
+ await render("chat");
+ expect(host.textContent).toContain("Hello");
+ expect(host.textContent).not.toContain("Subtask output");
+ const card = [...host.querySelectorAll("button[aria-expanded]")].find(button => button.textContent?.includes("Implement feature"));
+ await click(card);
+ expect(card?.getAttribute("aria-expanded")).toBe("true");
+ const log = host.querySelector('[role="log"]')!;
+ const items = [...log.querySelectorAll(":scope > ol > li")];
+ const boardItem = items.find(item => item.querySelector(`[aria-label="${i18n.t("executionBoard.ariaLabel")}"]`));
+ const mainText = items.filter(item => item !== boardItem).map(item => item.textContent ?? "").join("\n");
+ expect(mainText).toContain("Hello");
+ expect(mainText).not.toContain("Subtask output");
+ expect(boardItem?.textContent).toContain("Subtask output");
+});
 it("queues a selected task context action through the Pipeline runtime owner",async()=>{
  const {taskContextSnapshot,taskContextInputs}=await import("../../../tests/fixtures/runtime-context");
  mocks.state.runs.run.snapshot=taskContextSnapshot();

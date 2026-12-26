@@ -7,6 +7,7 @@ import { builtinDebugCatalog } from "../lib/debugProvider";
 import { updateComposerDraft } from "../lib/composerDraft";
 import { useAuth } from "../stores/auth";
 import { useChat } from "../stores/chat";
+import { useExecution } from "../stores/execution";
 import { useProjects } from "../stores/projects";
 import { useProviders } from "../stores/providers";
 import { useSettings } from "../stores/settings";
@@ -132,4 +133,61 @@ it("preserves the last queued message and surfaces a send-now failure outside th
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not stop the running turn");
     expect(useChat.getState().conversations.s.queue?.map(item => item.text)).toEqual(["Keep this message"]);
   } finally { cancel.mockRestore(); }
+});
+
+it("uses Enter to send, ⌘↵ to queue, and turns the send control into Stop while streaming", async () => {
+  updateComposerDraft("chat:s", "Hello");
+  await render();
+  const area = host.querySelector("textarea")!;
+  expect(button('button[aria-label="Send"]').title).toContain("↵");
+  expect(button('button[aria-label="Send"]').title).toContain("⌘↵");
+  await act(async () => {
+    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(useChat.getState().conversations.s.queue?.map(item => item.text)).toEqual(["Hello"]);
+  expect(area.value).toBe("");
+
+  useChat.setState({ conversations: { s: {
+    thread: null, directModel: model, queue: [],
+    messages: [{ id: "turn", role: "assistant", text: "", status: "streaming" }],
+  } } });
+  await render();
+  const cancel = vi.spyOn(useChat.getState(), "cancel").mockResolvedValue();
+  try {
+    expect(button('button[aria-label="Stop"]')).toBeTruthy();
+    expect(host.querySelector('button[aria-label="Send"]')).toBeNull();
+    await click(button('button[aria-label="Stop"]'));
+    expect(cancel).toHaveBeenCalledWith("s");
+  } finally { cancel.mockRestore(); }
+});
+
+it("shows Pause orchestration on an empty composer while the pipeline is running", async () => {
+  updateComposerDraft("chat:s", "");
+  useExecution.setState({
+    pipelines: {
+      s: {
+        sessionId: "s",
+        status: "RUNNING",
+        tasks: [{
+          id: "t1", domain: "code", title: "Task", goal: "Do it", depends_on: [], contracts: [],
+          write_scope: [], deliverables: [], acceptance: { commands: [], criteria: [] },
+          size: "S", difficulty: 1,
+        }],
+        taskStates: { t1: "RUNNING" },
+        taskLogs: {},
+        startedAt: 1,
+      },
+    },
+  });
+  const pause = vi.spyOn(useExecution.getState(), "pauseExecution");
+  try {
+    await render();
+    expect(button('button[aria-label="Pause orchestration"]')).toBeTruthy();
+    await click(button('button[aria-label="Pause orchestration"]'));
+    expect(pause).toHaveBeenCalledWith("s");
+    expect(useExecution.getState().pipelines.s.status).toBe("PAUSED");
+  } finally {
+    pause.mockRestore();
+    useExecution.setState({ pipelines: {} });
+  }
 });

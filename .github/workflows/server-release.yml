@@ -33,11 +33,15 @@ on:
 permissions:
   contents: write
 
-# Release only builds and publishes. Run `npm run verify:reliability` locally
-# (or the Reliability workflow) before dispatching.
-
 jobs:
+  verify:
+    name: Reliability
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reliability.yml
+
   build:
+    needs: verify
     name: Server (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90

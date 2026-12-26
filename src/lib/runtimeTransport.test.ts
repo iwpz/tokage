@@ -21,3 +21,8 @@ it("preserves explicit task routing and the reviewed target identity in schema-v
  await runtimeSubmit({schemaVersion:1,commandId:"route",runId:"run",expectedRevision:7,command:{type:"AppendRoutedTaskMessage",payload:{message:" exact text\n ",explicitTaskId:"T1",targetTaskId:"T1",sourceTurn:"a",configHash:"hash",confirmationDigest:"digest"}}});
  expect(invoke).toHaveBeenLastCalledWith("runtime_submit",expect.objectContaining({request:expect.objectContaining({command:{type:"AppendRoutedTaskMessage",payload:{message:" exact text\n ",explicit_task_id:"T1",target_task_id:"T1",source_turn:"a",config_hash:"hash",confirmation_digest:"digest"}}})}));
 });
+
+it("binds a task switch to the exact frozen model key and plan",async()=>{
+ await runtimeSubmit({schemaVersion:1,commandId:"switch",runId:"run",expectedRevision:7,command:{type:"SwitchTaskModel",payload:{taskId:"T1",modelKey:"executor",confirmationDigest:"digest"}}});
+ expect(invoke).toHaveBeenLastCalledWith("runtime_submit",expect.objectContaining({request:expect.objectContaining({command:{type:"SwitchTaskModel",payload:{task_id:"T1",model_key:"executor",confirmation_digest:"digest"}}})}));
+});

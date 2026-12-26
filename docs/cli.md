@@ -166,6 +166,12 @@ and process cancellation. It is not real-model or desktop acceptance evidence.
 
 先用 `run show/events/transcript/accounting` 读取保留证据，区分读取失败、worker 失败和真正终态。`run cancel` 的请求确认不是完成确认；`run resume` 只在原生服务确认 owner/进程/Git 证据后对账，不自动接受丢失完成或重发模型。规划完成结果写入失败时也需先恢复确认清理，再显式 `run plan`。`run retry --confirm` 重新授权未完成工作，之后才由用户显式 `run execute`；全部任务接受后使用正常 `run review`（会调用模型）重新审查。不要改库、删锁或删 launch/process receipt。见 [T05 恢复指引与验证边界](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t05-recovery-acceptance.md)。
 
+### 未完成任务换模型
+
+在任务面板选择“换模型并继续”，或用 `run submit --file REQUEST.json` 提交 schema-v1 的 `SwitchTaskModel`。先用 `run show` 取得当前版本、任务 ID、计划摘要及 `config.models` 中目标配置的键。命令的 payload 使用 `task_id`、`model_key` 和 `confirmation_digest`，外层 `expectedRevision` 必须匹配当前运行。提交即授权按选中的配置继续执行，可能产生模型费用。
+
+仅在 Blocked 或 Stopped 且进程与 Git 操作已经核对时可切换。已完成任务、原提供商的冷却期及预算限制保留。新模型会收到该任务的历史对话摘录、工具结果和文件变更摘要。原会话和命令许可不会继承。有工作区记录时，须能重新打开原工作区并核对原始基线及写入范围。若从未创建工作区，则从集成分支新建。仍须通过验收和最终审查后才能交付。
+
 ## T06：任务窗追加与上下文准备
 
 `run submit --file REQUEST.json` 支持 schema-v1 `AppendTaskMessage`（payload 为 `task_id`、`confirmation_digest`、`message`）。只接受当前已授权、清理完成、未完成的 Blocked 任务，不抢占活跃 worker，不绕过 gate 或审查。共享服务在发送前准备并绑定当前上下文，文本逐字保留；`contextPolicy=off` 不做上下文优化。查询当前 snapshot 的 `turns.*.contextPreparation` / `windowOrigin` 可追溯准备、绑定与新窗要求；BOUND 不代表实际缩减或原生 compact 确认。详见 [T06 入口、约束及验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t06-task-context-acceptance.md)。

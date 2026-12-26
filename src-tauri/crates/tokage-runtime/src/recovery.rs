@@ -230,6 +230,7 @@ pub(crate) async fn recover<P: Planner>(inner: &Arc<Inner<P>>) -> Result<()> {
             resume_turn: None,
             followup: None,
             approval_continuation: None,
+            model_switch: None,
         };
         integrate(inner, &reservation, &cancel).await?;
     }

@@ -410,6 +410,7 @@ pub(crate) fn preflight(s: &Snapshot, task_id: &str, source_id: &str, message: &
             message: message.into(),
         }),
         approval_continuation: None,
+        model_switch: None,
     };
     prepare(s, &r, source.thread_id.is_some(), execution::now()).map(|_| ())
 }
@@ -477,6 +478,7 @@ pub(crate) mod tests {
                 message: " user text\n".into(),
             }),
             approval_continuation: None,
+            model_switch: None,
         };
         (s, r)
     }
@@ -872,6 +874,7 @@ pub(crate) fn queue(
         resume_turn: Some(source_id.into()),
         followup: None,
         approval_continuation: None,
+        model_switch: None,
     };
     let mut accepted = s.clone();
     accepted.config.context_policy = "auto".into();

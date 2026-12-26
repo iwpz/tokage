@@ -22,6 +22,18 @@ pub struct TaskRun {
     pub context: Option<ContextDecision>,
     pub continuation_of: Option<String>,
     pub session_allowed: Vec<String>,
+    /// Set when the user switches this unfinished task to another model.
+    /// Retained through reservation until the new native launch intent is durable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_switch: Option<ModelSwitch>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelSwitch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_attempt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -50,6 +62,9 @@ pub struct Reservation {
     pub followup: Option<crate::task_context::FollowUp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_continuation: Option<bool>,
+    /// Reuse this attempt's workspace without resuming its CLI session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_switch: Option<ModelSwitch>,
 }
 impl Execution {
     pub(crate) fn new(s: &Snapshot) -> Result<Self> {
@@ -77,6 +92,7 @@ impl Execution {
                             context: None,
                             continuation_of: None,
                             session_allowed: vec![],
+                            model_switch: None,
                         },
                     )
                 })
@@ -264,10 +280,20 @@ fn reserve_inner(s: &mut Snapshot, now: u64) -> Result<Vec<Reservation>> {
             context.reason = "window already reserved".into();
         }
         let followup = t.pending_followup.clone();
+        let model_switch = t.model_switch.clone();
         let queued = t.context_actions.last().filter(|p| p.status == "PREPARED");
         let approval_continuation =
             (queued.is_none() && followup.is_none() && t.continuation_of.is_some()).then_some(true);
-        let resume_turn = if let Some(f) = &followup {
+        // A switched model starts a new CLI turn. The old thread, tool permissions and prompt cache stay behind.
+        let resume_turn = if let Some(switch) = &model_switch {
+            context = ContextDecision {
+                previous_turn: switch.workspace_attempt.clone(),
+                reuse: false,
+                reason: "explicit model switch starts a fresh CLI session".into(),
+                inputs: None,
+            };
+            None
+        } else if let Some(f) = &followup {
             Some(f.source_turn.clone())
         } else if let Some(p) = queued {
             Some(p.source_turn.clone())
@@ -300,6 +326,7 @@ fn reserve_inner(s: &mut Snapshot, now: u64) -> Result<Vec<Reservation>> {
             resume_turn,
             followup,
             approval_continuation,
+            model_switch,
         });
     }
     Ok(result)
@@ -390,6 +417,7 @@ pub fn fail_task(s: &mut Snapshot, task_id: &str, error: String, now: u64) -> Re
         .and_then(|id| s.work.as_ref()?.attempts.get(id))
         .is_some_and(|a| a.commit_intent || a.integration_before.is_some());
     if t.manual.is_some()
+        || t.model_switch.is_some()
         || git_pending
         || s.config.repair_policy == "manual"
         || t.deviation

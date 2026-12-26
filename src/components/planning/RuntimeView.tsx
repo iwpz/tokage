@@ -34,7 +34,7 @@ export function RuntimeView({sessionId,view="pipeline",onSwitchTab}:{sessionId:s
  useEffect(()=>{setDraft(null);},[plan?.rawMarkdown]);
  useEffect(()=>observeRuntime(sessionId),[sessionId]);
  useEffect(()=>{inspectionRequest.current++;setManualMinutes("");setManualReport("");setInspection(null);return()=>{inspectionRequest.current++;};},[sessionId]);
- useEffect(()=>{setText(plan?.rawMarkdown??"");setConfirmed([]);inspectionRequest.current++;setInspection(null);},[plan?.rawMarkdown,s?.plan?.confirmationDigest]);
+ useEffect(()=>{setModelPicks({});setText(plan?.rawMarkdown??"");setConfirmed([]);inspectionRequest.current++;setInspection(null);},[plan?.rawMarkdown,s?.plan?.confirmationDigest]);
  useEffect(()=>{if(s){setConcurrency(s.config.concurrency);setBudget(s.config.budgetUsd==null?"":String(s.config.budgetUsd));setUnknownCost(s.config.blockUnknownCost);setRepair(s.config.repairPolicy);}},[s?.configHash]);
  const intent=async(type:string,payload?:Record<string,unknown>)=>{if(!["CancelRun","ResumeRun"].includes(type)&&useProjects.getState().projects.find(p=>p.sessions.some(x=>x.id===sessionId))?.trusted!==true){setError(t("settings.cli.trust.blocked"));return;}setBusy(true);setError("");try{await useRuntime.getState().command(sessionId,{type,payload});}catch(e){setError(String(e));}finally{setBusy(false);}};
  const refresh=()=>{setError("");void useRuntime.getState().refresh(sessionId).catch(()=>{});};
@@ -67,7 +67,47 @@ export function RuntimeView({sessionId,view="pipeline",onSwitchTab}:{sessionId:s
  const failureDetails=<RuntimeRecoveryPanel snapshot={s} readError={readError} workerError={observationError} commandError={error} onRefresh={refresh} onShowPipeline={view!=="pipeline"&&onSwitchTab?()=>onSwitchTab("pipeline"):undefined} onContinueWithoutPricing={()=>void intent("ContinueWithoutPricing")} busy={busy}/>;
 
 
- const modelControls=(taskId:string)=><div className="mt-3">{(editable||amendable)&&s.execution?.tasks[taskId]?.state!=="DONE"&&!s.config.models.executor?.userLocked&&<div className="flex min-w-0 flex-wrap items-center gap-2"><select aria-label={t("runtime.taskModel",{task:taskId})} value={modelPicks[taskId]??""} onChange={e=>setModelPicks(old=>({...old,[taskId]:e.target.value}))} className="h-8 max-w-full rounded-md border border-border bg-elevated px-2 text-xs"><option value="">{t("runtime.chooseModel")}</option>{Object.entries(s.config.models).map(([key,model])=><option key={key} value={key}>{modelLabel(model)}</option>)}</select><Button size="sm" disabled={busy||!!readError||!!observationError||!!draft||!modelPicks[taskId]} onClick={()=>{const selected=s.config.models[modelPicks[taskId]];if(!selected)return;const config={...s.config,models:{...s.config.models,[taskId]:{...selected,userLocked:true}}};if(window.confirm(t("runtime.confirmAmend")))void intent(amendable?"AmendRun":"UpdateConfig",amendable?{confirmationDigest:approval,text,config}:{config});}}>{t("runtime.applyModel")}</Button></div>}</div>;
+ const modelControls=(taskId:string)=>{
+  const task=s.execution?.tasks[taskId];
+  const current=s.plan?.assignments[taskId]??task?.assignment;
+  const seen=new Set<string>();
+  const choices=Object.entries(s.config.models).filter(([key,model])=>{
+   if(key===taskId||key==="planner"||key==="reviewer")return false;
+   const identity=`${model.provider}\0${model.requestedModel}\0${JSON.stringify(model.modelParams??null)}`;
+   if(current&&model.provider===current.provider&&model.requestedModel===current.requestedModel&&JSON.stringify(model.modelParams??null)===JSON.stringify(current.modelParams??null))return false;
+   if(seen.has(identity))return false;
+   seen.add(identity);
+   return true;
+  });
+  const canSwitch = recovery.actions.amend && ["Blocked", "Stopped"].includes(s.state)
+    && !!approval && !s.delivery && !!task && task.state !== "DONE" && !task.deviation
+    && !task.manual && choices.length > 0;
+  const pickKey = `switch:${taskId}`;
+  const selected = choices.find(([key]) => key === modelPicks[pickKey]);
+  const switchModel = () => {
+    if (!canSwitch || !selected || !approval) return;
+    const [modelKey, model] = selected;
+    const message = t("runtime.confirmSwitchTaskModel", { task: taskId, model: modelLabel(model) });
+    if (!window.confirm(message)) return;
+    void intent("SwitchTaskModel", { taskId, modelKey, confirmationDigest: approval });
+  };
+  return <div className="mt-3 space-y-2">{(editable||amendable)&&task?.state!=="DONE"&&!s.config.models.executor?.userLocked&&<div className="flex min-w-0 flex-wrap items-center gap-2"><select aria-label={t("runtime.taskModel",{task:taskId})} value={modelPicks[taskId]??""} onChange={e=>setModelPicks(old=>({...old,[taskId]:e.target.value}))} className="h-8 max-w-full rounded-md border border-border bg-elevated px-2 text-xs"><option value="">{t("runtime.chooseModel")}</option>{Object.entries(s.config.models).map(([key,model])=><option key={key} value={key}>{modelLabel(model)}</option>)}</select><Button size="sm" disabled={busy||!!readError||!!observationError||!!draft||!modelPicks[taskId]} onClick={()=>{const selected=s.config.models[modelPicks[taskId]];if(!selected)return;const config={...s.config,models:{...s.config.models,[taskId]:{...selected,userLocked:true}}};if(window.confirm(t("runtime.confirmAmend")))void intent(amendable?"AmendRun":"UpdateConfig",amendable?{confirmationDigest:approval,text,config}:{config});}}>{t("runtime.applyModel")}</Button></div>}
+   {canSwitch && <div className="space-y-1">
+    <p className="text-[11px] text-muted">{t("runtime.switchTaskModelHelp")}</p>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+     <select aria-label={t("runtime.switchTaskModelLabel", {task:taskId})} value={selected?.[0] ?? ""}
+       onChange={e=>{const key=e.target.value;setModelPicks(old=>({...old,[pickKey]:key}));}}
+       className="h-8 max-w-full rounded-md border border-border bg-elevated px-2 text-xs">
+      <option value="">{t("runtime.chooseModel")}</option>
+      {choices.map(([key,model])=><option key={key} value={key}>{modelLabel(model)}</option>)}
+     </select>
+     <Button size="sm" disabled={busy || !!readError || !!observationError || !selected} onClick={switchModel}>
+      {t("runtime.switchTaskModel")}
+     </Button>
+    </div>
+   </div>}
+  </div>;
+ };
  const saveStructured=async()=>{
   if(!draft)return;
   setBusy(true);setError("");

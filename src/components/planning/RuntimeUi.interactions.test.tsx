@@ -63,6 +63,25 @@ it("saves structured edits through runtime validation and never writes the legac
  expect(mocks.invoke).toHaveBeenCalledWith("runtime_render_plan", { plan: expect.objectContaining({ spec: expect.objectContaining({ goal: "Edited feature goal" }) }) });
  expect(mocks.command).toHaveBeenCalledExactlyOnceWith("run", { type: "ImportPlan", payload: { text: "# Rendered edited plan" } });
 });
+it("offers a locked-model switch that continues the unfinished task without another plan approval", async () => {
+ const s = mocks.state.runs.run.snapshot;
+ s.state = "Blocked";
+ s.approvedDigest = s.plan.confirmationDigest;
+ s.config.models.executor.userLocked = true;
+ s.config.models["CODEX_CLI:gpt"] = { provider: "CODEX_CLI", requestedModel: "gpt", userLocked: false, providerPath: null, capabilities: [] };
+ s.execution = { sequence: 1, tasks: { T1: { state: "BLOCKED", assignment: s.plan.assignments.T1, attempts: ["a"], error: "quota", deviation: false, repairStep: "Initial" } } };
+ await render("pipeline");
+ expect(button(i18n.t("runtime.applyModel"))).toBeUndefined();
+ const select = host.querySelector(`[aria-label="${i18n.t("runtime.switchTaskModelLabel", { task: "T1" })}"]`) as HTMLSelectElement;
+ expect(select).toBeTruthy();
+ await act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "CODEX_CLI:gpt");
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+ });
+ await click(button(i18n.t("runtime.switchTaskModel")));
+ expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("T1"));
+ expect(mocks.command).toHaveBeenCalledExactlyOnceWith("run", { type: "SwitchTaskModel", payload: { taskId: "T1", modelKey: "CODEX_CLI:gpt", confirmationDigest: s.plan.confirmationDigest } });
+});
 it("routes explicit task retry through runtime and leaves task state authoritative", async () => {
  const s = mocks.state.runs.run.snapshot;
  s.state = "Blocked";

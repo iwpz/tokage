@@ -18,7 +18,7 @@ export interface RuntimeAttempt {error?:string|null;commit?:string|null;integrat
 export interface RuntimeSnapshot {
   schemaVersion:1;runId:string;revision:number;state:string;runError?:string|null;allowUnknownPricing?:boolean;requirement:string;config:RuntimeConfig;configHash:string;
   plan?:{plan:Plan;assignments:Record<string,RuntimeModel>;confirmationDigest:string;issues:unknown[]};approvedDigest?:string;
-  turns?:Record<string,RuntimeTurn>;execution?:{sequence:number;tasks:Record<string,{state:string;assignment:RuntimeModel;attempts:string[];error:string|null;deviation:boolean;repairStep:string;reservationActive?:boolean;contextActions?:RuntimeContextPreparation[];pendingFollowup?:{sourceTurn:string;message:string}|null}>};
+  turns?:Record<string,RuntimeTurn>;execution?:{sequence:number;tasks:Record<string,{state:string;assignment:RuntimeModel;attempts:string[];error:string|null;deviation:boolean;repairStep:string;reservationActive?:boolean;manual?:unknown;contextActions?:RuntimeContextPreparation[];pendingFollowup?:{sourceTurn:string;message:string}|null}>};
   work?:{integration?:{root:string;cwd:string;branch:string};integrationHead?:string;attempts:Record<string,RuntimeAttempt>};
   planningAttempt?:{error?:string|null};
   delivery?:{reviewId?:string;error?:string|null;candidate?:{head:string};review?:unknown;confirmationDigest?:string;artifact?:string;intent?:{error?:string|null;completed:boolean;claimed?:boolean}};
@@ -33,7 +33,7 @@ export const runtimeEvents=(runId:string,after:number,limit=200)=>invoke<Runtime
 export const runtimeTranscript=(runId:string,turnId:string,after:number,limit=200)=>invoke<TranscriptEvent[]>("runtime_transcript",{runId,turnId,after,limit});
 // Command payload field names are the original Rust schema-v1 snake_case; outer DTOs use camelCase.
 export const runtimeSubmit=(request:RuntimeRequest)=>{
- const keys:Record<string,string>={confirmationDigest:"confirmation_digest",confirmedCommands:"confirmed_commands",taskId:"task_id",turnId:"turn_id",approvalId:"approval_id",outputPath:"output_path",sourceDigest:"source_digest",effortSeconds:"effort_seconds",sourceTurn:"source_turn",configHash:"config_hash",recommendedAction:"recommended_action",explicitTaskId:"explicit_task_id",targetTaskId:"target_task_id"};
+ const keys:Record<string,string>={confirmationDigest:"confirmation_digest",confirmedCommands:"confirmed_commands",taskId:"task_id",turnId:"turn_id",approvalId:"approval_id",outputPath:"output_path",sourceDigest:"source_digest",effortSeconds:"effort_seconds",sourceTurn:"source_turn",configHash:"config_hash",recommendedAction:"recommended_action",explicitTaskId:"explicit_task_id",targetTaskId:"target_task_id",modelKey:"model_key"};
  const command=request.command.payload?{...request.command,payload:Object.fromEntries(Object.entries(request.command.payload).map(([key,value])=>[keys[key]??key,value]))}:request.command;
  return invoke<{run_id:string;command_id:string;revision:number}>("runtime_submit",{request:{...request,command}});
 };

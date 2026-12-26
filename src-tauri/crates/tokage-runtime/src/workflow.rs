@@ -495,6 +495,67 @@ async fn execute_inner<P: Planner + 'static>(
     .await?;
     crate::delivery::review(inner.clone(), cancel.clone()).await
 }
+async fn interrupted_workspace_usable(
+    env: &tokage_native::env::ShellEnv,
+    native_dir: &Path,
+    project: &str,
+    w: &Workspace,
+) -> bool {
+    let root = Path::new(&w.root).canonicalize().ok();
+    let cwd = Path::new(&w.cwd).canonicalize().ok();
+    let owned_root = native_dir.join("worktrees").canonicalize().ok();
+    let directory_matches = match (&root, &cwd, &owned_root) {
+        (Some(root), Some(cwd), Some(owned)) => {
+            root.starts_with(owned)
+                && cwd.starts_with(root)
+                && root.to_string_lossy() == w.root
+                && cwd.to_string_lossy() == w.cwd
+        }
+        _ => false,
+    };
+    if !directory_matches {
+        return false;
+    }
+    let branch_matches = git::checkout_identity(env, Path::new(&w.cwd))
+        .await
+        .is_ok_and(|identity| identity.reference == format!("refs/heads/{}", w.branch));
+    if !branch_matches {
+        return false;
+    }
+    let git_common = |cwd: &str| {
+        let cwd = cwd.to_owned();
+        async move {
+            git::run(
+                env,
+                Path::new(&cwd),
+                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                &[],
+                10,
+            )
+            .await
+            .ok()
+            .and_then(|path| Path::new(path.trim()).canonicalize().ok())
+        }
+    };
+    let source_common = git_common(&w.cwd).await;
+    let common_matches = source_common.is_some() && source_common == git_common(project).await;
+    let root_matches = git::run(
+        env,
+        Path::new(&w.cwd),
+        &["rev-parse", "--show-toplevel"],
+        &[],
+        10,
+    )
+    .await
+    .ok()
+    .and_then(|path| Path::new(path.trim()).canonicalize().ok())
+        == root;
+    directory_matches
+        && branch_matches
+        && common_matches
+        && root_matches
+}
+
 async fn task<P: Planner + 'static>(
     inner: &Arc<Inner<P>>,
     r: &execution::Reservation,
@@ -524,42 +585,116 @@ async fn task<P: Planner + 'static>(
     let base = work.integration_head.as_ref().ok_or(Error::Transition)?;
     let mut resume = None;
     let mut original_baseline = None;
+    let workspace_attempt = r
+        .model_switch
+        .as_ref()
+        .and_then(|switch| switch.workspace_attempt.clone());
+    let recorded_workspace = workspace_attempt.as_ref().and_then(|id| {
+        work.attempts.get(id).and_then(|attempt| {
+            attempt
+                .workspace
+                .clone()
+                .map(|workspace| (workspace, attempt.baseline.clone()))
+        })
+    });
+    let workspace_usable = if let Some((workspace, _)) = &recorded_workspace {
+        interrupted_workspace_usable(&native.env, &native.directory, &s.config.workspace, workspace)
+            .await
+    } else {
+        false
+    };
     let reusable = r
         .resume_turn
         .as_ref()
         .and_then(|id| s.turns.get(id))
-        .filter(|turn| crate::window_identity::compatible(&s, turn, &r.task_id, &r.assignment)
-            && !crate::window_identity::busy(&s, turn, &r.task_id))
+        .filter(|turn| {
+            crate::window_identity::compatible(&s, turn, &r.task_id, &r.assignment)
+                && !crate::window_identity::busy(&s, turn, &r.task_id)
+        })
         .and_then(|turn| {
             work.attempts
                 .get(&turn.id)
                 .and_then(|a| a.workspace.as_ref())
                 .map(|w| (turn, w))
         });
-    let tree = if let Some((turn, w)) = reusable {
+    let workspace_choice = crate::switch_model::interrupted_workspace(
+        workspace_attempt.as_deref(),
+        recorded_workspace.is_some(),
+        workspace_usable,
+    );
+    let tree = if matches!(
+        workspace_choice,
+        crate::switch_model::InterruptedWorkspace::Reuse
+    ) {
+        // The recorded worktree stays. The old CLI session is not resumed.
+        let (workspace, baseline) = recorded_workspace.unwrap();
+        git_idle(native, Path::new(&workspace.cwd)).await?;
+        original_baseline = Some(baseline.ok_or_else(|| invalid("missing interrupted workspace baseline"))?);
+        workspace
+    } else if matches!(
+        workspace_choice,
+        crate::switch_model::InterruptedWorkspace::Unavailable
+    ) {
+        return Err(invalid(
+            "interrupted task workspace is no longer available",
+        ));
+    } else if let Some((turn, w)) = reusable {
         // Frozen launch identity was checked above. Verify the actual registered worktree too.
         let root = Path::new(&w.root).canonicalize().ok();
         let cwd = Path::new(&w.cwd).canonicalize().ok();
         let owned_root = native.directory.join("worktrees").canonicalize().ok();
         let directory_matches = match (&root, &cwd, &owned_root) {
-            (Some(root), Some(cwd), Some(owned)) => root.starts_with(owned) && cwd.starts_with(root)
-                && root.to_string_lossy() == w.root && cwd.to_string_lossy() == w.cwd,
+            (Some(root), Some(cwd), Some(owned)) => {
+                root.starts_with(owned)
+                    && cwd.starts_with(root)
+                    && root.to_string_lossy() == w.root
+                    && cwd.to_string_lossy() == w.cwd
+            }
             _ => false,
         };
-        let branch_matches = git::checkout_identity(&native.env, Path::new(&w.cwd)).await
+        let branch_matches = git::checkout_identity(&native.env, Path::new(&w.cwd))
+            .await
             .is_ok_and(|i| i.reference == format!("refs/heads/{}", w.branch));
         let common = |cwd: &str| {
             let env = &native.env;
             let cwd = cwd.to_owned();
-            async move { git::run(env, Path::new(&cwd), &["rev-parse", "--path-format=absolute", "--git-common-dir"], &[], 10).await.ok()
-                .and_then(|p|Path::new(p.trim()).canonicalize().ok()) }
+            async move {
+                git::run(
+                    env,
+                    Path::new(&cwd),
+                    &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                    &[],
+                    10,
+                )
+                .await
+                .ok()
+                .and_then(|p| Path::new(p.trim()).canonicalize().ok())
+            }
         };
-        let source_common=common(&w.cwd).await;
-        let common_matches=source_common.is_some() && source_common==common(&s.config.workspace).await;
-        let root_matches=git::run(&native.env,Path::new(&w.cwd),&["rev-parse","--show-toplevel"],&[],10).await.ok()
-            .and_then(|p|Path::new(p.trim()).canonicalize().ok())==root;
-        let old_tree = git::rev_parse(&native.env, Path::new(&w.cwd), "HEAD^{tree}").await.ok();
-        let base_tree = git::rev_parse(&native.env, Path::new(&s.config.workspace), &format!("{base}^{{tree}}")).await.ok();
+        let source_common = common(&w.cwd).await;
+        let common_matches =
+            source_common.is_some() && source_common == common(&s.config.workspace).await;
+        let root_matches = git::run(
+            &native.env,
+            Path::new(&w.cwd),
+            &["rev-parse", "--show-toplevel"],
+            &[],
+            10,
+        )
+        .await
+        .ok()
+        .and_then(|p| Path::new(p.trim()).canonicalize().ok())
+            == root;
+        let old_tree = git::rev_parse(&native.env, Path::new(&w.cwd), "HEAD^{tree}")
+            .await
+            .ok();
+        let base_tree = git::rev_parse(
+            &native.env,
+            Path::new(&s.config.workspace),
+            &format!("{base}^{{tree}}"),
+        )
+        .await
+        .ok();
         let same_tree = old_tree.is_some() && old_tree == base_tree;
         let repairing = turn.task_id.as_deref() == Some(r.task_id.as_str());
         let current_scope = scope::snapshot(&native.env, Path::new(&w.cwd)).await.ok();
@@ -568,8 +703,14 @@ async fn task<P: Planner + 'static>(
             .as_ref()
             .and_then(|id| p.plan.tasks.iter().find(|t| &t.id == id))
             .is_some_and(|t| t.write_scope == task.write_scope);
-        if directory_matches && branch_matches && common_matches && root_matches && current_scope.is_some()
-            && (repairing || same_tree && current_scope.as_ref().is_some_and(|s|s.clean) && same_scope) {
+        if directory_matches
+            && branch_matches
+            && common_matches
+            && root_matches
+            && current_scope.is_some()
+            && (repairing
+                || same_tree && current_scope.as_ref().is_some_and(|s| s.clean) && same_scope)
+        {
             resume = turn.thread_id.clone();
             if repairing {
                 original_baseline = work.attempts.get(&turn.id).and_then(|a| a.baseline.clone());
@@ -581,20 +722,26 @@ async fn task<P: Planner + 'static>(
     } else {
         create_tree(inner, &format!("rt-t-{}", &r.attempt_id[..32]), base).await?
     };
-    let current_scope = scope::snapshot(&native.env, Path::new(&tree.cwd))
+    let live_scope = scope::snapshot(&native.env, Path::new(&tree.cwd))
         .await
         .map_err(invalid)?;
     let before = if let Some(original) = original_baseline {
-        if original.head != current_scope.head {
-            return Err(invalid("repair source HEAD changed"));
+        if original.head != live_scope.head || original.root != live_scope.root
+            || original.workdir != live_scope.workdir || original.prefix != live_scope.prefix {
+            return Err(invalid("repair source HEAD or workspace changed"));
         }
         original
+    } else if !live_scope.clean {
+        return Err(invalid("task baseline is dirty"));
     } else {
-        if !current_scope.clean {
-            return Err(invalid("task baseline is dirty"));
-        }
-        current_scope
+        live_scope.clone()
     };
+    if workspace_attempt.is_some() {
+        let paths = relative(&before, &changed(&before, &live_scope))?;
+        if !orchestration::validate_write_scope(&task.write_scope, &paths).passed {
+            return Err(invalid("interrupted workspace contains changes outside the task scope"));
+        }
+    }
     let reuse_rejected = r.resume_turn.is_some() && resume.is_none();
     let task_code = r.task_id.clone();
     let id = r.attempt_id.clone();
@@ -637,6 +784,21 @@ async fn task<P: Planner + 'static>(
     if let Some(f) = &r.followup {
         prompt.push_str("\n\n## Current user follow-up (verbatim)\n");
         prompt.push_str(&f.message);
+    }
+    if let Some(switch) = &r.model_switch {
+        let repo = inner.repo.lock().await;
+        let handoff = crate::handoff::document(
+            &repo,
+            &inner.run_id,
+            &current,
+            &r.task_id,
+            switch,
+            &before,
+            &live_scope,
+        )?;
+        drop(repo);
+        prompt.push_str("\n\n");
+        prompt.push_str(&handoff);
     }
     let window_origin = if resume.is_some() {
         r.resume_turn
@@ -697,7 +859,12 @@ async fn task<P: Planner + 'static>(
         if let Some(p) = &prepared {
             crate::task_context::bind(s, p, &r_copy)?;
         }
-        let identity = crate::window_identity::capture(s, &r_copy.task_id, &r_copy.assignment, &launch_workspace)?;
+        let identity = crate::window_identity::capture(
+            s,
+            &r_copy.task_id,
+            &r_copy.assignment,
+            &launch_workspace,
+        )?;
         let turn = s.turns.get_mut(&aid).ok_or(Error::Transition)?;
         turn.window_identity = Some(identity);
         turn.window_origin = window_origin;
@@ -714,6 +881,9 @@ async fn task<P: Planner + 'static>(
             .get_mut(&r_copy.task_id)
             .unwrap();
         task.pending_followup = None;
+        if r_copy.model_switch.is_some() {
+            task.model_switch = None;
+        }
         if let Some(queued) = task
             .context_actions
             .last_mut()

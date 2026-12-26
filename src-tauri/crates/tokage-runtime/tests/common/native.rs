@@ -62,6 +62,11 @@ pub async fn prepared(
     std::fs::write(dir.path().join("mode.txt"), mode).unwrap();
     if let Command::CreateRun { config, .. } = &mut req.command {
         config.confirmed_commands = vec![gate.into()];
+        if mode == "switch-once" {
+            let mut alternate = config.models["executor"].clone();
+            alternate.requested_model = "gpt-5.4".into();
+            config.models.insert("second".into(), alternate);
+        }
         if repair {
             config.repair_policy = "bounded-ladder".into();
         }

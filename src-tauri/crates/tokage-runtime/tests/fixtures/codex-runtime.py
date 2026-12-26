@@ -54,7 +54,12 @@ if '# Tokage Task Brief v1' in prompt:
     counter = root / ('attempts-' + task)
     number = int(counter.read_text()) + 1 if counter.exists() else 1
     counter.write_text(str(number))
-    target.write_text('wrong\n' if mode in ('gate-failure', 'context-window', 'context-stale-thread') or mode in ('repair-once', 'resume-thread-changed') and number == 1 else 'after\n')
+    if mode == 'switch-once' and number == 2:
+        assert target.read_text() == 'wrong\n'
+        assert 'resume' not in sys.argv and 'gpt-5.4' in sys.argv
+        assert 'Handoff from the interrupted attempt' in prompt
+        assert 'Updated greeting' in prompt and 'hello.txt' in prompt
+    target.write_text('wrong\n' if mode in ('gate-failure', 'context-window', 'context-stale-thread') or mode in ('repair-once', 'resume-thread-changed', 'switch-once') and number == 1 else 'after\n')
     with (root / 'timeline.jsonl').open('a') as f:
         f.write(json.dumps({'kind': 'end', 'task': task, 'time': time.monotonic()}) + '\n')
     emit({'type': 'item.completed', 'item': {'id': 'edit', 'type': 'file_change', 'status': 'completed', 'changes': [{'path': str(target.resolve()), 'kind': 'update'}]}})

@@ -319,6 +319,12 @@ pub enum Command {
     RetryTask {
         task_id: String,
     },
+    /// Move one unfinished task onto another installed model and continue in its workspace.
+    SwitchTaskModel {
+        task_id: String,
+        model_key: String,
+        confirmation_digest: String,
+    },
     ResumeRun,
     ReviewDelivery,
     MergeDelivery {
@@ -880,6 +886,17 @@ pub fn transition(current: Option<&Snapshot>, request: &Request) -> Result<(Snap
             next.state = RunState::Executing;
             (next, EventKind::ExecutionRequested)
         }
+        (
+            Command::SwitchTaskModel {
+                task_id,
+                model_key,
+                confirmation_digest,
+            },
+            Some(s),
+        ) => {
+            let next = switch_model::apply(s, task_id, model_key, confirmation_digest)?;
+            (next, EventKind::ExecutionRequested)
+        }
         (Command::ResumeRun, Some(s))
             if matches!(
                 s.state,
@@ -1099,6 +1116,8 @@ pub mod window_identity;
 pub mod task_context;
 pub mod task_message;
 mod task_prompt;
+mod handoff;
+mod switch_model;
 
 mod workflow;
 

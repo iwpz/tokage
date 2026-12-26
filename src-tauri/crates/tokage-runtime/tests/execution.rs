@@ -339,3 +339,29 @@ async fn missing_cost_after_completed_task_retains_run_error_in_durable_snapshot
         .run_error
         .is_none());
 }
+
+#[tokio::test]
+async fn switched_executor_inherits_uncommitted_work_and_history_but_not_the_session() {
+    let gate = "python3 -c \"assert open('hello.txt').read().strip() == 'after'\"";
+    let (dir, cwd, service, start) = prepared("switch-once", gate, false).await;
+    service.submit(&start).await.unwrap();
+    let blocked = settled(&service).await;
+    assert_eq!(blocked.state, RunState::Blocked);
+    let request = command(
+        &blocked,
+        "switch",
+        Command::SwitchTaskModel {
+            task_id: "T1".into(),
+            model_key: "second".into(),
+            confirmation_digest: blocked.plan.as_ref().unwrap().confirmation_digest.clone(),
+        },
+    );
+    service.submit(&request).await.unwrap();
+    let final_state = settled(&service).await;
+    assert_eq!(final_state.state, RunState::AwaitingMerge, "{:?} {:?}", final_state.execution, service.worker_error());
+    let calls = std::fs::read_to_string(dir.path().join("calls.jsonl")).unwrap();
+    let calls: Vec<serde_json::Value> = calls.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(calls.len(), 3);
+    assert_eq!(calls[0]["cwd"], calls[1]["cwd"]);
+    assert_eq!(std::fs::read_to_string(cwd.join("hello.txt")).unwrap(), "before\n");
+}

@@ -124,6 +124,7 @@ impl<P: Planner + 'static> Runtime<P> {
         if matches!(
             request.command,
             Command::ResumeRun
+                | Command::SwitchTaskModel { .. }
                 | Command::AppendTaskMessage { .. }
                 | Command::AppendRoutedTaskMessage { .. }
                 | Command::QueueTaskContext { .. }
@@ -145,6 +146,14 @@ impl<P: Planner + 'static> Runtime<P> {
             if s.state == RunState::Approved && s.revision == request.expected_revision {
                 crate::workflow::preflight(&self.inner, &s).await?;
             }
+        }
+        if matches!(request.command, Command::SwitchTaskModel { .. })
+            && before_revision == request.expected_revision
+        {
+            let s = repo.snapshot(&self.inner.run_id)?.ok_or(Error::Transition)?;
+            let (candidate, _) = transition(Some(&s), request)?;
+            // Check the new adapter and the original Git target before durable authorization.
+            crate::workflow::preflight(&self.inner, &candidate).await?;
         }
         let receipt = repo.submit(request).await?;
         let current = repo

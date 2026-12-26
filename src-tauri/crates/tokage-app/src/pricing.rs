@@ -76,7 +76,33 @@ struct RawTier {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Tier {
-    Context { size: u64 },
+    Context {
+        #[serde(deserialize_with = "flexible_u64")]
+        size: u64,
+    },
+}
+
+fn flexible_u64<'de, D>(deserializer: D) -> Result<u64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Num {
+        U64(u64),
+        I64(i64),
+        F64(f64),
+        Str(String),
+    }
+    match Num::deserialize(deserializer)? {
+        Num::U64(v) => Ok(v),
+        Num::I64(v) if v >= 0 => Ok(v as u64),
+        Num::F64(v) if v.is_finite() && v >= 0.0 => Ok(v.round() as u64),
+        Num::Str(v) => v.parse().map_err(serde::de::Error::custom),
+        Num::I64(_) | Num::F64(_) => Err(serde::de::Error::custom(
+            "expected non-negative integer for context tier size",
+        )),
+    }
 }
 
 fn parse_catalog(body: &str) -> Result<PriceTable, String> {
@@ -289,7 +315,7 @@ mod tests {
         "openai":{"models":{
             "gpt-6.2-astra":{"cost":{"input":8,"output":40,"cache_read":0.4,"cache_write":10,
                 "tiers":[{"input":16,"output":60,"cache_read":0.8,"cache_write":20,
-                    "tier":{"type":"context","size":272000}}]},
+                    "tier":{"type":"context","size":"272000"}}]},
                 "limit":{"context":1000000}},
             "no-price":{"limit":{"context":1000000}},
             "invalid":{"cost":{"input":-1,"output":0},"limit":{"context":1000000}}

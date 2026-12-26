@@ -576,3 +576,109 @@ async fn native_stream_rejects_changed_aggregates_missing_completion_and_late_fa
         assert_eq!(native_fixture::git(&cwd, &["status", "--porcelain"]), "");
     }
 }
+
+
+#[test]
+fn create_run_with_context_tiers_survives_tagged_from_value() {
+    // HTTP `/api/invoke` deserializes command args with `serde_json::from_value`.
+    // Internally tagged `Command` used to reject `BTreeMap<u64, _>` object keys as
+    // `invalid type: string "272000", expected u64` when approving an orchestration plan.
+    let mut tiers = std::collections::BTreeMap::new();
+    tiers.insert(
+        272_000,
+        tokage_matching::pricing::Rates {
+            input: 16.0,
+            output: 60.0,
+            cache_read: Some(0.8),
+            cache_write: Some(20.0),
+        },
+    );
+    let price = tokage_matching::pricing::ReferencePrice {
+        context_window: 1_050_000,
+        rates: tokage_matching::pricing::Rates {
+            input: 8.0,
+            output: 40.0,
+            cache_read: Some(0.4),
+            cache_write: Some(10.0),
+        },
+        context_tiers: tiers,
+    };
+    let mut request = create();
+    if let Command::CreateRun { config, .. } = &mut request.command {
+        config.planning_policy = Some(planning::PlanningPolicy {
+            reference_prices: [(
+                "CODEX_CLI".into(),
+                [("gpt-6.2-sol".into(), price)].into(),
+            )]
+            .into(),
+            ..Default::default()
+        });
+    }
+    let wire = serde_json::to_value(&request).unwrap();
+    let tiers = &wire["command"]["payload"]["config"]["planningPolicy"]["referencePrices"]
+        ["CODEX_CLI"]["gpt-6.2-sol"]["context_tiers"];
+    assert!(tiers.is_object(), "context_tiers stay an object so config hashes do not move: {tiers}");
+    assert!(tiers.get("272000").is_some(), "{tiers}");
+    let back: Request =
+        serde_json::from_value(wire).expect("CreateRun with long-context tiers must round-trip via from_value");
+    let Command::CreateRun { config, .. } = back.command else {
+        panic!("expected CreateRun");
+    };
+    assert!(config
+        .planning_policy
+        .as_ref()
+        .unwrap()
+        .reference_prices["CODEX_CLI"]["gpt-6.2-sol"]
+        .context_tiers
+        .contains_key(&272_000));
+}
+
+#[tokio::test]
+async fn object_context_tiers_keep_the_config_hash_after_reload() {
+    let mut request = create();
+    if let Command::CreateRun { config, .. } = &mut request.command {
+        let mut tiers = std::collections::BTreeMap::new();
+        tiers.insert(
+            272_000,
+            tokage_matching::pricing::Rates {
+                input: 16.0,
+                output: 60.0,
+                cache_read: Some(0.8),
+                cache_write: Some(20.0),
+            },
+        );
+        config.planning_policy = Some(planning::PlanningPolicy {
+            reference_prices: [(
+                "CODEX_CLI".into(),
+                [(
+                    "gpt-6.2-sol".into(),
+                    tokage_matching::pricing::ReferencePrice {
+                        context_window: 1_050_000,
+                        rates: tokage_matching::pricing::Rates {
+                            input: 8.0,
+                            output: 40.0,
+                            cache_read: Some(0.4),
+                            cache_write: Some(10.0),
+                        },
+                        context_tiers: tiers,
+                    },
+                )]
+                .into(),
+            )]
+            .into(),
+            ..Default::default()
+        });
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut repo = SqliteRepository::open(dir.path(), "run").unwrap();
+    repo.submit(&request).await.unwrap();
+    let loaded = repo.snapshot("run").unwrap().unwrap();
+    assert!(loaded.config.planning_policy.as_ref().unwrap().reference_prices["CODEX_CLI"]["gpt-6.2-sol"]
+        .context_tiers
+        .contains_key(&272_000));
+    let wire = serde_json::to_string(&loaded).unwrap();
+    assert!(wire.contains("\"272000\""), "{wire}");
+    assert!(!wire.contains("\"context_tiers\":["), "{wire}");
+    let again: Snapshot = serde_json::from_str(&wire).unwrap();
+    again.validate().unwrap();
+}

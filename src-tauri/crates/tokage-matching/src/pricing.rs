@@ -46,9 +46,79 @@ impl Rates {
     }
 }
 
+/// `context_tiers` stays a JSON object keyed by decimal size. That is the form
+/// already frozen into run config hashes. `serde_json::from_value` through an
+/// internally tagged enum rejects `BTreeMap<u64, _>` (`invalid type: string
+/// "272000", expected u64`), so deserialize accepts those string keys — and a
+/// `{size, ...rates}` list, if one was written while the wire format was briefly
+/// an array.
+mod context_tiers_serde {
+    use super::Rates;
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    #[derive(Deserialize, Serialize)]
+    struct TierRow {
+        size: u64,
+        #[serde(flatten)]
+        rates: Rates,
+    }
+
+    pub fn serialize<S>(tiers: &BTreeMap<u64, Rates>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        // Same object `BTreeMap<u64, Rates>` emits: string keys, sorted by serde_json.
+        tiers
+            .iter()
+            .map(|(size, rates)| (size.to_string(), rates))
+            .collect::<BTreeMap<_, _>>()
+            .serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<BTreeMap<u64, Rates>, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Form {
+            Map(BTreeMap<String, Rates>),
+            List(Vec<TierRow>),
+        }
+
+        let mut out = BTreeMap::new();
+        let insert = |out: &mut BTreeMap<u64, Rates>, size, rates| {
+            if out.insert(size, rates).is_some() {
+                Err(D::Error::custom(format!(
+                    "duplicate context tier size {size}"
+                )))
+            } else {
+                Ok(())
+            }
+        };
+        match Form::deserialize(deserializer)? {
+            Form::Map(map) => {
+                for (key, rates) in map {
+                    let size: u64 = key.parse().map_err(D::Error::custom)?;
+                    insert(&mut out, size, rates)?;
+                }
+            }
+            Form::List(rows) => {
+                for row in rows {
+                    insert(&mut out, row.size, row.rates)?;
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct ReferencePrice {
     pub rates: Rates,
+    #[serde(with = "context_tiers_serde")]
     pub context_tiers: BTreeMap<u64, Rates>,
     pub context_window: u64,
 }
@@ -154,6 +224,65 @@ pub fn apply(pack: &mut EffectiveKnowledgePack, prices: &PriceTable) {
             });
             pack.models.insert(model_id.clone(), definition);
             pack.model_origins.insert(model_id, "models.dev".into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod context_tiers_wire_tests {
+    use super::*;
+
+    fn sample() -> ReferencePrice {
+        let mut tiers = BTreeMap::new();
+        tiers.insert(
+            272_000,
+            Rates {
+                input: 16.0,
+                output: 60.0,
+                cache_read: Some(0.8),
+                cache_write: Some(20.0),
+            },
+        );
+        ReferencePrice {
+            rates: Rates {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.4),
+                cache_write: Some(10.0),
+            },
+            context_tiers: tiers,
+            context_window: 1_050_000,
+        }
+    }
+
+    #[test]
+    fn serializes_context_tiers_as_string_keyed_object() {
+        let value = serde_json::to_value(sample()).unwrap();
+        let tiers = value.get("context_tiers").unwrap();
+        let direct = serde_json::to_value(&sample().context_tiers).unwrap();
+        assert_eq!(
+            tiers, &direct,
+            "config hash must stay on the object-map form"
+        );
+        assert!(tiers.is_object(), "{tiers}");
+        assert_eq!(tiers["272000"]["input"], 16.0);
+    }
+
+    #[test]
+    fn accepts_legacy_object_map_and_row_list() {
+        let map = serde_json::json!({
+            "rates": {"input": 1.0, "output": 2.0, "cache_read": null, "cache_write": null},
+            "context_tiers": {"272000": {"input": 2.0, "output": 3.0, "cache_read": null, "cache_write": null}},
+            "context_window": 1000
+        });
+        let list = serde_json::json!({
+            "rates": {"input": 1.0, "output": 2.0, "cache_read": null, "cache_write": null},
+            "context_tiers": [{"size": 272000, "input": 2.0, "output": 3.0, "cache_read": null, "cache_write": null}],
+            "context_window": 1000
+        });
+        for value in [map, list] {
+            let price: ReferencePrice = serde_json::from_value(value).unwrap();
+            assert!(price.context_tiers.contains_key(&272_000));
         }
     }
 }

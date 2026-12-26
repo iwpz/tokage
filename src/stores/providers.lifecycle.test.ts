@@ -4,7 +4,7 @@ import type { AccountUsageResult, ProviderId, ProviderInfo, UsageRevisions } fro
 const f = vi.hoisted(() => ({
   invalidated: null as null | ((r: UsageRevisions) => void),
   detected: null as null | ((e: { scanId: string; provider: ProviderInfo }) => void),
-  scan: vi.fn(), one: vi.fn(), summary: vi.fn(), query: vi.fn(), order: [] as string[],
+  scan: vi.fn(), one: vi.fn(), summary: vi.fn(), query: vi.fn(), verify: vi.fn(), order: [] as string[],
 }));
 vi.mock("../lib/ipc", async (original) => ({ ...await original<typeof import("../lib/ipc")>(),
   getOnlineUsagePermission: vi.fn().mockResolvedValue({ allowOnlineUsageQuery: true, generation: 0 }),
@@ -14,6 +14,7 @@ vi.mock("../lib/ipc", async (original) => ({ ...await original<typeof import("..
   onProviderMelted: vi.fn().mockResolvedValue(() => {}), onProviderRecovered: vi.fn().mockResolvedValue(() => {}),
   listProviderHealth: vi.fn().mockResolvedValue([]), getDebugProviderCatalog: vi.fn().mockResolvedValue([]),
   refreshProviders: f.scan, refreshProvider: f.one, getProviderUsageState: f.summary, queryProviderQuota: f.query,
+  verifyAntigravityApiKey: f.verify,
   getProviderUtilizationNow: vi.fn().mockResolvedValue(null),
 }));
 import { useProviders } from "./providers";
@@ -28,10 +29,10 @@ function result(id: ProviderId, attemptedAt = 1): AccountUsageResult {
 }
 const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
 beforeEach(() => {
-  vi.clearAllMocks(); f.order = [];
+  vi.clearAllMocks(); f.verify.mockReset(); f.order = [];
   useOnlineUsage.setState({ ready: true, busy: false, allowOnlineUsageQuery: true, generation: 0 });
   useSettings.setState({ providerEnabled: {}, providerPaths: {} });
-  useProviders.setState({ initialized: false, initializing: false, providers: [a,b], realProviders: [a,b], pending: [], scanning: false, usagePending: [], usageActive: [], usageVersions: {}, usageRevisions: { all: 0, providers: {} }, usageResults: {}, usageErrors: {}, providerErrors: {}, error: null });
+  useProviders.setState({ initialized: false, initializing: false, startupProbeDone: false, providers: [a,b], realProviders: [a,b], pending: [], scanning: false, usagePending: [], usageActive: [], usageVersions: {}, usageRevisions: { all: 0, providers: {} }, usageResults: {}, usageErrors: {}, providerErrors: {}, error: null });
   f.scan.mockImplementation(async () => { f.order.push("scan"); return [a,b]; });
   f.one.mockImplementation(async (id) => id === a.id ? a : b);
   f.summary.mockImplementation(async (id) => { f.order.push(`restore:${id}`); return { ...result(id), status: "UNVERIFIED" }; });
@@ -45,7 +46,7 @@ it("coalesces startup, restores before scan, and does not start polling while in
   await vi.waitFor(() => expect(f.summary).toHaveBeenCalled());
   expect(f.query).not.toHaveBeenCalled(); expect(f.scan).not.toHaveBeenCalled();
   pause.resolve({ ...result(a.id), status: "UNVERIFIED" }); await first;
-  expect(f.scan).toHaveBeenCalledTimes(1); expect(useProviders.getState().initialized).toBe(true);
+  expect(f.scan).toHaveBeenCalledTimes(1); expect(f.verify).not.toHaveBeenCalled(); expect(useProviders.getState().initialized).toBe(true);
   await vi.waitFor(() => expect(f.query).toHaveBeenCalledTimes(2));
   stop(); await vi.waitFor(() => expect(useProviders.getState().usagePending).toEqual([]));
 });
@@ -162,4 +163,53 @@ it("quota refresh applies fresh login proof even when quota fails, and never tru
  expect(useProviders.getState().realProviders[0].status).toBe("UNKNOWN_AUTH");
  f.query.mockResolvedValue({...result(a.id,20),status:"FAILED",error:"RATE_LIMITED",latestSuccess:null,sourceLogin:{...proof,path:unknown.path},stateRevision:2});await useProviders.getState().refreshQuota(a.id);
  expect(useProviders.getState().realProviders[0].status).toBe("READY");expect(useProviders.getState().usageResults[a.id]?.status).toBe("FAILED");
+});
+it("confirms Google ACP login once during startup and leaves key checks and later scans alone", async () => {
+  const agy = { id: "ANTIGRAVITY_CLI", status: "UNKNOWN_AUTH", authMethod: "Google account (ACP)" } as ProviderInfo;
+  const ready = { ...agy, status: "READY" as const };
+  f.scan.mockResolvedValue([agy]);
+  f.verify.mockResolvedValue(ready);
+  await useProviders.getState().load();
+  expect(f.verify).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(useProviders.getState().realProviders[0].status).toBe("READY"));
+  f.verify.mockClear();
+  await useProviders.getState().refresh();
+  expect(f.verify).not.toHaveBeenCalled();
+
+  useProviders.setState({ initialized: false, initializing: false, startupProbeDone: false });
+  f.scan.mockResolvedValue([{ ...agy, authMethod: "Gemini API key" }]);
+  await useProviders.getState().load();
+  expect(f.verify).not.toHaveBeenCalled();
+
+  useProviders.setState({ initialized: false, initializing: false, startupProbeDone: false });
+  useSettings.setState({ providerEnabled: { ANTIGRAVITY_CLI: false } });
+  f.scan.mockResolvedValue([agy]);
+  await useProviders.getState().load();
+  expect(f.verify).not.toHaveBeenCalled();
+  expect(useProviders.getState().realProviders[0].status).toBe("UNKNOWN_AUTH");
+});
+it("shows the cached Google login until the background probe finishes", async () => {
+  const ready = { id: "ANTIGRAVITY_CLI", status: "READY", authMethod: "Google account (ACP)", path: "/agy", models: [{ id: "gemini", name: "Gemini" }] } as ProviderInfo;
+  const cold = { ...ready, status: "UNKNOWN_AUTH" as const, models: [] };
+  useProviders.setState({ providers: [ready], realProviders: [ready] });
+  const pause = deferred<ProviderInfo[]>();
+  f.scan.mockImplementation(async (scanId: string) => {
+    f.detected?.({ scanId, provider: cold });
+    return pause.promise;
+  });
+  f.verify.mockResolvedValue(ready);
+  const startup = useProviders.getState().load();
+  await vi.waitFor(() => expect(f.detected).toBeTypeOf("function"));
+  await vi.waitFor(() => expect(f.scan).toHaveBeenCalled());
+  expect(useProviders.getState().realProviders[0].status).toBe("READY");
+  expect(useProviders.getState().realProviders[0].models).toEqual(ready.models);
+  pause.resolve([cold]);
+  await startup;
+  expect(useProviders.getState().realProviders[0].status).toBe("READY");
+  expect(f.verify).toHaveBeenCalledTimes(1);
+  f.verify.mockRejectedValueOnce(new Error("logged out"));
+  useProviders.setState({ initialized: false, initializing: false, startupProbeDone: false, providers: [ready], realProviders: [ready] });
+  f.scan.mockResolvedValue([cold]);
+  await useProviders.getState().load();
+  await vi.waitFor(() => expect(useProviders.getState().realProviders[0].status).toBe("UNKNOWN_AUTH"));
 });

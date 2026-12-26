@@ -43,6 +43,8 @@ interface ProvidersState {
   lastScan: number | null;
   initialized: boolean;
   initializing: boolean;
+  /** The first probe after launch may repeat a Google ACP check. Later scans use that result. */
+  startupProbeDone: boolean;
   usageVersions: Partial<Record<ProviderId, number>>;
   usageRevisions: UsageRevisions;
   providerErrors: Partial<Record<ProviderId, string>>;
@@ -67,7 +69,7 @@ interface ProvidersState {
   recover: (providerName: string) => Promise<void>;
   /** Refresh quota for one CLI (settings page). */
   refreshQuota: (id: ProviderId, automatic?: boolean) => Promise<void>;
-  verifyAntigravityKey: () => Promise<void>;
+  verifyAntigravityKey: () => Promise<boolean>;
   verifyReasonixKey: (model?: string) => Promise<void>;
   /** True when provider is MELTED (not selectable). HALF_OPEN remains runnable for probe. */
   isMelted: (providerName: string) => boolean;
@@ -78,6 +80,16 @@ let unlisten: Promise<() => void> | null = null;
 let usageUnlisten: Promise<() => void> | null = null;
 let healthUnlisten: Promise<() => void> | null = null;
 let currentScan: string | null = null;
+let scanBaseline: ProviderInfo[] = [];
+let holdCachedLogin = false;
+
+/** A cold Antigravity probe means this process has not repeated the ACP check yet. Keep the last ready login on screen. */
+export function cachedAntigravityStatus(baseline: readonly ProviderInfo[], incoming: ProviderInfo, enabled: boolean): ProviderInfo {
+  if (!enabled || incoming.id !== "ANTIGRAVITY_CLI" || incoming.status !== "UNKNOWN_AUTH" || incoming.authMethod !== "Google account (ACP)") return incoming;
+  const previous = baseline.find((provider) => provider.id === incoming.id);
+  if (!previous || previous.status !== "READY" || previous.authMethod !== incoming.authMethod || previous.path !== incoming.path) return incoming;
+  return previous;
+}
 const usageQueue = createUsageQueue();
 let loadFlight: Promise<void> | null = null;
 let scanFlight: Promise<void> | null = null;
@@ -100,7 +112,7 @@ export const useProviders = create<ProvidersState>()((set, get) => ({
   pending: [],
   lastScan: null,
   usagePending: [], usageActive: [], usageResults: {}, modelVerificationPending: [],
-  initialized: false, initializing: false,
+  initialized: false, initializing: false, startupProbeDone: false,
   usageVersions: {}, usageRevisions: { all: 0, providers: {} }, providerErrors: {}, usageErrors: {},
   error: null,
 
@@ -203,7 +215,7 @@ export const useProviders = create<ProvidersState>()((set, get) => ({
 
   verifyAntigravityKey: async () => {
     const id = "ANTIGRAVITY_CLI" as const;
-    if (get().scanning || get().pending.includes(id)) return;
+    if (get().scanning || get().pending.includes(id)) return false;
     set((s) => ({ providerErrors: { ...s.providerErrors, [id]: undefined }, pending: [...s.pending, id] }));
     try {
       const info = await verifyAntigravityApiKey();
@@ -212,8 +224,10 @@ export const useProviders = create<ProvidersState>()((set, get) => ({
           ? s.realProviders.map((p) => p.id === id ? info : p) : [...s.realProviders, info];
         return { realProviders, providers: debugCatalogOverlay(realProviders, s.debugCatalog, useSettings.getState().debugProvider) };
       });
+      return true;
     } catch (e) {
       set((s) => ({ providerErrors: { ...s.providerErrors, [id]: String(e) } }));
+      return false;
     } finally {
       set((s) => ({ pending: s.pending.filter((p) => p !== id) }));
     }
@@ -328,29 +342,58 @@ export const useProviders = create<ProvidersState>()((set, get) => ({
     scanFlight = (async () => {
     const scanId = crypto.randomUUID();
     currentScan = scanId;
+    scanBaseline = get().realProviders;
+    holdCachedLogin = !get().startupProbeDone;
+    const show = (provider: ProviderInfo) => holdCachedLogin
+      ? cachedAntigravityStatus(scanBaseline, provider, useSettings.getState().providerEnabled.ANTIGRAVITY_CLI !== false)
+      : provider;
     unlisten ??= onProviderDetected(({ scanId: id, provider }) => {
       if (id !== currentScan) return;
+      const shown = holdCachedLogin
+        ? cachedAntigravityStatus(scanBaseline, provider, useSettings.getState().providerEnabled.ANTIGRAVITY_CLI !== false)
+        : provider;
       set((s) => {
-        const i = s.realProviders.findIndex((p) => p.id === provider.id);
+        const i = s.realProviders.findIndex((p) => p.id === shown.id);
         const realProviders =
-          i === -1 ? [...s.realProviders, provider] : s.realProviders.map((p, j) => (j === i ? provider : p));
-        return { realProviders, providers: debugCatalogOverlay(realProviders, s.debugCatalog, useSettings.getState().debugProvider), pending: s.pending.filter((p) => p !== provider.id) };
+          i === -1 ? [...s.realProviders, shown] : s.realProviders.map((p, j) => (j === i ? shown : p));
+        return { realProviders, providers: debugCatalogOverlay(realProviders, s.debugCatalog, useSettings.getState().debugProvider), pending: s.pending.filter((p) => p !== shown.id) };
       });
     });
     await unlisten;
 
     set((s) => ({ scanning: true, error: null, pending: s.providers.map((p) => p.id) }));
+    let recheck: ProviderInfo | undefined;
     try {
       // The final list is authoritative: registry order, and drops CLIs removed from the whitelist.
-      const providers = await refreshProviders(scanId, useSettings.getState().providerPaths);
+      // The first probe after launch keeps a cached Google login until its background check finishes.
+      const detected = await refreshProviders(scanId, useSettings.getState().providerPaths);
       if (currentScan === scanId) {
-        set({ realProviders: providers, providers: debugCatalogOverlay(providers, get().debugCatalog, useSettings.getState().debugProvider), lastScan: Date.now() });
+        const providers = detected.map(show);
+        const agy = detected.find((provider) => provider.id === "ANTIGRAVITY_CLI");
+        if (holdCachedLogin && agy?.status === "UNKNOWN_AUTH" && agy.authMethod === "Google account (ACP)" && useSettings.getState().providerEnabled.ANTIGRAVITY_CLI !== false) recheck = agy;
+        set({ realProviders: providers, providers: debugCatalogOverlay(providers, get().debugCatalog, useSettings.getState().debugProvider), lastScan: Date.now(), startupProbeDone: true });
         await get().syncUsage(providers.map((p) => p.id));
       }
     } catch (e) {
       set({ error: String(e) });
     } finally {
-      if (currentScan === scanId) set({ scanning: false, pending: [] });
+      if (currentScan === scanId) {
+        currentScan = null;
+        holdCachedLogin = false;
+        set({ scanning: false, pending: [] });
+      }
+    }
+    if (recheck) {
+      const fallback = recheck;
+      void get().verifyAntigravityKey().then((ok) => {
+        if (ok !== false) return;
+        set((s) => {
+          const current = s.realProviders.find((provider) => provider.id === fallback.id);
+          if (!current || current.status !== "READY" || current.path !== fallback.path || current.authMethod !== fallback.authMethod) return {};
+          const realProviders = s.realProviders.map((provider) => provider.id === fallback.id ? fallback : provider);
+          return { realProviders, providers: debugCatalogOverlay(realProviders, s.debugCatalog, useSettings.getState().debugProvider) };
+        });
+      });
     }
     })().catch((e) => { set({ error: String(e), scanning: false, pending: [] }); }).finally(() => { scanFlight = null; });
     return scanFlight;

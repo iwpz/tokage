@@ -17,7 +17,7 @@
 
 入口：[`dispatchAsync`](../src/lib/dispatch.ts) 在 Tauri、非 demo、非 mock 且分流为 plan 时调用 [`createRuntimePlan`](../src/lib/runtimeDispatch.ts)。普通计划导入以及旧草稿批准的共享导入也走同一服务；[`PlanReview`](../src/components/planning/PlanReview.tsx) 保留已有旧 pipeline 的收尾分支，不在活动运行中换引擎。
 
-- **业务 owner**：[`runtime_submit`](../src-tauri/src/runtime.rs) 管理的 NativeRuntime，生命周期不依赖 WebView；[`owned.rs`](../src-tauri/crates/tokage-runtime/src/owned.rs) 持有 jobs、仓储和取消/工作失败状态。
+- **业务 owner**：[`runtime_submit`](../src-tauri/crates/tokage-app/src/runtime.rs) 管理的 NativeRuntime，生命周期不依赖 WebView；[`owned.rs`](../src-tauri/crates/tokage-runtime/src/owned.rs) 持有 jobs、仓储和取消/工作失败状态。
 - **持久 owner**：[`SqliteRepository::open`](../src-tauri/crates/tokage-runtime/src/repository.rs) 使用规范化 `<data>/runtime-v1` 下按 run ID digest 命名的 OS FileLease。revision、幂等 command、快照/事件/turn transcript 在事务中推进；没有公开覆盖任意状态接口。
 - **投影**：[`useRuntime`](../src/stores/runtime.ts) 只读取 snapshot/events/transcript，服务命令由 `runtimeSubmit` 提交。`main_sessions`/侧栏显示状态和运行 Store 是投影，不可写出服务的 DONE/Delivered。
 - **审批/预算/恢复**：服务持有冻结 EffectiveRunConfig、approval 身份、预留、provider health、修复及 scope/gate/交付证据；ResumeRun 对账，不等于自动重跑成功。前端配置和 Full Auto 显示不能代替服务授权。
@@ -51,7 +51,7 @@
 
 - 正常真实托管路径先查询 runtime 身份；共享运行的旧 dispatch/integrate/accept/delivery 被拒绝，明确 cancel/retry/approval 意图改交服务。查询失败不会自动选旧执行。
 - `legacyCancelKnown` 保留已知旧 Store 的同步取消入口；部分 listener/工具函数仍直接再导出 legacy。不能以 TS wrapper 为唯一安全边界。
-- [`legacy_guard`](../src-tauri/src/legacy_guard.rs) 在后端检查共享 run ID、共享目录/保留分支、旧 pipeline schema/ID；metadata 写调用先使用进程内锁，再取与 runtime 相同的 run lease。`legacy_write` 只准既有 pipeline 或受管理的 Mock workspace。
+- [`legacy_guard`](../src-tauri/crates/tokage-app/src/legacy_guard.rs) 在后端检查共享 run ID、共享目录/保留分支、旧 pipeline schema/ID；metadata 写调用先使用进程内锁，再取与 runtime 相同的 run lease。`legacy_write` 只准既有 pipeline 或受管理的 Mock workspace。
 - App-wide `.owner.lock` 是实例级生命周期锁；legacy metadata lease 是调用期锁；runtime lease 是 run owner 生命周期锁。三者职责不同。不同 data namespace 没有共同锁，不承诺跨不同配置实例指向同一旧仓库时也有全局唯一 owner；B02 清点必须列出所有已选 data root，冲突或来源不明即阻塞退役。
 - `raw_pipeline` 是不恢复/不改写的读取；**`load_pipeline_state_cmd` 不是纯读**：它在确认原生空闲后调用会将旧 RUNNING 改写为 interrupted 的恢复器。只读清点不得使用这个命令，也不调用 `useExecution.loadPipelineFromDisk`。
 - 旧报告、接受、提交集成和 delivery journal 仍是旧运行恢复的依据；不能因 Git clean、用户关闭窗口或历史显示 DONE 就抹去它们。
@@ -78,7 +78,7 @@
 
 共享 [`NativePlanner`](../src-tauri/crates/tokage-runtime/src/service.rs) 使用自己的 `Bus::new` 和 TurnRegistry，结构化 usage 经 [`TurnRecord`](../src-tauri/crates/tokage-runtime/src/turn.rs) 与 repository 的 runtime_turn_events/runtime_runs 保存；共享预算/未知费用门槛使用这些内部记录。
 
-App `get_usage_dashboard` 读取旧 StorageState 的连接；[`dashboard.rs`](../src-tauri/src/dashboard.rs) 聚合 usage_events/task_outcomes/savings_events。当前检查 runtime/transport/Store 源码未发现把共享运行的 usage/outcome/savings 幂等发布到该全局统计路径的桥接；旧 `recordOutcomeForTask` 则在 legacyTaskRunner。
+App `get_usage_dashboard` 读取旧 StorageState 的连接；[`dashboard.rs`](../src-tauri/crates/tokage-app/src/dashboard.rs) 聚合 usage_events/task_outcomes/savings_events。当前检查 runtime/transport/Store 源码未发现把共享运行的 usage/outcome/savings 幂等发布到该全局统计路径的桥接；旧 `recordOutcomeForTask` 则在 legacyTaskRunner。
 
 结论限定为**源码链路缺口**，没有通过读取用户账本测量实际漏计金额。T03/T04 应选择明确的一条方案：从服务证据只读聚合，或发布有版本/可重放去重的派生统计；派生表不能反向成为执行权威，不按两份来源重复计费。CLI 默认私有 data root 的数据是否进入 App 全局看板也要显式定义，不能隐式扫个人目录。
 
@@ -132,4 +132,4 @@ L04 的必需退出证据：范围完整的 B02 清点、旧活动数为零、�
 
 ## 2026-11-01 后续进展
 
-[T03](t03-quality-acceptance.md) 已补齐只读质量/首次通过学习及看板来源接线；本文第 7.2 节保留 T02 基线时的缺口描述。实际 usage/费用/节省汇总仍属 T04，B02/L04 退役条件不变。
+[T03](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t03-quality-acceptance.md) 已补齐只读质量/首次通过学习及看板来源接线；本文第 7.2 节保留 T02 基线时的缺口描述。实际 usage/费用/节省汇总仍属 T04，B02/L04 退役条件不变。

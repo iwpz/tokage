@@ -120,4 +120,4 @@ command_rules · approvals                                           指令授�
 - 关键派发/审批/验收/Git 阶段先等待保存；失败暂停派发、界面重试，关闭等待所有写入，失败保持窗口。恢复保留 DONE，在途任务 INTERRUPTED，不自动重派发。
 - 报告/brief/gate 必须 sessionId + plans.id + taskId；attempt 归属由 V12 约束验证。历史不能证明归属的记录保留 LEGACY_UNASSOCIATED，不按 T1 猜测关联。replan 清理受影响证据；保留 DONE 报告时用明确原计划指针。
 - 持久化 scope 基线/复核、失败 turnId、gitDeliveries 阶段与全量验收内容证据。回滚字节在 checkout 的私有 Git 目录 tokage-rollback 中，不在 pipeline JSON。
-- SQLite、JSON、Git、CLI 不是统一事务；单进程保存锁不覆盖其他应用进程，硬件断电未实测。完整恢复保证见 [m1a](../reliability-m1a.md)、[m1b](../reliability-m1b.md)、[m1d](../reliability-m1d.md)、[m1e](../reliability-m1e.md)，验收范围见 [m1g](../reliability-m1g.md)。
+- SQLite、JSON、Git、CLI 不是统一事务；单进程保存锁不覆盖其他应用进程，硬件断电未实测。完整恢复保证见 [m1a](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1a.md)、[m1b](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1b.md)、[m1d](../reliability-m1d.md)、[m1e](../reliability-m1e.md)，验收范围见 [m1g](../reliability-m1g.md)。

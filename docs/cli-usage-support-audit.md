@@ -13,17 +13,17 @@
 ## 逐 CLI 范围与证据
 
 - **Claude Code**（provider-compliance-02，2026-11-18）：登录状态和订阅账号绑定来自官方 `claude auth status`，Tokage 不再读取 Keychain 或 OAuth 凭据文件。只有 CLI 返回可识别的账号时绑定在线额度，查询仍用官方交互 `/usage`。API Key、第三方网关和云供应商保留原配置识别，且不套用订阅额度。旧版令牌诊断记录属于历史实现。
-- **Cursor Agent 旧版**：官方订阅；当前 status 正向身份与 PTY `/usage` 证明合并，必须识别内置命令补全，沿用已有信任。6587486 本机 2026.10.22-27dcf5f / legacy Pro+ 的自动查询、自然扫描、停启和重启通过。Included/Auto/API 分项、Disabled 和原始日期保留。没有官方网页账单独立对照；不承诺精确剩余请求/美元，新套餐未知布局会失败。详见 [Cursor 验证](cursor-usage-validation.md)。
-- **Grok Build 统一版**使用同一 Cursor 适配器，通过登录状态绑定当前订阅，再执行 `grok usage --json`。API key、自定义网关和独立 Grok 发行版各自识别。详见 [V03 适配与实测](v03-cursor-grok-cli-audit.md)。
+- **Cursor Agent 旧版**：官方订阅；当前 status 正向身份与 PTY `/usage` 证明合并，必须识别内置命令补全，沿用已有信任。6587486 本机 2026.10.22-27dcf5f / legacy Pro+ 的自动查询、自然扫描、停启和重启通过。Included/Auto/API 分项、Disabled 和原始日期保留。没有官方网页账单独立对照；不承诺精确剩余请求/美元，新套餐未知布局会失败。详见 [Cursor 验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cursor-usage-validation.md)。
+- **Grok Build 统一版**使用同一 Cursor 适配器，通过登录状态绑定当前订阅，再执行 `grok usage --json`。API key、自定义网关和独立 Grok 发行版各自识别。详见 [V03 适配与实测](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-cursor-grok-cli-audit.md)。
 - **Copilot CLI**：SDK 管理 RPC 的当前认证账号与 quotaSnapshots，保留 requests 或 copilot_billing_units，unlimited 不编造分母；不是会话花费。24648e9 桌面自动查询及到期续查已有证据；用户在 CLI 内可看 usage，与早期 SDK 未认证分别保留。自定义供应商端点/其他认证组合不视为已验收。
-- **Antigravity CLI**（V03，2026-12-03）通过官方 `agy acp` 运行 Google 登录或 Gemini API Key 的任务。Google 订阅额度走官方 `agy --print /usage --output-format json`，只接受管理命令回执，不读取 OAuth；API key 和自定义网关不套用这份额度。本机账号的在线验收仍待做。[V03 核查与实测](v03-antigravity-cli-audit.md)
-- **OpenCode**：V2 内置官方 DeepSeek integration、明确标准 baseURL、唯一活动 CLI 自管凭据，固定官方 balance GET。钱包不依赖当前项目默认模型，也不证明其他会话正在用 DeepSeek。CNY/USD 与 total/granted/topped-up 分开，不相加；钱包来源不阻断或恢复任意模型任务。24648e9 桌面初次网络失败后自动重试、跨卡刷新与扫描已有证据。G2b补充版本检测、V1全局配置/认证和V2无存储账号时的环境来源；本机V2真实查询584ms，V1仅契约测试。免费模型钱包、多活动账号、第三方网关仍拒绝猜测。见 [兼容边界](opencode-wallet-compatibility.md)。
+- **Antigravity CLI**（V03，2026-12-03）通过官方 `agy acp` 运行 Google 登录或 Gemini API Key 的任务。Google 订阅额度走官方 `agy --print /usage --output-format json`，只接受管理命令回执，不读取 OAuth；API key 和自定义网关不套用这份额度。本机账号的在线验收仍待做。[V03 核查与实测](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-antigravity-cli-audit.md)
+- **OpenCode**：V2 内置官方 DeepSeek integration、明确标准 baseURL、唯一活动 CLI 自管凭据，固定官方 balance GET。钱包不依赖当前项目默认模型，也不证明其他会话正在用 DeepSeek。CNY/USD 与 total/granted/topped-up 分开，不相加；钱包来源不阻断或恢复任意模型任务。24648e9 桌面初次网络失败后自动重试、跨卡刷新与扫描已有证据。G2b补充版本检测、V1全局配置/认证和V2无存储账号时的环境来源；本机V2真实查询584ms，V1仅契约测试。免费模型钱包、多活动账号、第三方网关仍拒绝猜测。见 [兼容边界](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/opencode-wallet-compatibility.md)。
 - **Reasonix**：各自 Reasonix 全局配置与当前官方 DeepSeek 连接，独立读取凭据与绑定；不会读 OpenCode 配置或提示检查 OpenCode。固定 balance GET，钱包与会话/论坛登录分开；24648e9 桌面自动查询、刷新不干扰其他卡片及扫描已有证据。非官方 DeepSeek、其他模型供应商和未知配置布局未支持；Key 配置存在不等于实际账户余额可查询。
 - **Kiro CLI**（provider-compliance-03，2026-11-18）：使用官方 CLI 的内置 `/usage`，由 CLI 处理认证。Tokage 仅用本地 provider/profile 元数据绑定单一社交账号，不提取 bearer token 或直连内部管理接口。保留 CLI 显示的预计套餐积分和重置日期，其他分池、精确重置时间及金额没有对应输出。旧 HTTP 快照不会成为新的 CLI 查询结果。
-- **Codex CLI**：G1接入固定app-server账户额度管理协议，CLI自管ChatGPT file/default来源，回执accountId与当前CLI来源匹配，普通token旋转不当作换号；自定义profile/provider/keyring等拒绝借用旧文件。原生管理查询3464ms成功，2窗口/1数量，无thread/turn。修正共用UI忽略remaining credits和多桶标签的问题。594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Codex验证](codex-usage-validation.md)。
-- **Aider**：G2a新增明确命名的官方DeepSeek全局连接钱包，通过其自身shell/YAML/dotenv来源及固定官方余额GET，不读取OpenCode或任意项目模型。原生真实查询取得3个币种数量，无CLI聊天；钱包不熔断或恢复任意模型任务。非官方网关/未知插值/相对项目配置拒绝猜测，其他服务商不凭空提供通用余额；594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Aider验证](aider-wallet-validation.md)。
+- **Codex CLI**：G1接入固定app-server账户额度管理协议，CLI自管ChatGPT file/default来源，回执accountId与当前CLI来源匹配，普通token旋转不当作换号；自定义profile/provider/keyring等拒绝借用旧文件。原生管理查询3464ms成功，2窗口/1数量，无thread/turn。修正共用UI忽略remaining credits和多桶标签的问题。594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Codex验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/codex-usage-validation.md)。
+- **Aider**：G2a新增明确命名的官方DeepSeek全局连接钱包，通过其自身shell/YAML/dotenv来源及固定官方余额GET，不读取OpenCode或任意项目模型。原生真实查询取得3个币种数量，无CLI聊天；钱包不熔断或恢复任意模型任务。非官方网关/未知插值/相对项目配置拒绝猜测，其他服务商不凭空提供通用余额；594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Aider验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/aider-wallet-validation.md)。
 
-上述旧组合版本详见 [U3 记录](cli-usage-u3.md)、[U5 桌面记录](reliability-evidence/cli-management-u5/validation.md)；不将旧提交单项通过写成 b5d60c5 对七家全部重新实测。
+上述旧组合版本详见 [U3 记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-usage-u3.md)、[U5 桌面记录](reliability-evidence/cli-management-u5/validation.md)；不将旧提交单项通过写成 b5d60c5 对七家全部重新实测。
 
 ## 安全承诺同步
 
@@ -38,7 +38,7 @@
 - Codex 与 Aider 的新增原生查询及 `594a91a` G5 正常桌面查询已按当前 Mac / 现有账号限定通过，见各自验证记录；仅检测 CLI、其他认证/套餐/平台无查询通过声明。额度与官方账单的延迟/精度仍受服务商限制。
 - 临时 WebView 隔离不证明所有前端设置重启持久性。U6 全部发布门槛继续保留未完成；本次不自动发布或推送。
 
-2026-10-25 G1–G4收口：Codex/Aider在线路径、OpenCode V1/环境、凭据旋转恢复、HTTP类型、Kiro官方刷新后重试及Claude内置/usage补全准备已实现；九适配器能力标记同步。当前完整实现和限制以 [缺口清单](cli-usage-gap-closure.md) 为准。当时594a91a独立包已构建签名，桌面复验因锁屏待用户解锁；后续解锁后的G5结论见下段，不把此前原生成功追认为当时UI通过。
+2026-10-25 G1–G4收口：Codex/Aider在线路径、OpenCode V1/环境、凭据旋转恢复、HTTP类型、Kiro官方刷新后重试及Claude内置/usage补全准备已实现；九适配器能力标记同步。当前完整实现和限制以 [缺口清单](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-usage-gap-closure.md) 为准。当时594a91a独立包已构建签名，桌面复验因锁屏待用户解锁；后续解锁后的G5结论见下段，不把此前原生成功追认为当时UI通过。
 
 
-G5续验收口：用户明确当前Mac/现有账号范围。594a91a九来源均真实自动返回；两轮自然扫描、跨卡隔离、在途撤销81秒、授权开/关正常重启及原时间缓存通过；旧失败与长间隔观察不追认为即时证据。最后关闭权限并正常退出。Reasonix模型验证回执超过24小时后Auth unknown与已授权DeepSeek钱包有效并存，未自动付费验证。其他平台/套餐/真实换号/独立账单与持久WebView限制不在通过声明内。详见 [当前收口](cli-usage-gap-closure.md#g5解锁后限定范围验收完成)。
+G5续验收口：用户明确当前Mac/现有账号范围。594a91a九来源均真实自动返回；两轮自然扫描、跨卡隔离、在途撤销81秒、授权开/关正常重启及原时间缓存通过；旧失败与长间隔观察不追认为即时证据。最后关闭权限并正常退出。Reasonix模型验证回执超过24小时后Auth unknown与已授权DeepSeek钱包有效并存，未自动付费验证。其他平台/套餐/真实换号/独立账单与持久WebView限制不在通过声明内。详见 [当前收口](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-usage-gap-closure.md#g5解锁后限定范围验收完成)。

@@ -173,7 +173,7 @@ After execution ends:
 1. Run the deduplicated task commands in the actual integration worktree (or inplace directory), retaining every outcome. Missing commands, failure, cancellation or skipped tasks cannot authorize normal merge.
 2. Summarize reports from the correct session/plan. Missing gate evidence never means success.
 3. User merge requires all tasks DONE, ready, explicit passing acceptance and complete evidence. Recheck task definitions, states, commands and Git content; native code checks again and merges the accepted SHA. Changed content requires new acceptance; ordinary confirmation cannot override failure.
-4. Persist merged and user acceptance time before cleanup. Patch export/branch retention preserve the acceptance verdict. See [m1f](../reliability-m1f.md).
+4. Persist merged and user acceptance time before cleanup. Patch export/branch retention preserve the acceptance verdict. See [m1f](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1f.md).
 
 > Delivery three-way UI (board) and orphan worktree cleanup (Settings → Execution): F11.f / F11.g.
 

@@ -12,12 +12,12 @@ m1 的代码与本机自动化验收通过：关键保存或安全检查失败�
 
 以下测试均在本轮全量命令中重新运行。前端测试直接调用生产 store、任务执行、审批、验收及恢复函数，IPC 用替身注入失败；Rust 测试使用生产存储/Git 函数和真实本地临时数据库、文件系统及子进程。它们不等同于运行桌面 WebView 或付费模型。
 
-- **m1a**：原并发保存实验 160 次中 137 次错误，保存失败只记控制台。现在 `src/stores/execution.persistence.test.ts`、`src/lib/windowClose.test.ts`、`src/lib/taskRunner.test.ts` 验证串行、失败暂停、关闭等待、派发/审批/Git 清理屏障；`tokage-planning/src/storage.rs` 的 `pipeline_concurrent_writes_and_stale_revisions`、`pipeline_process_exit_during_save_recovers_complete_snapshot` 验证 160 次并发成功、拒绝旧版本和保存中终止子进程后恢复完整快照。详见 [m1a](reliability-m1a.md)。
-- **m1b**：原按 T1 查询混入另一会话报告。现在 `src/lib/artifactIdentity.test.ts` 和 taskRunner 的 m1b 用例验证生产查询参数、重规划继承与拒绝错误身份；`tokage-storage/src/orchestration.rs` 的四个 `m1b_*` 用例验证跨项目/会话/版本、并发重开、错误 attempt 和 V11 迁移。未知历史保留未关联，不猜测或删除。详见 [m1b](reliability-m1b.md)。
+- **m1a**：原并发保存实验 160 次中 137 次错误，保存失败只记控制台。现在 `src/stores/execution.persistence.test.ts`、`src/lib/windowClose.test.ts`、`src/lib/taskRunner.test.ts` 验证串行、失败暂停、关闭等待、派发/审批/Git 清理屏障；`tokage-planning/src/storage.rs` 的 `pipeline_concurrent_writes_and_stale_revisions`、`pipeline_process_exit_during_save_recovers_complete_snapshot` 验证 160 次并发成功、拒绝旧版本和保存中终止子进程后恢复完整快照。详见 [m1a](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1a.md)。
+- **m1b**：原按 T1 查询混入另一会话报告。现在 `src/lib/artifactIdentity.test.ts` 和 taskRunner 的 m1b 用例验证生产查询参数、重规划继承与拒绝错误身份；`tokage-storage/src/orchestration.rs` 的四个 `m1b_*` 用例验证跨项目/会话/版本、并发重开、错误 attempt 和 V11 迁移。未知历史保留未关联，不猜测或删除。详见 [m1b](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1b.md)。
 - **m1c**：原范围读取异常可能继续，事件漏报和 gate 写入可能逃过检查。现在 `src/lib/scopeGuard.test.ts` 通过任务完成/接管等生产入口断言不提交、不 DONE、不派发下游；`tokage-native/src/git/scope.rs` 验证真实磁盘/index/删除/链接、失效证据、过滤器及提交 tree。其他任务 scope 不再用于排除无法归属的改动。详见 [m1c](reliability-m1c.md)。
 - **m1d**：原不存在的分支得到空文件 Conflict，触发无效修复。现在 `src/lib/gitDelivery.test.ts` 的 18 项验证保存阶段冷加载、Git 故障和重试不重新调用模型/gate；`tokage-orchestration/src/lifecycle.rs` 的五个 `m1d_*` 和 native scope 中三个 `m1d_*` 验证锁/hook/源身份、真实冲突、私有基线、丢响应后的提交/合并对账。详见 [m1d](reliability-m1d.md)。
 - **m1e**：原按 index 还原会覆盖执行前未暂存内容。现在 `src/lib/taskRollback.test.ts` 和 scopeGuard 启动入口验证备份失败、确认/取消、轮次、归属及部分失败不报成功；`tokage-native/src/git/rollback.rs` 九项测试验证原有暂存/未暂存/未跟踪/二进制、新文件、权限、后续人工修改、恢复副本与真实本地替身子进程封口。详见 [m1e](reliability-m1e.md)。
-- **m1f**：原空命令、缺失全量结果可默认为通过，普通确认可能合并失败内容。现在 `src/lib/acceptance.test.ts` 16 项通过生产验收/交付入口验证全部结果、取消、跳过、内容失效和重新验收；`tokage-native/src/git.rs` 的 `m1f_delivery_requires_exact_accepted_source_content_and_commit` 验证真实合并 SHA，planning 持久化和 orchestration 摘要验证结果往返与缺失证据不通过。详见 [m1f](reliability-m1f.md)。
+- **m1f**：原空命令、缺失全量结果可默认为通过，普通确认可能合并失败内容。现在 `src/lib/acceptance.test.ts` 16 项通过生产验收/交付入口验证全部结果、取消、跳过、内容失效和重新验收；`tokage-native/src/git.rs` 的 `m1f_delivery_requires_exact_accepted_source_content_and_commit` 验证真实合并 SHA，planning 持久化和 orchestration 摘要验证结果往返与缺失证据不通过。详见 [m1f](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1f.md)。
 
 修复前数值和行为来自计划基线及各子节点已保存的实施记录；本轮没有切回旧提交重跑，也不把历史实验解释为实际故障概率。当前回归包含可暴露旧行为的断言，失败注入后的“拒绝推进/保留内容”是通过条件；不是仅验证函数能返回。所有源路径均相对仓库根；Rust crate 路径前缀为 `src-tauri/crates/`。
 

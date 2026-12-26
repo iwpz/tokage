@@ -173,7 +173,7 @@ on event (TaskStateChanged / ProviderRecovered / SlotFreed / PlanApproved / Devi
 1. 在实际集成 worktree（或 inplace 工作目录）执行任务命令去重后的全量验收；保存所有命令结果。未配置、失败、取消、跳过任务均不能授权正常合并。
 2. 生成正确会话/计划来源的报告汇总；缺少 gate 结果时摘要不声明成功。
 3. 用户合并必须全部任务 DONE、ready、明确通过且证据完整；重新核对任务定义、状态、命令和 Git 内容，原生端再核对并按验收 SHA 合并。内容改变先重新验收；没有绕过失败的普通确认入口。
-4. 合并成功保存 merged 和用户接受时间后才清理。导出补丁/保留分支继续保留原验收结论，不能替代通过。见 [m1f](../reliability-m1f.md)。
+4. 合并成功保存 merged 和用户接受时间后才清理。导出补丁/保留分支继续保留原验收结论，不能替代通过。见 [m1f](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m1f.md)。
 
 > 交付三选一 UI（看板）与孤儿 worktree 清理（设置 → 执行）见 F11.f / F11.g。
 

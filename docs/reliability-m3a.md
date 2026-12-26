@@ -21,7 +21,7 @@
 
 真实仓库：`/Users/iwpz/Documents/GitHub/tokage`。代码起点为 `ab41027`。在独立 session / task worktree 中执行，保留主仓库与其他人的未提交内容；不手改 `.tokage/`。每个完成并验证的子节点自动提交，提交带编号；不自动 push。
 
-初次完整自然语言桌面执行因只读沙箱限制失败，见 [Luna 复验](reliability-session-streaming-luna.md)，历史证据保留。后经用户明确要求修复权限子节点，已建立显式会话工作区执行授权，保持独立 worktree、原生沙箱与规划 / 审查只读，并通过权限边界探针及完整桌面交付，见 [m2g-r2 权限整改](reliability-codex-permissions.md)。该前置权限阻塞已解除；没有伪造 session command 授权或禁用沙箱。前置权限验证不计真实需求；后续真实派发与结果见本页进度及台账。
+初次完整自然语言桌面执行因只读沙箱限制失败，见 [Luna 复验](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-session-streaming-luna.md)，历史证据保留。后经用户明确要求修复权限子节点，已建立显式会话工作区执行授权，保持独立 worktree、原生沙箱与规划 / 审查只读，并通过权限边界探针及完整桌面交付，见 [m2g-r2 权限整改](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-codex-permissions.md)。该前置权限阻塞已解除；没有伪造 session command 授权或禁用沙箱。前置权限验证不计真实需求；后续真实派发与结果见本页进度及台账。
 
 首轮优先覆盖 UI 缺陷与增量行为，后续依据真实观察选择性能和多文件需求。无需一次虚构 20 个功能来凑数；新增需求在派发前登记，编号递增，旧记录不删除。
 

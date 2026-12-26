@@ -1,6 +1,6 @@
 # Tokage CLI
 
-独立无头入口，不启动桌面应用或 WebView。当前按 [开发计划](cli-plan.md) 分节点交付；未标记完成的功能不能作为真实模型验收入口。
+独立无头入口，不启动桌面应用或 WebView。当前按 [开发计划](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-plan.md) 分节点交付；未标记完成的功能不能作为真实模型验收入口。
 
 ## 构建和安装
 
@@ -49,7 +49,7 @@ tokage --data-dir /outside/repo/runs run approve --id RUN_ID --plan-sha SHA_FROM
 
 `run plan` 会调用指定模型，可能计费。`create` 仅登记，不调用模型；要求仓库根目录、干净的分支 checkout，数据目录位于仓库之外。模型 ID 必填，不自动换模型；`--provider-path PATH` 可指定正常安装的 CLI 路径。`--co-author` 在登记时选择内置 Tokage 协作者 trailer，默认关闭，不改 Git 配置。
 
-`run create` 可用 `--context-policy off|suggest|auto`（默认 off）、`--context-min-saving 0..1`（默认 0.15）和 `--no-context-cache`（默认启用 cacheAware）。这些设置冻结进运行配置及授权摘要，不继承桌面设置；零阈值有效，非有限值/越界拒绝。App 从当前上下文设置冻结相同字段。旧快照缺 `contextOptions` 时使用明确标注的历史默认值，读取不改变配置 hash。参数与预测来源见 [T09](t09-reuse-inputs-acceptance.md)。
+`run create` 可用 `--context-policy off|suggest|auto`（默认 off）、`--context-min-saving 0..1`（默认 0.15）和 `--no-context-cache`（默认启用 cacheAware）。这些设置冻结进运行配置及授权摘要，不继承桌面设置；零阈值有效，非有限值/越界拒绝。App 从当前上下文设置冻结相同字段。旧快照缺 `contextOptions` 时使用明确标注的历史默认值，读取不改变配置 hash。参数与预测来源见 [T09](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t09-reuse-inputs-acceptance.md)。
 
 所有模型角色使用用户指定的同一 Provider/model。首版要求适配器同时支持工作区沙箱和只读角色；不支持的平台/能力直接拒绝。CLI 为独立产品入口，没有继承桌面设置，也没有通过改数据库伪造 UI 操作。
 
@@ -88,7 +88,7 @@ tokage --data-dir /outside/repo/runs run execute --id RUN_ID
 
 ## 当前验证范围
 
-命令进程测试使用 `cli/tests/fixtures/` 中的离线 Provider 协议 fixture，经公开 `--provider-path` 传入；产品没有 fixture 标识、测试模式、样本分支或模拟成功选项。测试只能证明命令和共享门禁组合的行为，不能证明真实模型能力、真实账号登录、实际费用或 OS 沙箱阻断。2026-10-23，sh4c 的 haiku 真实 CLI 链路已完成规划、执行、独立门禁 / 审查与确认合并，并在精确候选独立复核通过；该结果包含此前失败、流程辅助及产品审查上下文修复，不代表首次自主成功或其他模型普遍通过。完整记录见 [sh4 验证记录](shared-orchestration-validation.md)。正常桌面 UI 验收仍未执行。
+命令进程测试使用 `cli/tests/fixtures/` 中的离线 Provider 协议 fixture，经公开 `--provider-path` 传入；产品没有 fixture 标识、测试模式、样本分支或模拟成功选项。测试只能证明命令和共享门禁组合的行为，不能证明真实模型能力、真实账号登录、实际费用或 OS 沙箱阻断。2026-10-23，sh4c 的 haiku 真实 CLI 链路已完成规划、执行、独立门禁 / 审查与确认合并，并在精确候选独立复核通过；该结果包含此前失败、流程辅助及产品审查上下文修复，不代表首次自主成功或其他模型普遍通过。完整记录见 [sh4 验证记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-validation.md)。正常桌面 UI 验收仍未执行。
 
 独立状态目录和 WebView 无关，不需要辅助功能权限；它也不隔离模型 CLI 的 HOME、账号、缓存或日志。发布前仍需真实 CLI 测试和更广泛的平台验证。首版不提供并行调度、交互式逐命令审批、桌面自定义设置同步或自动修复/清理；只支持显式授权的工作树执行。
 
@@ -105,7 +105,7 @@ CLI 默认明确记录串行、manual 修复、关闭上下文优化、无费用
 
 `run inspect-task --id ID --task T1` 在运行停止后返回真实接手工作树及源/计划摘要。人工修改后再次 inspect，再以 `run takeover --id ID --task T1 --digest SOURCE_DIGEST --plan-sha PLAN_DIGEST --report-file REPORT --confirm` 请求重新验收。报告须由用户提供完整任务报告章节；通过 gate/提交/集成后仍需独立最终审查。此路径明确记录人工接手，不生成模型成功事件。补充任务和预算调整可经 `run submit` 的 SupplementTask/AmendRun 命令执行；completed 任务与安全边界保持不可变，修改后必须重新批准。
 
-共享迁移限制：已有旧运行及归档的 ID 不能重新 CreateRun；需要新 ID 并导入普通计划，重新批准后执行。App 的项目共享运行列表可以只读关联 CLI 运行；两端须使用同一 data directory。普通计划导入不会继承旧任务完成、授权或交付证据。入口边界与兼容删除条件见 [shared-orchestration-entrypoints.md](shared-orchestration-entrypoints.md)。
+共享迁移限制：已有旧运行及归档的 ID 不能重新 CreateRun；需要新 ID 并导入普通计划，重新批准后执行。App 的项目共享运行列表可以只读关联 CLI 运行；两端须使用同一 data directory。普通计划导入不会继承旧任务完成、授权或交付证据。入口边界与兼容删除条件见 [shared-orchestration-entrypoints.md](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-entrypoints.md)。
 
 ## Direct single-agent work
 
@@ -160,16 +160,16 @@ and process cancellation. It is not real-model or desktop acceptance evidence.
 
 `run takeover ... --effort-seconds 90 --confirm` 可选记录非负整数秒；未提供时用时未知，0 表示明确申报零，不以停顿时长推断劳动。App 的正常接手表单提供可选分钟输入，使用相同产品命令保存。时长不折算美元。
 
-旧轮次缺少冻结价格时不按今天的知识包重估；美元是 CLI 报告值而非发票证明。计价支持与验收范围见 [T04 验收](t04-accounting-acceptance.md)。
+旧轮次缺少冻结价格时不按今天的知识包重估；美元是 CLI 报告值而非发票证明。计价支持与验收范围见 [T04 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t04-accounting-acceptance.md)。
 
 ## T05：失败恢复与接手
 
-先用 `run show/events/transcript/accounting` 读取保留证据，区分读取失败、worker 失败和真正终态。`run cancel` 的请求确认不是完成确认；`run resume` 只在原生服务确认 owner/进程/Git 证据后对账，不自动接受丢失完成或重发模型。规划完成结果写入失败时也需先恢复确认清理，再显式 `run plan`。`run retry --confirm` 重新授权未完成工作，之后才由用户显式 `run execute`；全部任务接受后使用正常 `run review`（会调用模型）重新审查。不要改库、删锁或删 launch/process receipt。见 [T05 恢复指引与验证边界](t05-recovery-acceptance.md)。
+先用 `run show/events/transcript/accounting` 读取保留证据，区分读取失败、worker 失败和真正终态。`run cancel` 的请求确认不是完成确认；`run resume` 只在原生服务确认 owner/进程/Git 证据后对账，不自动接受丢失完成或重发模型。规划完成结果写入失败时也需先恢复确认清理，再显式 `run plan`。`run retry --confirm` 重新授权未完成工作，之后才由用户显式 `run execute`；全部任务接受后使用正常 `run review`（会调用模型）重新审查。不要改库、删锁或删 launch/process receipt。见 [T05 恢复指引与验证边界](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t05-recovery-acceptance.md)。
 
 ## T06：任务窗追加与上下文准备
 
-`run submit --file REQUEST.json` 支持 schema-v1 `AppendTaskMessage`（payload 为 `task_id`、`confirmation_digest`、`message`）。只接受当前已授权、清理完成、未完成的 Blocked 任务，不抢占活跃 worker，不绕过 gate 或审查。共享服务在发送前准备并绑定当前上下文，文本逐字保留；`contextPolicy=off` 不做上下文优化。查询当前 snapshot 的 `turns.*.contextPreparation` / `windowOrigin` 可追溯准备、绑定与新窗要求；BOUND 不代表实际缩减或原生 compact 确认。详见 [T06 入口、约束及验证](t06-task-context-acceptance.md)。
+`run submit --file REQUEST.json` 支持 schema-v1 `AppendTaskMessage`（payload 为 `task_id`、`confirmation_digest`、`message`）。只接受当前已授权、清理完成、未完成的 Blocked 任务，不抢占活跃 worker，不绕过 gate 或审查。共享服务在发送前准备并绑定当前上下文，文本逐字保留；`contextPolicy=off` 不做上下文优化。查询当前 snapshot 的 `turns.*.contextPreparation` / `windowOrigin` 可追溯准备、绑定与新窗要求；BOUND 不代表实际缩减或原生 compact 确认。详见 [T06 入口、约束及验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t06-task-context-acceptance.md)。
 
-`run accounting --id RUN_ID` 返回原始 usage、可归属的 attributedUsage/attributionBasis/baselineTurn，以及逐 attempt 的 contextActions 审计。CONTEXT/REUSE 预测、承载轮费用与任务验收分别陈述；没有实测节省字段值。详见 [T11](t11-context-audit-acceptance.md)。
+`run accounting --id RUN_ID` 返回原始 usage、可归属的 attributedUsage/attributionBasis/baselineTurn，以及逐 attempt 的 contextActions 审计。CONTEXT/REUSE 预测、承载轮费用与任务验收分别陈述；没有实测节省字段值。详见 [T11](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t11-context-audit-acceptance.md)。
 
-T12：`run create` 支持 `--context-brief-tokens`（3000）、`--context-report-tokens`（300）、`--context-rework-phi`（0.3）及 `--calibration-min-samples`（5），冻结到 contextOptions.tuning。`run calibration --minimum-samples 5` 只读查看当前 CLI 数据目录的有效/排除样本、阈值与本地价格覆盖；新运行只冻结价格签名相同且达到样本量的覆盖，不改旧审批。参数预算是可见字节/4 估算，保留必要合同不截断，不能承诺服务商硬 token 限制。见 [T12](t12-context-calibration-acceptance.md)。
+T12：`run create` 支持 `--context-brief-tokens`（3000）、`--context-report-tokens`（300）、`--context-rework-phi`（0.3）及 `--calibration-min-samples`（5），冻结到 contextOptions.tuning。`run calibration --minimum-samples 5` 只读查看当前 CLI 数据目录的有效/排除样本、阈值与本地价格覆盖；新运行只冻结价格签名相同且达到样本量的覆盖，不改旧审批。参数预算是可见字节/4 估算，保留必要合同不截断，不能承诺服务商硬 token 限制。见 [T12](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t12-context-calibration-acceptance.md)。

@@ -127,7 +127,7 @@ warm_now = (now − last_turn_end) < ttl × 0.9
 | `suggest` | 支持的普通主会话中，支持的 COMPACT/FRESH 建议可显式排队，并在下一轮前取消。下一轮将保留信息作为指示发送，或携带简报新开窗口。原生 slash 命令按已安装 CLI/版本及 Adapter 能力开放。 |
 | `off`（默认） | 不进行上下文规划或干预。 |
 
-窗口内规划传入 `contextMinSaving` 与 `cacheAware`（关闭时按无缓存估算）。排队保存 SUGGESTED，撤销保存 UNDONE 且不产生冷却锚点；准备下一条普通承载轮时重新校验，并将同一条记录绑定为 APPLIED。准备期间撤销则将承载动作标为 UNDONE。审批/修复续接消息不消费用户排队动作。承载轮结束不证明发生了原生压缩或实际节省。新窗口且报告美元费用时，CONTEXT 账本比较规划器估算的原窗继续首轮成本与新窗首轮报告费用；这是反事实估算，并非实测节省。同窗指示和未知费用保持未结算；旧口径 CONTEXT 记录保留但不计入看板。共享 Runtime 主会话目前只读，任务窗留待后续阶段，原生命令使用 M2.c 能力门控。详见 [M1.e](m1e-execution.md)、[M1.f](m1f-settlement.md) 与 [M2.b 进展](m2b-fresh-progress.md)。可选热缓存报告生成默认关闭；开启后，普通发送可先在旧窗生成一轮报告再交接。报告轮与承载轮费用合计，与报告前的首轮估价比较；任一费用未知不结算。冷缓存或已有完整报告跳过额外调用。限定真实 UI 结果与未验范围见 [M2.e](m2e-acceptance.md)。
+窗口内规划传入 `contextMinSaving` 与 `cacheAware`（关闭时按无缓存估算）。排队保存 SUGGESTED，撤销保存 UNDONE 且不产生冷却锚点；准备下一条普通承载轮时重新校验，并将同一条记录绑定为 APPLIED。准备期间撤销则将承载动作标为 UNDONE。审批/修复续接消息不消费用户排队动作。承载轮结束不证明发生了原生压缩或实际节省。新窗口且报告美元费用时，CONTEXT 账本比较规划器估算的原窗继续首轮成本与新窗首轮报告费用；这是反事实估算，并非实测节省。同窗指示和未知费用保持未结算；旧口径 CONTEXT 记录保留但不计入看板。共享 Runtime 主会话目前只读，任务窗留待后续阶段，原生命令使用 M2.c 能力门控。详见 [M1.e](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m1e-execution.md)、[M1.f](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m1f-settlement.md) 与 [M2.b 进展](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m2b-fresh-progress.md)。可选热缓存报告生成默认关闭；开启后，普通发送可先在旧窗生成一轮报告再交接。报告轮与承载轮费用合计，与报告前的首轮估价比较；任一费用未知不结算。冷缓存或已有完整报告跳过额外调用。限定真实 UI 结果与未验范围见 [M2.e](m2e-acceptance.md)。
 
 ## 8. 保护缓存的纪律
 

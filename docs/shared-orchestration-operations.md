@@ -1,6 +1,6 @@
 # 共享 runtime 迁移与恢复操作
 
-适用于 schema-v1，代码入口已迁移；真实验收结果见 shared-orchestration-validation.md。不要把离线矩阵、CLI 结果或演示画面当作正常桌面 UI 通过。
+适用于 schema-v1，代码入口已迁移；真实验收结果见[验收记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-validation.md)。不要把离线矩阵、CLI 结果或演示画面当作正常桌面 UI 通过。
 
 ## 迁移前
 

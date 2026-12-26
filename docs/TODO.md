@@ -18,10 +18,10 @@
 ## 2. 已完成基线：不重复施工
 
 - 普通会话、规划/审阅、Adapter 基础、安全/沙箱、存储与迁移、任务门禁、Git 提交/集成/交付已有实现及分层回归。旧 P0–P8、F0–F18 的“大阶段完成”不等于全部平台和异常实测通过。
-- CLI 首版及共享 runtime sh1–sh4 已完成限定链路，App/CLI 采用同一高层服务。Codex 的真实并行、依赖、退出恢复、审查和交付已有正常 UI 记录；不再列“Codex 完整桌面从未验收”。见 [共享编排验收](shared-orchestration-validation.md)、[运行边界](shared-orchestration-runtime.md)。
-- CLI 在线查询共享服务、权限、身份绑定缓存、取消和调度已实现。G5、U5 只在对应提交/当前 Mac/已有账号的限定范围通过；九个对话 Adapter 不等于全部认证变体都通过。见 [支持审计](cli-usage-support-audit.md)、[CLI 稳定性加固](cli-stability-hardening.md)。
+- CLI 首版及共享 runtime sh1–sh4 已完成限定链路，App/CLI 采用同一高层服务。Codex 的真实并行、依赖、退出恢复、审查和交付已有正常 UI 记录；不再列“Codex 完整桌面从未验收”。见 [共享编排验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-validation.md)、[运行边界](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-runtime.md)。
+- CLI 在线查询共享服务、权限、身份绑定缓存、取消和调度已实现。G5、U5 只在对应提交/当前 Mac/已有账号的限定范围通过；九个对话 Adapter 不等于全部认证变体都通过。见 [支持审计](cli-usage-support-audit.md)、[CLI 稳定性加固](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-stability-hardening.md)。
 - 上下文主会话 suggest、auto/撤销、FRESH 本地抽取及 Codex 合成新窗已限定验收；可选热报告、原生 Claude 和任务窗不在同一通过范围。见 [上下文验收](05-context-lifecycle-engine/m2e-acceptance.md)。
-- 正常规划流式、停止竞态、历史分页及 Tasks 卡片已有专项实现/复验，保留 [规划 UI 验收](planning-ui-acceptance.md)；不因旧记录中间段“待验”重复施工。
+- 正常规划流式、停止竞态、历史分页及 Tasks 卡片已有专项实现/复验，保留 [规划 UI 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/planning-ui-acceptance.md)；不因旧记录中间段“待验”重复施工。
 
 ## 3. 施工顺序与依赖
 
@@ -43,7 +43,7 @@
   - 验收：相关特殊键、正常分组、搜索清除/展开、选择状态有针对性回归；正常 UI 能读取对应历史。特殊字符串仅作本地数据测试，不作为真实模型名派发。
   - 原第十项尚未派发；单独完成本修复**不增加 9/20 计数**。若恢复原样本，须先重新冻结有效需求，不能事后补算旧尝试。见 [连续试用](reliability-m3a.md)。
 
-  - T01-code：分组及展开状态改 Map，复合键无碰撞，共享名称与角色样式查询仅取自有属性；6 个新增缺陷用例在旧版失败，修复后全量 89 文件 / 590 项通过，构建、i18n、隔离检查通过。`01d9325` 独立 release 的真实历史读取/选择、搜索/清除/Escape、展开偏好复验通过，无新增模型请求；特殊键只在组件测试中构造，未写数据库或向服务商发送。见 [T01 验收](t01-history-acceptance.md)。
+  - T01-code：分组及展开状态改 Map，复合键无碰撞，共享名称与角色样式查询仅取自有属性；6 个新增缺陷用例在旧版失败，修复后全量 89 文件 / 590 项通过，构建、i18n、隔离检查通过。`01d9325` 独立 release 的真实历史读取/选择、搜索/清除/Escape、展开偏好复验通过，无新增模型请求；特殊键只在组件测试中构造，未写数据库或向服务商发送。见 [T01 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t01-history-acceptance.md)。
 
 - [x] **T02 · 核对共享 runtime 与 legacy 的能力及退役边界**｜盘点及方案完成；实际清点 B02 / 退役 L04 未执行。
   - 列出普通主会话、共享任务窗、历史旧运行、Mock 的实际入口；核对上下文、审批、预算、恢复和用量归属，避免新能力只落到 legacyTaskRunner。
@@ -56,18 +56,18 @@
   - T02 已确认共享运行接受证据与旧 task_outcomes/学习记录分属不同链路；先确定 runtime 到全局质量统计的可追溯、幂等投影，再从实际 attempt、gate、review、delivery 核对 outcome/firstPass/学习记录，区分首次通过、同窗修复、改派、人工接手和放弃；缺证据不补成功。
   - 验收：典型成功/失败/修复/改派/人工路径可追溯，重复事件不重复学习，预测先验与观察样本在界面中分开说明。只修核实的缺口，不预设当前所有 firstPass 都有错。
 
-  - 结果：按 run/task 接受证据区分首次、修复、改派、重试、人工、停止/撤回与未知；重读不累加，旧未核验质量数据保留但不训练，空样本不再显示 100%。App/CLI 冻结学习输入已接核验观察，费用桥接仍留 T04。见 [T03 验收](t03-quality-acceptance.md)，未新增真实模型/桌面验收或恢复 9/20。
+  - 结果：按 run/task 接受证据区分首次、修复、改派、重试、人工、停止/撤回与未知；重读不累加，旧未核验质量数据保留但不训练，空样本不再显示 100%。App/CLI 冻结学习输入已接核验观察，费用桥接仍留 T04。见 [T03 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t03-quality-acceptance.md)，未新增真实模型/桌面验收或恢复 9/20。
 
 - [x] **T04 · 统一费用、估价与节省的展示及追溯**｜2026-11-01 完成实现与离线验证，依赖 T03。
   - T02 未发现共享 runtime usage 到旧全局看板的生产汇总桥接；先定义查询/派生统计方案及数据目录边界，再核对规划、执行、修复、报告、审查和改派费用归因；真实美元、知识包等价值、credits、tokens、未知值分别展示。未知不补零，反事实差额不称实测节省。
   - 验收：账本与看板可追到来源 receipt/turn，重放不重复计费，负差额与缺费用处理明确；记录人工救场耗时，未建立同任务同验收对照前不宣称优于单一强模型。
 
-  - 结果：App 只读统一共享 runtime/旧回执，CLI 支持逐轮费用查询；新轮次冻结计价和阶段，未知/估价/原生单位独立，重复冲突拒绝、负对照差额保留，不汇总反事实“节省”；人工接手可申报用时。见 [T04 验收](t04-accounting-acceptance.md)，无新增真实模型或桌面验收。
+  - 结果：App 只读统一共享 runtime/旧回执，CLI 支持逐轮费用查询；新轮次冻结计价和阶段，未知/估价/原生单位独立，重复冲突拒绝、负对照差额保留，不汇总反事实“节省”；人工接手可申报用时。见 [T04 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t04-accounting-acceptance.md)，无新增真实模型或桌面验收。
 
 - [x] **T05 · 阻塞状态与失败接手闭环**｜2026-11-01 完成实现与离线验证，依赖 T02、T03、T04。
   - 依据真实失败记录整理不可解释状态、重复人工修状态/清锁问题；统一展示失败原因、保留产物、工作目录/分支、恢复或接手动作。
   - 验收：取消、owner 中断、清理未知、门禁/审查拒绝、存储失败分别可理解且不误报成功；修复后复测受影响路径。没有对应证据不把“重启正常”视为根因解决。真实样本不足的分支进入 R03。
-  - 结果：统一四视图失败/产物/恢复提示；读取错误与 worker 错误分离，接手响应绑定任务与计划；修复规划完成写入丢失后的恢复卡死，持久清理回执及正确 turn 事件保持失败证据，不自动接受或重发。见 [T05 验收](t05-recovery-acceptance.md)；真实异常与桌面观察留 R03。
+  - 结果：统一四视图失败/产物/恢复提示；读取错误与 worker 错误分离，接手响应绑定任务与计划；修复规划完成写入丢失后的恢复卡死，持久清理回执及正确 turn 事件保持失败证据，不自动接受或重发。见 [T05 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t05-recovery-acceptance.md)；真实异常与桌面观察留 R03。
 
 ## 5. 第二批：上下文、分流与复用
 
@@ -76,62 +76,62 @@
 - [x] **T06 · 任务窗共用上下文规划与执行**｜2026-11-01 完成实现与离线验证，依赖 T02、T04。
   - 共享调度已有 choose_context 复用选择，本项补齐长任务多轮/追加消息前的 COMPACT/FRESH 决策与执行，不重建已有复用；明确上下文动作先准备，再注入 follow-up，保证取消、审批和重试不消费错误动作。
   - 验收：同输入主会话与任务窗规划一致；cooldown、硬阈值、保留载荷和实际线程切换有生产入口回归，off 不执行，未知能力不伪造压缩。
-  - 结果：同任务修复/公开 AppendTaskMessage 复用主会话 resolver 与 draft 内核，先准备、验证后绑定发送；消息原文保留，取消/审批续传/重放不串动作，FRESH 保留工作树且核对新 thread，off 不执行上下文动作。见 [T06 验收](t06-task-context-acceptance.md)。任务窗原生 compact 未启用，T09–T12 参数/审计校准及真实模型/桌面验证仍待完成。
+  - 结果：同任务修复/公开 AppendTaskMessage 复用主会话 resolver 与 draft 内核，先准备、验证后绑定发送；消息原文保留，取消/审批续传/重放不串动作，FRESH 保留工作树且核对新 thread，off 不执行上下文动作。见 [T06 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t06-task-context-acceptance.md)。任务窗原生 compact 未启用，T09–T12 参数/审计校准及真实模型/桌面验证仍待完成。
 
 - [x] **T07 · 任务窗 suggest/auto 的可见动作与历史**｜2026-11-01 完成实现与离线验证，依赖 T06。
   - 在任务详情/看板提供建议、自动队列、撤销、失败和当前窗动作历史；复用现有组件与状态语义，不另建业务状态机。
   - 验收：建议、排队、已绑定、失败、完成/原生确认分别显示；撤销/切窗不串动作，不把承载轮完成当实际缩减。
-  - 结果：任务详情/看板复用 T06 resolver 和准备记录，支持显式接受、持久排队/撤销及当前窗历史；精确校验来源/配置/授权，绑定与承载轮完成、原生确认分别呈现。见 [T07 验收](t07-task-context-acceptance.md)。真实模型/动作桌面 UI 保持待验。
+  - 结果：任务详情/看板复用 T06 resolver 和准备记录，支持显式接受、持久排队/撤销及当前窗历史；精确校验来源/配置/授权，绑定与承载轮完成、原生确认分别呈现。见 [T07 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t07-task-context-acceptance.md)。真实模型/动作桌面 UI 保持待验。
 
 - [x] **T08 · 显式指定目标任务与分流后规划**｜2026-11-01 完成实现、离线验证及正常桌面分流预览观察，依赖 T06、T07。
   - Composer 允许选择真实目标任务并传 `explicitTaskId`；失效/终态/不可追加任务明确处理，正常分流后在目标窗规划。
   - 验收：指定与自动分流、错误任务、任务完成/取消竞态、审批/follow-up 不串窗；含正常 UI 分流证据。
-  - 结果：共享 Runtime Composer 传 explicitTaskId，先分流再在目标任务规划；服务端重验 source/config/授权，失效目标拒绝且保留草稿。普通桌面验证显式/自动/歧义/计划与独立请求预览，全程零新模型轮；实际目标窗续聊及竞态目前为离线证明，真实端到端留 R02。见 [T08 验收](t08-task-message-acceptance.md)。T09 已继续完成，下一施工项为 T10。
+  - 结果：共享 Runtime Composer 传 explicitTaskId，先分流再在目标任务规划；服务端重验 source/config/授权，失效目标拒绝且保留草稿。普通桌面验证显式/自动/歧义/计划与独立请求预览，全程零新模型轮；实际目标窗续聊及竞态目前为离线证明，真实端到端留 R02。见 [T08 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t08-task-message-acceptance.md)。T09 已继续完成，下一施工项为 T10。
 
 - [x] **T09 · 复用决策接真实模型和用量参数**｜2026-11-01 完成实现与离线验证，依赖 T02、T04、T06。
   - 共享 `execution::choose_context` 已接知识包价格/窗口/TTL 和上轮 usage，但 brief/baseline/增长/minSaving 等仍取默认值；优先补齐这些输入及来源。`findReusableWindow` 的固定参数属于旧兼容链，不能只改它就声称新 runtime 已修复。
   - 验收：不同模型价格/窗口、缓存冷热、未知用量及上下文余量改变选择；保留输入来源及估算标签，移除生产决策中的重复魔法参数。历史默认值仅作明确 fallback。
 
-  - 结果：共享调度冻结 App/CLI 上下文设置，接实际执行 brief、窗口占用、同口径增长/用量及知识包价格、容量、缓存与任务画像；逐项保留来源与预测标签。Codex 累计输入/命令数不再冒充窗口占用/API 次数，旧轮次未核实值不参与自动复用；未知来源保守新窗。见 [T09 验收](t09-reuse-inputs-acceptance.md)。真实模型/桌面复用验收留 R02，下一项 T10。
+  - 结果：共享调度冻结 App/CLI 上下文设置，接实际执行 brief、窗口占用、同口径增长/用量及知识包价格、容量、缓存与任务画像；逐项保留来源与预测标签。Codex 累计输入/命令数不再冒充窗口占用/API 次数，旧轮次未核实值不参与自动复用；未知来源保守新窗。见 [T09 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t09-reuse-inputs-acceptance.md)。真实模型/桌面复用验收留 R02，下一项 T10。
 
 - [x] **T10 · 复用身份约束与调度成本一致**｜2026-11-01 完成实现与离线验证，依赖 T09。
   - 核对 worktree/cwd、权限、角色、模型、信任和来源变化，变化不安全时强制新窗；匹配阶段复用加成与运行时复用采用同一假设。
   - 验收：运行中/其他目录/角色不符的窗不会复用，权限变更不能沿用旧许可；知识包调整在匹配与执行结果中可解释。
 
-  - 结果：实际任务启动冻结配置/授权/模型参数/角色/scope/worktree 身份，调度及派发重验原生线程与目录占用、实际 Git 目录/分支/树和观察身份；变化不安全时新窗且不继承旧许可，错误 resume 线程在验收前阻断并失效。匹配/预算移除无实际窗口证据的预扣优惠。Runtime 96 项、matching 50 项及最终针对性复验通过，App/CLI 编译与隔离检查通过。见 [T10 验收](t10-window-identity-acceptance.md)；真实模型/桌面仍留 R02，下一项 T11。
+  - 结果：实际任务启动冻结配置/授权/模型参数/角色/scope/worktree 身份，调度及派发重验原生线程与目录占用、实际 Git 目录/分支/树和观察身份；变化不安全时新窗且不继承旧许可，错误 resume 线程在验收前阻断并失效。匹配/预算移除无实际窗口证据的预扣优惠。Runtime 96 项、matching 50 项及最终针对性复验通过，App/CLI 编译与隔离检查通过。见 [T10 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t10-window-identity-acceptance.md)；真实模型/桌面仍留 R02，下一项 T11。
 
 - [x] **T11 · 复用审计与节省下钻**｜2026-11-01 完成实现与离线验证，依赖 T04、T10。
   - T09 核查发现 Codex exec 导出累计 usage，app-server last 为末次 API 快照；原始 receipt 保留，逐 Tokage turn 的费用估价归属尚未标准化。本项须校正累计差分/作用域，无法归属时保持未知，不能将当前 token 等价值当作已核实的逐轮成本。
   - 在真实复用成功/失败路径记录 REUSE/关联来源及拒绝原因；看板能按 action、attempt、turn 查看 CONTEXT/REUSE 的参数、基线、费用与结算状态。
   - 验收：重放幂等、失败不记成功、未知不显示已省金额，当前窗口与历史窗口关联准确。
 
-  - 结果：冻结逐 attempt 决策、拒绝原因、resume intent 和实际 launch，审计区分跨任务预测、同任务续窗、FRESH 抑制、原生确认及任务验收；Dashboard/CLI 下钻来源/目标窗、参数、基线、承载轮费用和证据状态。Codex 显式累计快照按兼容基线做差量、扣除缓存读取，raw 与归属分开；缺作用域/基线、回退及旧普通会话计数保持未知，不计实测节省。Runtime 102 项、相关原生解析及账本/前端回归通过；见 [T11 验收](t11-context-audit-acceptance.md)。真实模型/桌面仍留 R02，下一项 T12。
+  - 结果：冻结逐 attempt 决策、拒绝原因、resume intent 和实际 launch，审计区分跨任务预测、同任务续窗、FRESH 抑制、原生确认及任务验收；Dashboard/CLI 下钻来源/目标窗、参数、基线、承载轮费用和证据状态。Codex 显式累计快照按兼容基线做差量、扣除缓存读取，raw 与归属分开；缺作用域/基线、回退及旧普通会话计数保持未知，不计实测节省。Runtime 102 项、相关原生解析及账本/前端回归通过；见 [T11 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t11-context-audit-acceptance.md)。真实模型/桌面仍留 R02，下一项 T12。
 
 - [x] **T12 · 配置与估计校准闭环**｜2026-11-01 完成实现与离线验证，依赖 T03、T04、T11。
   - 接入 brief/report token 上限及 rework_phi 的统一配置，核对已有默认值；仅用口径一致、费用和来源已知的结算事件回写 calibration/本地覆盖，设置最低样本与异常处理。
   - 验收：缺费用/未结算事件不参与校准，旧口径不污染新参数，配置持久化/迁移与 App/CLI 有效配置一致，样本不足明确说明；不使用原始费用未知的 Codex 样本伪造训练标签。
-  - 结果：App/CLI 统一并冻结上下文预算、phi 与样本门槛；仅从已验收且来源/美元/价格口径明确的原生事件生成版本化本地价格覆盖，重复学习、旧数据、费用未知与异常样本不污染估计，样本不足明确显示。Runtime 108、context 53、App 30、CLI 24、前端 658 项通过，构建及接线/隔离检查通过。见 [T12 验收](t12-context-calibration-acceptance.md)。T01–T12 开发主线完成；真实模型/正常桌面校准仍待 V/R 阶段，B01 与暂停的 9/20 保持原状。
+  - 结果：App/CLI 统一并冻结上下文预算、phi 与样本门槛；仅从已验收且来源/美元/价格口径明确的原生事件生成版本化本地价格覆盖，重复学习、旧数据、费用未知与异常样本不污染估计，样本不足明确显示。Runtime 108、context 53、App 30、CLI 24、前端 658 项通过，构建及接线/隔离检查通过。见 [T12 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t12-context-calibration-acceptance.md)。T01–T12 开发主线完成；真实模型/正常桌面校准仍待 V/R 阶段，B01 与暂停的 9/20 保持原状。
 
 ## 6. 第三批：已有实现的真实验收
 
 - [x] **V01 · 热报告与已有报告复用**｜2026-11-25 完成限定 macOS 桌面验收。
-  - 2026-11-19 已通过首轮热报告实测：macOS 隔离桌面使用 Codex GPT-6-Luna，原线程自动生成一次报告，新线程收到完整报告和原始请求。报告与承载的美元费用均未知。见 [首轮验收](v01-warm-report-acceptance.md)。
-  - 同日通过已有完整报告复用：热报告开关开启，发送后只启动一次新线程请求，旧线程新增零轮。新线程收到按预算截取的报告与逐字节一致的原始请求。见 [复用验收](v01-existing-report-acceptance.md)。
-  - 同日通过本地抽取：没有可复用报告，关闭额外报告生成后，新线程收到从上一轮问答本地提取的进展，以及逐字节一致的多行原始消息。见 [本地抽取验收](v01-local-extraction-acceptance.md)。
-  - 同日通过取消热报告复验：首次发现停止后原消息被自动发回旧线程。修复派发逻辑后，用 Luna 在报告进行中点击 Stop，32 秒后原消息仍完整留在队列，额外调用与新线程均为零。见 [取消验收](v01-stop-warm-report-acceptance.md)。
-  - 同日通过热报告期间撤权：通过项目菜单的「工作区授权」拒绝 Tokage 后，已启动的 Luna 报告完成，原始消息完整留在队列，报告后新增调用与新线程均为零。见 [撤权验收](v01-revoke-workspace-acceptance.md)。
-  - 2026-11-25 通过报告失败实测。原线程收到报告请求后，外部终止隔离应用记录的原生 Codex 报告进程。桌面显示失败，原始多行消息完整留在队列，未自动重发或新开窗口。见 [报告失败验收](v01-report-failure-acceptance.md)。
-  - 2026-11-25 通过已知费用结算。Aider / DeepSeek Flash 生成热报告后在新窗口完成原始请求。报告 0.00064 USD 与首轮 0.00045 USD 分开记账，结算一次，合计 0.00109 USD。见 [费用结算验收](v01-known-cost-settlement-acceptance.md)。
+  - 2026-11-19 已通过首轮热报告实测：macOS 隔离桌面使用 Codex GPT-6-Luna，原线程自动生成一次报告，新线程收到完整报告和原始请求。报告与承载的美元费用均未知。见 [首轮验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-warm-report-acceptance.md)。
+  - 同日通过已有完整报告复用：热报告开关开启，发送后只启动一次新线程请求，旧线程新增零轮。新线程收到按预算截取的报告与逐字节一致的原始请求。见 [复用验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-existing-report-acceptance.md)。
+  - 同日通过本地抽取：没有可复用报告，关闭额外报告生成后，新线程收到从上一轮问答本地提取的进展，以及逐字节一致的多行原始消息。见 [本地抽取验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-local-extraction-acceptance.md)。
+  - 同日通过取消热报告复验：首次发现停止后原消息被自动发回旧线程。修复派发逻辑后，用 Luna 在报告进行中点击 Stop，32 秒后原消息仍完整留在队列，额外调用与新线程均为零。见 [取消验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-stop-warm-report-acceptance.md)。
+  - 同日通过热报告期间撤权：通过项目菜单的「工作区授权」拒绝 Tokage 后，已启动的 Luna 报告完成，原始消息完整留在队列，报告后新增调用与新线程均为零。见 [撤权验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-revoke-workspace-acceptance.md)。
+  - 2026-11-25 通过报告失败实测。原线程收到报告请求后，外部终止隔离应用记录的原生 Codex 报告进程。桌面显示失败，原始多行消息完整留在队列，未自动重发或新开窗口。见 [报告失败验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-report-failure-acceptance.md)。
+  - 2026-11-25 通过已知费用结算。Aider / DeepSeek Flash 生成热报告后在新窗口完成原始请求。报告 0.00064 USD 与首轮 0.00045 USD 分开记账，结算一次，合计 0.00109 USD。见 [费用结算验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-known-cost-settlement-acceptance.md)。
 
-- [x] **V02 · 上下文失败恢复与跨重启持久化**｜2026-12-03 完成限定 macOS 桌面验收。停止已绑定的上下文动作后，「重新排队」逐字节保留 218 字节原文和 Direct 模式，「忽略」保留空队列。正常重开后，两种选择、两条失败历史、「建议」设置及旧会话的 132 字节队首均保留。[V02 桌面验收记录](v02-context-recovery-acceptance.md)
+- [x] **V02 · 上下文失败恢复与跨重启持久化**｜2026-12-03 完成限定 macOS 桌面验收。停止已绑定的上下文动作后，「重新排队」逐字节保留 218 字节原文和 Direct 模式，「忽略」保留空队列。正常重开后，两种选择、两条失败历史、「建议」设置及旧会话的 132 字节队首均保留。[V02 桌面验收记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v02-context-recovery-acceptance.md)
   - 先离线确认「停止」时机，再用隔离 App 的两个新会话各完成 2 次普通调用、停止 1 次已绑定的调用。新增 6 次，累计 15 次。恢复按钮、刷新历史和重开新增 0 次。[逐轮证据](reliability-evidence/context/v02-20261203/recovery-desktop.json)
   - 本次经用户同意，以不同签名标识的两个测试 App 在同一台 Mac 实测 WebKit 存储隔离。早期临时 WebView 的观察仅用于当时的测试。
   - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](05-context-lifecycle-engine/m2e-acceptance.md)。
 
-- [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的版本、默认 ChatGPT 文件登录、会话能力和压缩路径。签名隔离桌面已复测具名 profile、已配置的 API key、两个本机网关，以及空钥匙串和自动存储。登录状态、当前网关和套餐已分开显示，来源不明的套餐显示「未知」。[Codex 核查与实测记录](v03-codex-cli-audit.md)
+- [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的版本、默认 ChatGPT 文件登录、会话能力和压缩路径。签名隔离桌面已复测具名 profile、已配置的 API key、两个本机网关，以及空钥匙串和自动存储。登录状态、当前网关和套餐已分开显示，来源不明的套餐显示「未知」。[Codex 核查与实测记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-codex-cli-audit.md)
   - 九个 Adapter 逐项记录已测版本、认证来源、对话/查询/原生会话/压缩/权限能力；核对升级后的 argv、事件 fixture、AdapterMeta 和 UI 提示，skip 单列。
-  - Cursor 旧版和 Grok Build 统一版已按实际可执行文件区分。已接入登录、模型、流式任务、权限拒绝、原生会话、分支和各自的额度命令。8 种安装组合已验证。回环实测覆盖文件读取、权限拒绝、续聊和分支。官方 Pro+ 首轮流式回复、同会话恢复和桌面月度额度已验证，第二轮回复超时，结果保留为未知。[适配与实测](v03-cursor-grok-cli-audit.md)
-  - 按最新条款接入原版 Antigravity CLI。经过 AGY 登录的账号可用于计划、任务、只读委派和公开 Tokage CLI。Google 订阅额度已接官方 `agy --print /usage`，本机在线验收和原生压缩仍待完成。[AGY 条款与适配记录](v03-antigravity-cli-audit.md)
+  - Cursor 旧版和 Grok Build 统一版已按实际可执行文件区分。已接入登录、模型、流式任务、权限拒绝、原生会话、分支和各自的额度命令。8 种安装组合已验证。回环实测覆盖文件读取、权限拒绝、续聊和分支。官方 Pro+ 首轮流式回复、同会话恢复和桌面月度额度已验证，第二轮回复超时，结果保留为未知。[适配与实测](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-cursor-grok-cli-audit.md)
+  - 按最新条款接入原版 Antigravity CLI。经过 AGY 登录的账号可用于计划、任务、只读委派和公开 Tokage CLI。Google 订阅额度已接官方 `agy --print /usage`，本机在线验收和原生压缩仍待完成。[AGY 条款与适配记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-antigravity-cli-audit.md)
   - Codex 待补已登录钥匙串的正例，并核对自定义 `CODEX_HOME` 的会话发现。随后核对 Kiro 企业/IDC/namespace/region、OpenCode V1/V2/多账号/项目覆盖。Cursor、Copilot、AGY、Reasonix、Aider 按实际套餐/后端声明，不把全局钱包当任务账单。无环境组合标阻塞，不借用默认账号。
   - 含旧 Reasonix trust/写入/余额不足/异常网络的剩余组合、Aider 角色链与桌面 DAG、Gateway 真实授权等范围核对：后续已有证据的先销账，不能沿用旧“全部未验”。
   - 验收：每个声明可对应当前生产路径和证据，未支持能力有原因；高级能力按实测，不要求九家同时补齐全部功能。见 [支持审计](cli-usage-support-audit.md)。

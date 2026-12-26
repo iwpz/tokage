@@ -308,7 +308,11 @@ async fn execute_inner<P: Planner + 'static>(
                             ),
                         );
                     }
-                    let decision = s.execution.as_ref().and_then(|e|e.tasks.get(&r.task_id)).and_then(|t|t.context.clone());
+                    let decision = s
+                        .execution
+                        .as_ref()
+                        .and_then(|e| e.tasks.get(&r.task_id))
+                        .and_then(|t| t.context.clone());
                     if let Some(turn) = s.turns.get_mut(&r.attempt_id) {
                         turn.reuse_decision = decision;
                         turn.resume_source_intent = r.resume_turn.clone();
@@ -921,7 +925,12 @@ async fn task<P: Planner + 'static>(
     active(&snapshot(inner).await?, cancel)?;
     if let Some(expected) = expected_resume {
         let state = snapshot(inner).await?;
-        if state.turns.get(&r.attempt_id).and_then(|t| t.thread_id.as_ref()) != Some(&expected) {
+        if state
+            .turns
+            .get(&r.attempt_id)
+            .and_then(|t| t.thread_id.as_ref())
+            != Some(&expected)
+        {
             let id = r.attempt_id.clone();
             update(inner, move |s| {
                 let t = s.turns.get_mut(&id).ok_or(Error::Transition)?;
@@ -932,7 +941,8 @@ async fn task<P: Planner + 'static>(
                     p.failure = Some("native resume thread identity changed".into());
                 }
                 Ok(())
-            }).await?;
+            })
+            .await?;
             return Err(invalid("native resume thread identity changed"));
         }
     }
@@ -1320,15 +1330,16 @@ pub(crate) async fn integrate<P: Planner>(
         .await
         .map_err(invalid)?;
     let accepted = a.accepted_scope.as_ref().ok_or(Error::Transition)?;
-    let disk = |s: &scope::ScopeSnapshot| {
-        s.files
-            .iter()
-            .map(|(p, f)| (p.clone(), f.disk.clone()))
-            .collect::<std::collections::BTreeMap<_, _>>()
-    };
     if !current_source.clean
         || current_source.head != *source
-        || disk(&current_source) != disk(accepted)
+        || !scope::same_disk_tree(
+            &native.env,
+            Path::new(&current_source.root),
+            &current_source,
+            accepted,
+        )
+        .await
+        .map_err(invalid)?
     {
         return Err(invalid("task source changed after acceptance"));
     }

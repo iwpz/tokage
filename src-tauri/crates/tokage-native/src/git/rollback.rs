@@ -83,7 +83,30 @@ fn modes(snapshot: &ScopeSnapshot) -> Result<BTreeMap<String, u32>, String> {
         .collect()
 }
 
-/// One Git process streams deduplicated raw index blobs; no per-file CLI launch cost.
+/// Blob ids already reachable from HEAD. Rollback can `cat-file` those; they are not copied.
+async fn head_blob_oids(
+    env: &ShellEnv,
+    root: &Path,
+) -> Result<std::collections::BTreeSet<String>, String> {
+    let listed = run(env, root, &["ls-tree", "-r", "-z", "HEAD"], &[], 60).await?;
+    let mut oids = std::collections::BTreeSet::new();
+    for entry in listed.split('\0').filter(|s| !s.is_empty()) {
+        let (meta, _) = entry.split_once('\t').ok_or("Malformed Git tree")?;
+        let mut parts = meta.split(' ');
+        let _mode = parts.next().ok_or("Malformed Git tree")?;
+        let kind = parts.next().ok_or("Malformed Git tree")?;
+        let oid = parts.next().ok_or("Malformed Git tree")?;
+        if parts.next().is_some() {
+            return Err("Malformed Git tree".into());
+        }
+        if kind == "blob" {
+            oids.insert(oid.to_string());
+        }
+    }
+    Ok(oids)
+}
+
+/// One Git process streams index blobs that are not already in HEAD.
 async fn backup_objects(
     env: &ShellEnv,
     root: &Path,
@@ -91,12 +114,18 @@ async fn backup_objects(
     expected: &ScopeSnapshot,
 ) -> Result<(), String> {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
-    let objects: std::collections::BTreeSet<_> = expected
-        .files
-        .values()
-        .filter(|s| !s.index.is_empty())
-        .map(|s| s.index.split(' ').nth(1).ok_or("Malformed backup index"))
-        .collect::<Result<_, _>>()?;
+    let head = head_blob_oids(env, root).await?;
+    let mut objects = std::collections::BTreeSet::new();
+    for entry in expected.files.values().filter(|s| !s.index.is_empty()) {
+        let oid = entry
+            .index
+            .split(' ')
+            .nth(1)
+            .ok_or("Malformed backup index")?;
+        if !head.contains(oid) {
+            objects.insert(oid.to_string());
+        }
+    }
     if objects.is_empty() {
         return Ok(());
     }
@@ -436,23 +465,37 @@ pub async fn restore(
             if fields.len() != 3 || fields[2] != "0" {
                 return Err("Unsupported original index entry".into());
             }
-            // Rehydrate original staged bytes even if an intervening GC removed the object.
+            // Rehydrate a staged blob that is not reachable from HEAD. Objects already
+            // in HEAD stay in the repository and are not copied into the rollback dir.
             let blob = dest.join(format!("object-{}", fields[1]));
-            let restored_oid = run(
+            if blob.exists() {
+                let restored_oid = run(
+                    env,
+                    Path::new(&current.root),
+                    &[
+                        "hash-object",
+                        "-w",
+                        "--no-filters",
+                        "--",
+                        blob.to_str().ok_or("Non-UTF8 blob backup path")?,
+                    ],
+                    &[],
+                    20,
+                )
+                .await?;
+                if restored_oid.trim() != fields[1] {
+                    return Err(format!("Corrupt staged backup: {path}"));
+                }
+            } else if run(
                 env,
                 Path::new(&current.root),
-                &[
-                    "hash-object",
-                    "-w",
-                    "--no-filters",
-                    "--",
-                    blob.to_str().ok_or("Non-UTF8 blob backup path")?,
-                ],
+                &["cat-file", "-e", fields[1]],
                 &[],
                 20,
             )
-            .await?;
-            if restored_oid.trim() != fields[1] {
+            .await
+            .is_err()
+            {
                 return Err(format!("Corrupt staged backup: {path}"));
             }
             run(
@@ -575,6 +618,41 @@ pub async fn restore(
                     std::os::unix::fs::symlink(&disk[5..], &target).map_err(|e| e.to_string())?;
                     #[cfg(not(unix))]
                     return Err("Symlink restoration is unsupported on this platform".into());
+                }
+                Some(disk) if disk.starts_with("git:") => {
+                    let (mode, oid) = disk
+                        .strip_prefix("git:")
+                        .unwrap()
+                        .split_once(':')
+                        .ok_or("Malformed git fingerprint")?;
+                    let payload = scope::read_blob(env, Path::new(&current.root), oid).await?;
+                    fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
+                    if mode == "120000" {
+                        let link = String::from_utf8(payload).map_err(|_| "Non-UTF8 symlink")?;
+                        if fs::symlink_metadata(&target).is_ok() {
+                            fs::remove_file(&target).map_err(|e| e.to_string())?;
+                        }
+                        #[cfg(unix)]
+                        std::os::unix::fs::symlink(&link, &target).map_err(|e| e.to_string())?;
+                        #[cfg(not(unix))]
+                        return Err("Symlink restoration is unsupported on this platform".into());
+                    } else if mode == "100644" || mode == "100755" {
+                        let mut tmp = tempfile::NamedTempFile::new_in(target.parent().unwrap())
+                            .map_err(|e| e.to_string())?;
+                        tmp.write_all(&payload).map_err(|e| e.to_string())?;
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let perm = if mode == "100755" { 0o755 } else { 0o644 };
+                            tmp.as_file()
+                                .set_permissions(fs::Permissions::from_mode(perm))
+                                .map_err(|e| e.to_string())?;
+                        }
+                        tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+                        tmp.persist(&target).map_err(|e| e.to_string())?;
+                    } else {
+                        return Err("Unsupported rollback content".into());
+                    }
                 }
                 _ => return Err("Unsupported rollback content".into()),
             }
@@ -793,6 +871,8 @@ mod tests {
         let (tmp, env) = repo().await;
         let root = tmp.path();
         assert!(restore(&env, root, "missing", &["a".into()]).await.is_err());
+        // A clean file has no private byte copy. Dirty content is what the corrupt-payload check covers.
+        fs::write(root.join("a"), "user dirty").unwrap();
         let before = start(&env, root, "turn").await;
         assert!(capture(&env, root, "turn", &before).await.is_err());
         fs::write(root.join("a"), "agent").unwrap();
@@ -961,6 +1041,21 @@ mod tests {
             "recover me"
         );
     }
+    #[tokio::test]
+    async fn clean_files_restore_from_git_without_copying_the_tree() {
+        let (tmp, env) = repo().await;
+        let root = tmp.path();
+        let before = start(&env, root, "clean").await;
+        assert!(before.files["a"].disk.starts_with("git:100644:"));
+        let dest = directory(&env, root, "clean").await.unwrap();
+        let oid = before.files["a"].index.split(' ').nth(1).unwrap();
+        assert!(!dest.join(format!("object-{oid}")).exists());
+        fs::write(root.join("a"), "agent").unwrap();
+        seal(&env, root, "clean").await.unwrap();
+        restore(&env, root, "clean", &["a".into()]).await.unwrap();
+        assert_eq!(fs::read_to_string(root.join("a")).unwrap(), "HEAD\n");
+        assert_eq!(scope::snapshot(&env, root).await.unwrap(), before);
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -1016,13 +1111,14 @@ mod process_tests {
                 version: None,
                 path: Some(exe.to_str().unwrap().into()),
                 auth_method: None,
-                codex_source: None, cursor_family: None,
+                codex_source: None,
+                cursor_family: None,
                 models: vec![],
                 model_groups: vec![],
                 models_source: None,
                 account: None,
                 guidance: vec![],
-            model_verification: None,
+                model_verification: None,
                 install_methods: vec![],
                 trust_args: vec![],
                 chat: true,

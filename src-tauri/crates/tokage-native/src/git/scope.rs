@@ -1,8 +1,13 @@
 //! Read-only execution baselines. Fail closed on incomplete or unstable Git/file reads.
+//!
+//! Clean tracked files are recorded as `git:{mode}:{oid}` from the index. `git status`
+//! and `git diff` choose the dirty and untracked paths whose bytes are actually read.
 use crate::env::ShellEnv;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io::Read, path::Path};
+
+const READ_CAP: u64 = 512 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +62,13 @@ async fn strict_read(
     String::from_utf8(output.stdout).map_err(|_| "Non-UTF8 Git output cannot be verified".into())
 }
 
+fn nul_paths(text: &str) -> std::collections::BTreeSet<String> {
+    text.split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, String> {
     let root = strict_read(env, workdir, &["rev-parse", "--show-toplevel"], &[], 20).await?;
     let root = Path::new(root.trim_end())
@@ -98,9 +110,40 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
         30,
     )
     .await?;
-    if index.contains('\u{fffd}') || untracked.contains('\u{fffd}') {
+    // Worktree vs index, plus index vs HEAD. Untracked paths are not in either diff.
+    let unstaged = strict_read(
+        env,
+        &root,
+        &["diff", "--name-only", "--no-renames", "-z"],
+        &[],
+        60,
+    )
+    .await?;
+    let staged_diff = strict_read(
+        env,
+        &root,
+        &[
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "HEAD",
+        ],
+        &[],
+        60,
+    )
+    .await?;
+    if index.contains('\u{fffd}')
+        || untracked.contains('\u{fffd}')
+        || unstaged.contains('\u{fffd}')
+        || staged_diff.contains('\u{fffd}')
+    {
         return Err("Non-UTF8 Git path cannot be verified".into());
     }
+    let mut dirty = nul_paths(&unstaged);
+    dirty.extend(nul_paths(&staged_diff));
+    dirty.extend(nul_paths(&untracked));
     let root_text = root.to_str().ok_or("Non-UTF8 repository")?.to_string();
     let workdir_text = workdir
         .to_str()
@@ -109,6 +152,7 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
     let untracked_check = untracked.clone();
     let read_root = root.clone();
     let read_index = index.clone();
+    let read_dirty = dirty;
     let files =
         tokio::task::spawn_blocking(move || -> Result<BTreeMap<String, ScopeFile>, String> {
             let mut entries = BTreeMap::new();
@@ -131,6 +175,7 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
             }
             let mut total = 0u64;
             let mut result = BTreeMap::new();
+            let mut checked_parents = std::collections::HashSet::<std::path::PathBuf>::new();
             for (path, index) in entries {
                 if Path::new(&path).is_absolute()
                     || Path::new(&path)
@@ -138,6 +183,51 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
                         .any(|c| matches!(c, std::path::Component::ParentDir))
                 {
                     return Err("Unsafe Git path".into());
+                }
+                // Matches HEAD and the index: the blob id is the content identity.
+                if !index.is_empty() && !read_dirty.contains(&path) {
+                    let fields: Vec<_> = index.split(' ').collect();
+                    if fields.len() != 3 || fields[2] != "0" {
+                        return Err("Malformed Git index".into());
+                    }
+                    let (mode, oid) = (fields[0], fields[1]);
+                    if oid.is_empty() || !oid.chars().all(|c| c.is_ascii_hexdigit()) {
+                        return Err("Malformed Git index".into());
+                    }
+                    let file = read_root.join(&path);
+                    if let Some(parent) = file.parent() {
+                        if checked_parents.insert(parent.to_path_buf())
+                            && !parent
+                                .canonicalize()
+                                .map_err(|e| format!("Cannot inspect {path}: {e}"))?
+                                .starts_with(&read_root)
+                        {
+                            return Err(format!("Parent escapes repository: {path}"));
+                        }
+                    }
+                    if mode == "120000" {
+                        let meta = std::fs::symlink_metadata(&file)
+                            .map_err(|e| format!("Cannot inspect {path}: {e}"))?;
+                        if !meta.file_type().is_symlink() {
+                            return Err(format!("Symlink index entry is not a symlink: {path}"));
+                        }
+                        let resolved = file
+                            .canonicalize()
+                            .map_err(|e| format!("Cannot verify symlink {path}: {e}"))?;
+                        if !resolved.starts_with(&read_root) {
+                            return Err(format!("Symlink escapes repository: {path}"));
+                        }
+                    } else if mode != "100644" && mode != "100755" {
+                        return Err(format!("Unsupported file type: {path}"));
+                    }
+                    result.insert(
+                        path,
+                        ScopeFile {
+                            disk: format!("git:{mode}:{oid}"),
+                            index,
+                        },
+                    );
+                    continue;
                 }
                 let file = read_root.join(&path);
                 let disk = match std::fs::symlink_metadata(&file) {
@@ -175,7 +265,7 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
                                     break;
                                 }
                                 total += n as u64;
-                                if total > 512 * 1024 * 1024 {
+                                if total > READ_CAP {
                                     return Err("Scope snapshot exceeds 512 MiB".into());
                                 }
                                 hash.update(&buf[..n]);
@@ -217,10 +307,35 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
         30,
     )
     .await?;
+    let after_unstaged = strict_read(
+        env,
+        &root,
+        &["diff", "--name-only", "--no-renames", "-z"],
+        &[],
+        60,
+    )
+    .await?;
+    let after_staged_diff = strict_read(
+        env,
+        &root,
+        &[
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "HEAD",
+        ],
+        &[],
+        60,
+    )
+    .await?;
     if after_untracked != untracked_check
         || after_status != status
         || after_index != index
         || after_head.trim() != head
+        || after_unstaged != unstaged
+        || after_staged_diff != staged_diff
     {
         return Err("Git changed during scope snapshot".into());
     }
@@ -232,6 +347,145 @@ pub async fn snapshot(env: &ShellEnv, workdir: &Path) -> Result<ScopeSnapshot, S
         clean: status.is_empty(),
         files,
     })
+}
+
+fn git_mode_matches_file(git_mode: &str, file_mode: u32) -> bool {
+    let executable = file_mode & 0o100 != 0;
+    let expected = if cfg!(unix) && executable {
+        "100755"
+    } else {
+        "100644"
+    };
+    git_mode == expected
+}
+
+pub(crate) async fn read_blob(env: &ShellEnv, root: &Path, oid: &str) -> Result<Vec<u8>, String> {
+    if oid.is_empty() || !oid.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Malformed git object id".into());
+    }
+    let command = tokio::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["cat-file", "blob", oid])
+        .env_clear()
+        .envs(&env.vars)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let output = tokio::time::timeout(std::time::Duration::from_secs(30), command)
+        .await
+        .map_err(|_| "Git blob read timed out")?
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() || !output.stderr.is_empty() {
+        return Err("Cannot verify git blob".into());
+    }
+    Ok(output.stdout)
+}
+
+/// `git:{mode}:{oid}` is the same bytes as a `file:` or `link:` fingerprint when the blob matches.
+async fn disks_equivalent(
+    env: &ShellEnv,
+    root: &Path,
+    left: &str,
+    right: &str,
+    total: &mut u64,
+) -> Result<bool, String> {
+    if left == right {
+        return Ok(true);
+    }
+    let (git_side, other) = if left.starts_with("git:") {
+        (left, right)
+    } else if right.starts_with("git:") {
+        (right, left)
+    } else {
+        return Ok(false);
+    };
+    let Some((mode, oid)) = git_side
+        .strip_prefix("git:")
+        .and_then(|rest| rest.split_once(':'))
+    else {
+        return Ok(false);
+    };
+    let bytes = read_blob(env, root, oid).await?;
+    *total = total
+        .checked_add(bytes.len() as u64)
+        .ok_or("Accepted content size overflow")?;
+    if *total > READ_CAP {
+        return Err("Staged content exceeds 512 MiB".into());
+    }
+    if let Some(target) = other.strip_prefix("link:") {
+        return Ok(mode == "120000" && bytes == target.as_bytes());
+    }
+    let Some(file) = other.strip_prefix("file:") else {
+        return Ok(false);
+    };
+    let Some((file_mode, hash)) = file.split_once(':') else {
+        return Err("Malformed accepted file fingerprint".into());
+    };
+    let file_mode = file_mode.parse::<u32>().map_err(|e| e.to_string())?;
+    Ok(git_mode_matches_file(mode, file_mode) && format!("{:x}", Sha256::digest(&bytes)) == hash)
+}
+
+/// Same path set and index, with `file:` / `link:` bytes allowed to match a later `git:` id.
+async fn same_recorded_files(
+    env: &ShellEnv,
+    root: &Path,
+    left: &ScopeSnapshot,
+    right: &ScopeSnapshot,
+) -> Result<bool, String> {
+    if left.files.len() != right.files.len() {
+        return Ok(false);
+    }
+    let mut total = 0u64;
+    for (path, file) in &left.files {
+        let Some(other) = right.files.get(path) else {
+            return Ok(false);
+        };
+        if file.index != other.index
+            || !disks_equivalent(env, root, &file.disk, &other.disk, &mut total).await?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Worktree bytes, ignoring index-only differences and `missing` entries.
+pub async fn same_disk_tree(
+    env: &ShellEnv,
+    root: &Path,
+    left: &ScopeSnapshot,
+    right: &ScopeSnapshot,
+) -> Result<bool, String> {
+    let tree = |snapshot: &ScopeSnapshot| {
+        snapshot
+            .files
+            .iter()
+            .filter(|(_, file)| file.disk != "missing")
+            .map(|(path, file)| (path.clone(), file.disk.clone()))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let left = tree(left);
+    let right = tree(right);
+    if left.len() != right.len() {
+        return Ok(false);
+    }
+    let mut total = 0u64;
+    for (path, disk) in &left {
+        let Some(other) = right.get(path) else {
+            return Ok(false);
+        };
+        if !disks_equivalent(env, root, disk, other, &mut total).await? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Git clean filters must not silently change the contents that passed the gates.
@@ -275,6 +529,17 @@ async fn verify_staged_contents(
         if fields.len() != 3 {
             return Err("Malformed staged entry".into());
         }
+        if let Some(git_fp) = accepted.disk.strip_prefix("git:") {
+            let (mode, oid) = git_fp
+                .split_once(':')
+                .ok_or("Malformed accepted git fingerprint")?;
+            if fields[0] == mode && fields[1] == oid {
+                continue;
+            }
+            return Err(format!(
+                "Staging transformed accepted file contents or mode: {path}"
+            ));
+        }
         let size = strict_read(env, root, &["cat-file", "-s", fields[1]], &[], 20)
             .await?
             .trim()
@@ -283,7 +548,7 @@ async fn verify_staged_contents(
         total = total
             .checked_add(size)
             .ok_or("Staged content size overflow")?;
-        if total > 512 * 1024 * 1024 {
+        if total > READ_CAP {
             return Err("Staged content exceeds 512 MiB".into());
         }
         let command = tokio::process::Command::new("git")
@@ -354,14 +619,7 @@ pub async fn commit_verified_with_options(
         return Err("Scope repository mismatch".into());
     }
     let current = snapshot(env, Path::new(&expected.workdir)).await?;
-    let disk_tree = |s: &ScopeSnapshot| {
-        s.files
-            .iter()
-            .filter(|(_, f)| f.disk != "missing")
-            .map(|(p, f)| (p.clone(), f.disk.clone()))
-            .collect::<BTreeMap<_, _>>()
-    };
-    if disk_tree(&current) != disk_tree(expected) {
+    if !same_disk_tree(env, root, &current, expected).await? {
         return Err("Files changed after scope acceptance".into());
     }
     let full_msg = super::format_commit_message(message, co_author);
@@ -374,7 +632,8 @@ pub async fn commit_verified_with_options(
         let subject =
             super::run(env, root, &["show", "-s", "--format=%B", "HEAD"], &[], 10).await?;
         let subject_trimmed = subject.trim();
-        let message_matches = subject_trimmed == full_msg.trim() || subject_trimmed == plain_msg.trim();
+        let message_matches =
+            subject_trimmed == full_msg.trim() || subject_trimmed == plain_msg.trim();
         if !current.clean || parents.trim() != expected.head || !message_matches {
             return Err(
                 "Cannot reconcile task commit with accepted scope and original parent".into(),
@@ -389,24 +648,10 @@ pub async fn commit_verified_with_options(
     }
     super::run(env, root, &["add", "-A"], &[], 30).await?;
     let staged = snapshot(env, Path::new(&expected.workdir)).await?;
-    if staged.head != expected.head
-        || staged.files.len() != expected.files.len()
-        || staged
-            .files
-            .iter()
-            .any(|(p, f)| expected.files.get(p).map(|old| &old.disk) != Some(&f.disk))
-    {
-        // Staging removes deleted entries, so compare the effective disk trees as well below.
-        let disk_tree = |s: &ScopeSnapshot| {
-            s.files
-                .iter()
-                .filter(|(_, f)| f.disk != "missing")
-                .map(|(p, f)| (p.clone(), f.disk.clone()))
-                .collect::<BTreeMap<_, _>>()
-        };
-        if staged.head != expected.head || disk_tree(&staged) != disk_tree(expected) {
-            return Err("Files changed while staging accepted scope".into());
-        }
+    // Staging drops deleted entries. A path that still differs from HEAD keeps its
+    // content hash; after commit it becomes `git:{mode}:{oid}` for the same bytes.
+    if staged.head != expected.head || !same_disk_tree(env, root, &staged, expected).await? {
+        return Err("Files changed while staging accepted scope".into());
     }
     verify_staged_contents(env, root, expected, &staged).await?;
     // Avoid running another add after the check.
@@ -441,14 +686,7 @@ pub async fn commit_verified_with_options(
         return Err("Commit hooks changed the accepted tree; refusing delivery".into());
     }
     let after = snapshot(env, Path::new(&expected.workdir)).await?;
-    let disk_tree = |s: &ScopeSnapshot| {
-        s.files
-            .iter()
-            .filter(|(_, f)| f.disk != "missing")
-            .map(|(p, f)| (p.clone(), f.disk.clone()))
-            .collect::<BTreeMap<_, _>>()
-    };
-    if disk_tree(&after) != disk_tree(expected) {
+    if !same_disk_tree(env, root, &after, expected).await? {
         return Err("Files changed during commit; refusing delivery".into());
     }
     Ok(true)
@@ -516,7 +754,7 @@ pub async fn commit_private_conflict_baseline(env: &ShellEnv, root: &Path) -> Re
         return Err("Private conflict baseline tree changed".into());
     }
     let after = snapshot(env, root).await?;
-    if !after.clean || after.files != accepted.files {
+    if !after.clean || !same_recorded_files(env, root, &accepted, &after).await? {
         return Err("Private conflict baseline files changed during commit".into());
     }
     Ok(())
@@ -858,5 +1096,27 @@ mod tests {
             .await
             .unwrap_err()
             .contains("Symlink escapes"));
+    }
+
+    #[tokio::test]
+    async fn clean_tracked_files_use_index_identity_until_git_reports_a_change() {
+        let (dir, env) = repo().await;
+        let root = dir.path();
+        let before = snapshot(&env, root).await.unwrap();
+        let oid = before.files["src/a"].index.split(' ').nth(1).unwrap();
+        assert_eq!(before.files["src/a"].disk, format!("git:100644:{oid}"));
+        assert!(before.clean);
+        std::fs::write(root.join("src/b"), "changed").unwrap();
+        let after = snapshot(&env, root).await.unwrap();
+        assert!(after.files["src/b"].disk.starts_with("file:"));
+        assert_ne!(after.files["src/b"].disk, before.files["src/b"].disk);
+        assert_eq!(after.files["src/a"].disk, before.files["src/a"].disk);
+        assert!(commit_verified(&env, root, "accepted edit", &after)
+            .await
+            .unwrap());
+        let committed = snapshot(&env, root).await.unwrap();
+        assert!(committed.clean);
+        assert!(committed.files["src/b"].disk.starts_with("git:100644:"));
+        assert_eq!(committed.files["src/a"].disk, before.files["src/a"].disk);
     }
 }

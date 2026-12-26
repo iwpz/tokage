@@ -127,7 +127,7 @@ Occupancy (orchestration scheduler D1 / [03 §3](../03-orchestration-engine/READ
 - Restore requires user confirmation of exact paths, turnId-bound pre-turn byte/index backups and evidence sealed after real process exit. Save recovery copies before overwrite/deletion. Later user edits, missing evidence or partial failure report errors and preserve artifacts; checkout/clean cannot replace user work. See [m1e](../reliability-m1e.md).
 - Planning and review windows are read-only; any detected change terminates immediately with alert.
 
-Snapshots are not a whole-filesystem sandbox: ignored/outside-repository files and network/database effects are excluded; scans cap at 50,000 files/512 MiB. Backups exclude ACLs, xattrs, ownership and directory metadata. Cross-process ownership and external write races remain m2e work; arbitrary crashes are not automatically recoverable. See [m1c](../reliability-m1c.md) and [m1g acceptance](../reliability-m1g.md).
+Snapshots are not a whole-filesystem sandbox: ignored/outside-repository files and network/database effects are excluded. Clean tracked files are identified from the Git index (`git status` and `git diff`) without reading their bytes; only dirty and untracked bytes are read, still capped at 50,000 files and 512 MiB. Object backups skip blobs already reachable from HEAD. Backups exclude ACLs, xattrs, ownership and directory metadata. Cross-process ownership and external write races remain m2e work; arbitrary crashes are not automatically recoverable. See [m1c](../reliability-m1c.md) and [m1g acceptance](../reliability-m1g.md).
 
 ## 5. Command safety
 

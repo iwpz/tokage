@@ -20,7 +20,7 @@
 - 普通会话、规划/审阅、Adapter 基础、安全/沙箱、存储与迁移、任务门禁、Git 提交/集成/交付已有实现及分层回归。旧 P0–P8、F0–F18 的“大阶段完成”不等于全部平台和异常实测通过。
 - CLI 首版及共享 runtime sh1–sh4 已完成限定链路，App/CLI 采用同一高层服务。Codex 的真实并行、依赖、退出恢复、审查和交付已有正常 UI 记录；不再列“Codex 完整桌面从未验收”。见 [共享编排验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-validation.md)、[运行边界](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/shared-orchestration-runtime.md)。
 - CLI 在线查询共享服务、权限、身份绑定缓存、取消和调度已实现。G5、U5 只在对应提交/当前 Mac/已有账号的限定范围通过；九个对话 Adapter 不等于全部认证变体都通过。见 [支持审计](cli-usage-support-audit.md)、[CLI 稳定性加固](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-stability-hardening.md)。
-- 上下文主会话 suggest、auto/撤销、FRESH 本地抽取及 Codex 合成新窗已限定验收；可选热报告、原生 Claude 和任务窗不在同一通过范围。见 [上下文验收](05-context-lifecycle-engine/m2e-acceptance.md)。
+- 上下文主会话 suggest、auto/撤销、FRESH 本地抽取及 Codex 合成新窗已限定验收；可选热报告、原生 Claude 和任务窗不在同一通过范围。见 [上下文验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m2e-acceptance.md)。
 - 正常规划流式、停止竞态、历史分页及 Tasks 卡片已有专项实现/复验，保留 [规划 UI 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/planning-ui-acceptance.md)；不因旧记录中间段“待验”重复施工。
 
 ## 3. 施工顺序与依赖
@@ -41,7 +41,7 @@
 - [x] **T01 · 修复会话历史的原型同名键崩溃**｜完成（特殊键组件回归＋当前 Mac 真实历史正常 UI 复验）。
   - 原 `SessionHistoryView.tsx` 以 `{}` 分组并调用 `.push`，`constructor` / `toString` / `__proto__` 可命中继承属性。改用安全键容器，并核查展开/搜索状态的同类键。
   - 验收：相关特殊键、正常分组、搜索清除/展开、选择状态有针对性回归；正常 UI 能读取对应历史。特殊字符串仅作本地数据测试，不作为真实模型名派发。
-  - 原第十项尚未派发；单独完成本修复**不增加 9/20 计数**。若恢复原样本，须先重新冻结有效需求，不能事后补算旧尝试。见 [连续试用](reliability-m3a.md)。
+  - 原第十项尚未派发；单独完成本修复**不增加 9/20 计数**。若恢复原样本，须先重新冻结有效需求，不能事后补算旧尝试。见 [连续试用](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m3a.md)。
 
   - T01-code：分组及展开状态改 Map，复合键无碰撞，共享名称与角色样式查询仅取自有属性；6 个新增缺陷用例在旧版失败，修复后全量 89 文件 / 590 项通过，构建、i18n、隔离检查通过。`01d9325` 独立 release 的真实历史读取/选择、搜索/清除/Escape、展开偏好复验通过，无新增模型请求；特殊键只在组件测试中构造，未写数据库或向服务商发送。见 [T01 验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/t01-history-acceptance.md)。
 
@@ -124,9 +124,9 @@
   - 2026-11-25 通过已知费用结算。Aider / DeepSeek Flash 生成热报告后在新窗口完成原始请求。报告 0.00064 USD 与首轮 0.00045 USD 分开记账，结算一次，合计 0.00109 USD。见 [费用结算验收](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v01-known-cost-settlement-acceptance.md)。
 
 - [x] **V02 · 上下文失败恢复与跨重启持久化**｜2026-12-03 完成限定 macOS 桌面验收。停止已绑定的上下文动作后，「重新排队」逐字节保留 218 字节原文和 Direct 模式，「忽略」保留空队列。正常重开后，两种选择、两条失败历史、「建议」设置及旧会话的 132 字节队首均保留。[V02 桌面验收记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v02-context-recovery-acceptance.md)
-  - 先离线确认「停止」时机，再用隔离 App 的两个新会话各完成 2 次普通调用、停止 1 次已绑定的调用。新增 6 次，累计 15 次。恢复按钮、刷新历史和重开新增 0 次。[逐轮证据](reliability-evidence/context/v02-20261203/recovery-desktop.json)
+  - 先离线确认「停止」时机，再用隔离 App 的两个新会话各完成 2 次普通调用、停止 1 次已绑定的调用。新增 6 次，累计 15 次。恢复按钮、刷新历史和重开新增 0 次。[逐轮证据](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/context/v02-20261203/recovery-desktop.json)
   - 本次经用户同意，以不同签名标识的两个测试 App 在同一台 Mac 实测 WebKit 存储隔离。早期临时 WebView 的观察仅用于当时的测试。
-  - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](05-context-lifecycle-engine/m2e-acceptance.md)。
+  - 普通 UI 无法安全制造的存储故障保留离线分支，不破坏个人数据库。见 [M2.d](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m2d-failure-history.md)、[M2.e](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/05-context-lifecycle-engine/m2e-acceptance.md)。
 
 - [ ] **V03 · CLI 版本、认证来源与能力矩阵核对**｜进行中。2026-12-03 已核对本机 Codex CLI 0.172.0 的版本、默认 ChatGPT 文件登录、会话能力和压缩路径。签名隔离桌面已复测具名 profile、已配置的 API key、两个本机网关，以及空钥匙串和自动存储。登录状态、当前网关和套餐已分开显示，来源不明的套餐显示「未知」。[Codex 核查与实测记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/v03-codex-cli-audit.md)
   - 九个 Adapter 逐项记录已测版本、认证来源、对话/查询/原生会话/压缩/权限能力；核对升级后的 argv、事件 fixture、AdapterMeta 和 UI 提示，skip 单列。
@@ -154,7 +154,7 @@
 - [ ] **R01 · 恢复第十项及连续真实需求试用**｜**用户暂停**，不得自动恢复。
   - 当前 9/20，自主交付 5、人工辅助/接手 4。恢复后先明确使用正常 App 或公开 CLI 入口、可用模型、需求、原测试、停止条件和新登记；第十项起只用外部正常 UI 规范。
   - 至少再完成 11 项并满足缺陷、新行为、多文件、增量场景覆盖；失败/放弃同样计入连续观察。共享迁移/上下文专项/本次文档整理不追加入样本。
-  - 若 T01 已先修复，原第十项需重新冻结一个仍有效的需求，保留原未派发记录，禁止事后记成自主成功。见 [样本台账](reliability-m3a.md)。
+  - 若 T01 已先修复，原第十项需重新冻结一个仍有效的需求，保留原未派发记录，禁止事后记成自主成功。见 [样本台账](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-m3a.md)。
 
 - [ ] **R02 · 任务上下文与冷热复用端到端**｜待验收，依赖 T06–T12。
   - 长任务临近阈值前的 COMPACT/FRESH、显式分流、同模型相邻 DONE 的热窗复用、冷/无关任务新窗；核对 R9/R10、权限和实际线程，不能只检查规划返回值。

@@ -75,7 +75,7 @@ On 2026-11-19, one isolated macOS release build of `cae35dd` ran GPT-6-Luna Medi
 
 The UI uses Tokage's effective window of 128,000 tokens. The planner's app-server receipt contained a per-window count. The three `codex exec` receipts contained cumulative input and omitted the per-window count. Each estimate matched an independent recomputation, and each was lower than the last-input count in its corresponding Codex log. The four-row display passed. Exact usage was verified for the planner.
 
-Both task gates and final review passed. All six fixture tests passed on the independently checked-out candidate and on the delivered fixture. [Read-only verification and evidence hashes](reliability-evidence/context/context-popover-20261119.json).
+Both task gates and final review passed. All six fixture tests passed on the independently checked-out candidate and on the delivered fixture. [Read-only verification and evidence hashes](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/context/context-popover-20261119.json).
 
 ### context-codex-usage
 
@@ -90,4 +90,4 @@ An isolated macOS release build of `24ed2ad` was verified on 2026-11-19 with Cod
 | Executor P0.M1b | 23,594 | 18% |
 | Reviewer | 25,500 | 20% |
 
-All four rows were marked CLI reported. Each row matched the corresponding Codex rollout, native completion receipt, and durable runtime snapshot. The UI used Tokage's 128,000-token effective window. The exact candidate and delivered fixture each passed all six tests. A missing or mismatched rollout falls back to estimation, as covered by the offline regressions. [Desktop verification and evidence hashes](reliability-evidence/context/context-codex-usage-20261119.json).
+All four rows were marked CLI reported. Each row matched the corresponding Codex rollout, native completion receipt, and durable runtime snapshot. The UI used Tokage's 128,000-token effective window. The exact candidate and delivered fixture each passed all six tests. A missing or mismatched rollout falls back to estimation, as covered by the offline regressions. [Desktop verification and evidence hashes](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/context/context-codex-usage-20261119.json).

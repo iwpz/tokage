@@ -47,6 +47,6 @@ Rust `#[cfg(test)]` 下的协议 fixture、崩溃注入、Fake CLI 与相邻组�
 - Python 21 项工具测试通过，包含旧入口拒绝、协议校验、外部克隆和身份 / 配置保留、防侵入负例。静态防线通过，普通前端产物无旧验收驱动标记。
 - 初次原生运行的 50ms 审批超时失败、串行运行的进程回收超时、一次默认 worker 前端启动失败均保留。最后使用前端 2 worker / Rust 2 测试线程执行完整对应集合，未排除失败测试。审批测试仅修改测试时钟，其余失败用例原样通过。
 - 初次旧运行时负例误共用 Cargo target，结果不可信，已排除；独立 target 重跑才作为负例证据。国际化工具首次遇到未暂存删除仍被 Git 枚举，暂存删除后通过，未修改检查器。
-- 主 / 全局 Git 配置哈希与默认身份未变；原 m3a 证据目录无修改。原始日志、失败解释和哈希见 [本节点证据](reliability-evidence/test-isolation-cleanup/verification.json)。
+- 主 / 全局 Git 配置哈希与默认身份未变；原 m3a 证据目录无修改。原始日志、失败解释和哈希见 [本节点证据](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/test-isolation-cleanup/verification.json)。
 
 本节点不运行模型、不声称完成新的桌面 UI 实测，也不增加 20 项需求的样本数。

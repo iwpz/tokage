@@ -41,7 +41,7 @@ git diff --check
 - IPC：移除旧入口后为 135 个命令、5 个无生产调用，退出 1：`plan_in_window_context_cmd`、`apply_context_action_cmd`、`dismiss_context_action_cmd`、`build_compact_cmd`、`record_context_action_cmd`。与计划基线的五个缺口一致，留给 m2f，不能称整个仓库检查全绿。
 - `git diff --check`：通过。文档相对链接与本节点引用的迁移/测试源路径另行核对。
 
-本轮精简终端证据保存在 [m1g 验收输出](reliability-evidence/m1g-checks.txt)，含环境、测试汇总、忽略原因及 IPC 缺口；各子节点记录保留此前的结果。临时完整日志只用于排错，不是唯一长期证据。GitHub Actions 仍未启用，本结论不引用 CI 绿灯。统一仓库检查入口和 IPC 缺口收口属于 m2f。
+本轮精简终端证据保存在 [m1g 验收输出](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/m1g-checks.txt)，含环境、测试汇总、忽略原因及 IPC 缺口；各子节点记录保留此前的结果。临时完整日志只用于排错，不是唯一长期证据。GitHub Actions 仍未启用，本结论不引用 CI 绿灯。统一仓库检查入口和 IPC 缺口收口属于 m2f。
 
 ## 状态、恢复与接手约定
 

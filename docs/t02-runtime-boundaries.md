@@ -128,7 +128,7 @@ L04 的必需退出证据：范围完整的 B02 清点、旧活动数为零、�
 - runtime repository/transport/turn_owner 18 项通过（2 job/2 测试线程）：durable/revision/幂等/owner、只读不取 owner、不恢复/派发、detach、审批/取消与未知清理阻断。
 - App legacy_guard 3 项通过（2 job/2 测试线程）：新旧互斥 owner、共享目录拒绝、旧原始读取不改写以及未知 schema 拒绝。
 
-以上为离线测试和代码审计，不是新真实模型/正常桌面验收，不恢复 9/20。日志与核查范围见 [T02 证据](reliability-evidence/t02/audit.json)。T02 的盘点和方案完成，实际清点 B02、代码退役 L04、指标修复 T03/T04 与上下文实现 T06–T12 分别保持未完成。
+以上为离线测试和代码审计，不是新真实模型/正常桌面验收，不恢复 9/20。日志与核查范围见 [T02 证据](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/t02/audit.json)。T02 的盘点和方案完成，实际清点 B02、代码退役 L04、指标修复 T03/T04 与上下文实现 T06–T12 分别保持未完成。
 
 ## 2026-11-01 后续进展
 

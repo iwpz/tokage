@@ -1,8 +1,0 @@
-{
-  "binarySha256": "1c694f5fe74b1114d43c9e222018161edb932641c47cdc9760352ac22f1e51d1",
-  "features": [
-    "custom-protocol"
-  ],
-  "acceptanceFeature": false,
-  "buildCompleted": true
-}

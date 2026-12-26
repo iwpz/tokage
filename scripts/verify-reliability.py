@@ -35,9 +35,6 @@ def local_checks() -> list[tuple[str, list[str]]]:
         ('i18n', ['npm', 'run', 'check:i18n']),
         ('ipc', [sys.executable, 'scripts/check-ipc-wiring.py']),
         ('cli-baselines', [sys.executable, 'scripts/check-cli-baselines.py']),
-        ('m2c-artifacts', [sys.executable, 'scripts/verify-m2c-git-evidence.py']),
-        ('m2e-artifacts', [sys.executable, 'scripts/verify-m2e-recovery-evidence.py']),
-        ('m2g-artifacts', [sys.executable, 'scripts/verify-m2g-evidence.py']),
     ]
 
 

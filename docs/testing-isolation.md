@@ -8,7 +8,7 @@
 
 - 业务源码不得识别里程碑、样本 ID、测试场景来授权、选模型、调整超时、跳过校验、模拟成功或改变结果。新增正常产品能力必须对普通用户有同样语义，不能为了通过一个样本写例外。
 - `src/main.tsx`、Tauri 启动、环境捕获和业务执行不得加载测试驱动；不添加验收专用 feature、IPC、环境过滤器或隐藏开关。测试工具不得反向成为应用依赖。
-- 单元 / 组件测试可放 `*.test.*`；Rust 测试专用注入必须受 `#[cfg(test)]` 保护。端到端工具和独立断言放 `tests/`、`scripts/`，运行记录放外部目录或 `docs/reliability-evidence/`。
+- 单元 / 组件测试可放 `*.test.*`；Rust 测试专用注入必须受 `#[cfg(test)]` 保护。端到端工具和独立断言放 `tests/`、`scripts/`，运行记录和哈希清单放在仓库外的独立目录。
 - 不从测试工具直接改 Store / 数据库 / 内存状态来设置模型、信任、权限或完成状态；不注入 JavaScript 到被测界面，不替换 `window.confirm`，不伪造 IPC、CLI 完成事件、用量或审查结果。
 - 模型、自定义模型、项目、权限、Full Auto、协作者选项和合并确认，通过正常 UI 操作。显式的用户确认属于测试步骤，要记录；外部自动化可以操作正常控件，不能绕过确认处理逻辑。
 - 真实验收必须关闭 Debug Provider 并确认不是演示会话。浏览器 Mock、Debug Provider 模拟门禁、演示成功都不能证明真实 CLI 或交付成功。
@@ -34,7 +34,7 @@
 
    ```sh
    python3 scripts/prepare-desktop-test.py \
-     --requirement-file docs/reliability-evidence/m3a/m3a-010/request.json
+     --requirement-file "$HOME/tokage-validation/m3a-010/request.json"
    ```
 
    `m3a-010/request.json` 必须显式包含 `"protocol": "external-ui-v1"`，并在需求确定后创建，准备工具不会替你虚构第十项需求。阅读输出目录的 `BUILD.txt`，在外部克隆安装依赖、运行隔离检查并用普通 Tauri release 构建；不启用任何验收 feature。开始前比较 source commit、叠加配置与普通构建配置。macOS WebView 的独立数据身份需要系统支持；不支持时使用独立 OS 账号，不能假定已隔离。
@@ -58,12 +58,12 @@
 
 - `python3 scripts/check-test-isolation.py`：阻止已知验收钩子、里程碑运行时特判、测试环境补丁及前端反向导入测试目录。
 - `python3 -m unittest discover -s scripts -p test_test_isolation.py`：验证旧入口不产生副作用、准备器拒绝污染环境和脏源码、配置和提交不被改写。
-- `npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run build`，以及与变更相关的 Rust / 原生构建。统一本地入口 `npm run verify:reliability` 包含隔离检查，不自动付费；前端最多两个 worker，Rust 两个编译 job / 测试线程，测试集合和断言不变。真实样本在派发前冻结资源参数。
+- `npm run typecheck`、`npm test`、`npm run check:i18n`、`npm run build`，以及与变更相关的 Rust / 原生构建。统一本地入口 `npm run verify:reliability` 包含隔离检查，不自动付费；前端最多两个 worker，Rust 两个编译 job / 测试线程。真实样本在派发前冻结资源参数。
 - 静态防线只针对已知模式，不能代替人工审查。新增测试设施必须审查“是否进入应用依赖、是否改变业务、是否影响个人配置”，不得通过改名或添加白名单绕过。
 
 旧 `run-m3a-desktop.py`、`run-live-desktop.py/.sh`、`run-m2b-desktop.sh`、`run-m2g-crash.py`、`run-m2g-desktop.sh` 已停用，执行即失败退出；`verify-reliability --mode live` 不再能够通过旧驱动发送模型请求。历史版本可通过 Git 回溯，仅用于审计，不作为未来执行入口。这六个文件仍留在 `scripts/`：`run-live-desktop.py` 的 `CHOICES` 被离线基线核对读取，`run-m2g-crash.py` 的证据读取辅助仍被 `scripts/test_m2g_desktop.py` 导入。
 
-`scripts/seed-m3a-npm-cache.mjs` 只复制旧注入式桌面安装所需的公开 npm 缓存。external-ui-v1 的文档、脚本和 CI 不再引用它，现位于 `scripts/retired/seed-m3a-npm-cache.mjs`。证据目录里的旧路径是当时记录，不改写。
+`scripts/seed-m3a-npm-cache.mjs` 只复制旧注入式桌面安装所需的公开 npm 缓存。external-ui-v1 的文档、脚本和 CI 不再引用它，现位于 `scripts/retired/seed-m3a-npm-cache.mjs`。历史证据保留在 Git 提交 `f214118` 中。当前离线回归不再读取历史归档。
 
 ## 正式 CLI 入口的验收
 

@@ -23,7 +23,7 @@
 - **Codex CLI**：G1接入固定app-server账户额度管理协议，CLI自管ChatGPT file/default来源，回执accountId与当前CLI来源匹配，普通token旋转不当作换号；自定义profile/provider/keyring等拒绝借用旧文件。原生管理查询3464ms成功，2窗口/1数量，无thread/turn。修正共用UI忽略remaining credits和多桶标签的问题。594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Codex验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/codex-usage-validation.md)。
 - **Aider**：G2a新增明确命名的官方DeepSeek全局连接钱包，通过其自身shell/YAML/dotenv来源及固定官方余额GET，不读取OpenCode或任意项目模型。原生真实查询取得3个币种数量，无CLI聊天；钱包不熔断或恢复任意模型任务。非官方网关/未知插值/相对项目配置拒绝猜测，其他服务商不凭空提供通用余额；594a91a限定桌面自动查询/扫描/撤销/重启已通过，见 [Aider验证](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/aider-wallet-validation.md)。
 
-上述旧组合版本详见 [U3 记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-usage-u3.md)、[U5 桌面记录](reliability-evidence/cli-management-u5/validation.md)；不将旧提交单项通过写成 b5d60c5 对七家全部重新实测。
+上述旧组合版本详见 [U3 记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/cli-usage-u3.md)、[U5 桌面记录](https://github.com/iwpz/tokage/blob/f21411800779c0986ecba4f082801c8280644cdc/docs/reliability-evidence/cli-management-u5/validation.md)；不将旧提交单项通过写成 b5d60c5 对七家全部重新实测。
 
 ## 安全承诺同步
 
